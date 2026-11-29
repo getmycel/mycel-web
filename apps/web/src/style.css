@@ -72,7 +72,9 @@ body { margin: 0; background: var(--bg); color: var(--text); overflow-wrap: brea
 @media (width < 800px) {
   .workspace[data-mode="split"] { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
 }
-.editor-pane, .preview-pane { overflow: auto; min-height: 0; padding: 1rem; }
+/* `contain: strict` keeps a keystroke from re-laying out the other pane (5,000-block
+   doc in Chromium: p50 78 → 23 ms, see docs/PROGRESS.md spike (d)). */
+.editor-pane, .preview-pane { overflow: auto; min-height: 0; padding: 1rem; contain: strict; }
 .editor-pane { background: var(--surface); border-inline-end: 1px solid var(--border); }
 
 /* Editor content */

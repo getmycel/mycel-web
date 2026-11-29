@@ -10,16 +10,8 @@ import type { FromWorker, ToWorker } from "./protocol";
 
 const post = (message: FromWorker) => self.postMessage(message);
 
-/** Packages come through the dev-server proxy; resources directly (dev only). */
-const fetcher: Fetcher = {
-  async package(spec) {
-    const [, ns, name, version] = /^@([^/]+)\/([^:]+):(.+)$/.exec(spec) ?? [];
-    const response = await fetch(`/universe/${ns}/${name}-${version}.tar.gz`);
-    if (!response.ok) throw new Error(`package ${spec}: HTTP ${response.status}`);
-    return new Uint8Array(await response.arrayBuffer());
-  },
-  resource: directFetcher.resource,
-};
+/** Packages straight from Typst Universe (it sends CORS headers); later via the Mycel server. */
+const fetcher: Fetcher = directFetcher;
 
 const ready = (async () => {
   await initEngine(wasmUrl);

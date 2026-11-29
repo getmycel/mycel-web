@@ -127,3 +127,17 @@ body { margin: 0; background: var(--bg); color: var(--text); overflow-wrap: brea
 .page svg { display: block; width: 100%; height: auto; }
 .diagnostics { color: var(--danger); align-self: stretch; }
 .empty { color: var(--muted); }
+
+/* Slash menu (popup at the caret; position comes from the editor). */
+.slash-menu {
+  position: fixed; z-index: 10; margin: 0; padding: 0.25rem; list-style: none;
+  min-inline-size: 14rem; max-block-size: 18rem; overflow: auto;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+}
+.slash-menu li {
+  display: flex; justify-content: space-between; gap: 1rem; align-items: center;
+  padding: 0.35rem 0.6rem; border-radius: 5px; cursor: pointer;
+}
+.slash-menu li[aria-selected="true"] { background: var(--accent); color: var(--bg); }
+.slash-menu kbd { font: 0.8em ui-monospace, monospace; opacity: 0.75; }

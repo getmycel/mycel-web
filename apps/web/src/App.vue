@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { mycelExtensions } from "@mycel/editor";
+import { SlashMenu, type SlashMenuState, mycelExtensions, runSlashItem } from "@mycel/editor";
 import type { BlockDoc, Diagnostic } from "@mycel/engine";
 import { EditorContent, useEditor } from "@tiptap/vue-3";
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { FromWorker, ToWorker } from "./protocol";
 import { benchSize, runBench } from "./bench";
 import sample from "./sample.typ?raw";
@@ -33,8 +33,30 @@ function scheduleRender(delay = 120) {
   }, delay);
 }
 
+/** Slash menu popup: state from the plugin, positioned at the `/` (viewport coordinates). */
+const slash = ref<SlashMenuState>();
+const slashPos = ref({ left: 0, top: 0 });
+// Keep the highlighted item visible while arrowing through a scrolled list.
+watch(
+  () => slash.value?.active,
+  (active) =>
+    nextTick(() => document.getElementById(`slash-menu-${active}`)?.scrollIntoView({ block: "nearest" })),
+);
+
 const editor = useEditor({
-  extensions: mycelExtensions(),
+  extensions: [
+    ...mycelExtensions(),
+    SlashMenu.configure({
+      listboxId: "slash-menu",
+      onChange: (state) => {
+        slash.value = state;
+        if (state && editor.value) {
+          const at = editor.value.view.coordsAtPos(state.from);
+          slashPos.value = { left: at.left, top: at.bottom + 4 };
+        }
+      },
+    }),
+  ],
   content: "",
   onUpdate: () => scheduleRender(),
 });
@@ -168,4 +190,24 @@ onMounted(() => {
       <p v-if="!pages.length" class="empty">Rendering…</p>
     </section>
   </main>
+  <!-- Outside the panes: their `contain: strict` would clip a fixed popup. -->
+  <ul
+    v-if="slash && editor"
+    id="slash-menu"
+    class="slash-menu"
+    role="listbox"
+    aria-label="Insert block"
+    :style="{ left: `${slashPos.left}px`, top: `${slashPos.top}px` }"
+  >
+    <li
+      v-for="(item, i) in slash.items"
+      :id="`slash-menu-${i}`"
+      :key="item.id"
+      role="option"
+      :aria-selected="i === slash.active"
+      @mousedown.prevent="runSlashItem(editor, item)"
+    >
+      <span>{{ item.label }}</span><kbd>{{ item.hint }}</kbd>
+    </li>
+  </ul>
 </template>

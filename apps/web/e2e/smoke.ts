@@ -107,6 +107,43 @@ try {
   if (!mathSource.includes("Area $pi r^2$ done")) throw new Error(`inline math edit failed:\n${mathSource}`);
   console.log("math editing works (inline $..$ rule, click to edit, Ctrl+Enter)");
 
+  // Slash menu: `/` in an empty paragraph, filter, arrows + Enter, and an atom that opens its editor.
+  await page.click(".editor .tiptap h1");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/head");
+  await page.waitForSelector("#slash-menu [role=option]", { timeout: 5_000 });
+  const menuOpen = await page.$eval(".editor .tiptap", (el) => el.getAttribute("aria-activedescendant"));
+  if (menuOpen !== "slash-menu-0") throw new Error(`combobox attributes missing: ${menuOpen}`);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Slash heading");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/math");
+  await page.waitForSelector("#slash-menu", { timeout: 5_000 });
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(".editor div[data-source-view] .source-field", { timeout: 5_000 });
+  await page.keyboard.type("e^(i pi) = -1");
+  await page.keyboard.down("Control");
+  await page.keyboard.press("Enter");
+  await page.keyboard.up("Control");
+  const slashSource = String(
+    await (
+      await page.waitForFunction(
+        () => {
+          const src = document.querySelector(".source pre")?.textContent ?? "";
+          return src.includes("e^(i pi)") ? src : false;
+        },
+        { timeout: 10_000 },
+      )
+    ).jsonValue(),
+  );
+  if (!slashSource.includes("\n== Slash heading\n") || !slashSource.includes("$ e^(i pi) = -1 $")) {
+    throw new Error(`slash menu insert failed:\n${slashSource}`);
+  }
+  if (await page.$("#slash-menu")) throw new Error("slash menu stayed open");
+  console.log("slash menu works (filter, arrows, Enter, heading + math)");
+
   // Keyboard: one tab stop in the mode toolbar, arrows move, Enter activates.
   await page.focus(".modes button[aria-pressed='true']");
   await page.keyboard.press("ArrowRight");

@@ -6,9 +6,10 @@ Typst-native workspace (Notion alternative) for desktop, web and mobile.
 ## Start here
 
 1. Read `docs/PROGRESS.md`, the handoff log with the current status, next steps and gotchas.
+   `docs/DEVLOG.md` has dated session notes and measurements (append there, not to `PLAN.md`).
 2. Read `docs/PLAN.md` for the full design and milestones, if needed, and `docs/options/` for
    technology options already evaluated (don't re-research them).
-3. At the end of a session (or when tokens/context run low), **update `docs/PROGRESS.md`**
+3. At the end of a session (or when tokens/context run low), **update `docs/PROGRESS.md`** and add a dated `docs/DEVLOG.md` entry
    so the next session can resume without re-deriving anything.
 
 ## Token budget

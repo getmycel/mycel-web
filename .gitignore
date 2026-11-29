@@ -1,0 +1,8 @@
+target/
+node_modules/
+dist/
+*.pdf
+packages/editor/test/fixtures/tiptap-out/
+packages/engine/pkg/
+packages/engine/fonts/
+apps/web/public/fonts/

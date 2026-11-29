@@ -109,9 +109,21 @@ body { margin: 0; background: var(--bg); color: var(--text); overflow-wrap: brea
 .editor section[data-function-block] {
   border: 1px dashed var(--border); border-radius: 6px; padding: 0.25rem 0.75rem; margin-block: 0.75rem;
 }
-.editor section[data-function-block]::before {
-  content: "#" attr(data-function-block); font: 0.75rem ui-monospace, monospace; color: var(--muted);
+.editor .function-call {
+  font: 0.75rem ui-monospace, monospace; color: var(--muted); background: none; border: 0; padding: 0.1rem 0;
+  cursor: pointer; text-align: start; overflow-wrap: anywhere;
 }
+.editor .function-call:hover { color: var(--accent); }
+.editor .function-call:focus-visible { outline: 2px solid var(--accent); }
+.editor .function-form { display: grid; gap: 0.4rem; padding-block: 0.4rem; font-size: 0.85rem; }
+.editor .function-form input {
+  font: 0.85rem ui-monospace, monospace; color: inherit; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 4px; padding: 0.2rem 0.4rem; min-inline-size: 0;
+}
+.editor .function-form input:user-invalid { border-color: var(--danger); }
+.editor .function-args { display: grid; gap: 0.3rem; margin: 0; padding: 0; list-style: none; }
+.editor .function-args li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; gap: 0.3rem; }
+.editor .function-actions { display: flex; gap: 0.4rem; justify-content: flex-end; }
 
 .source { margin-top: 2rem; }
 .source pre { font-size: 0.75rem; white-space: pre-wrap; color: var(--muted); }

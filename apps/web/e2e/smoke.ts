@@ -144,6 +144,33 @@ try {
   if (await page.$("#slash-menu")) throw new Error("slash menu stayed open");
   console.log("slash menu works (filter, arrows, Enter, heading + math)");
 
+  // Function block: `/function` opens the call form; name + a named argument, then Done.
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/function call");
+  await page.waitForSelector("#slash-menu", { timeout: 5_000 });
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(".editor .function-form .function-name", { timeout: 5_000 });
+  await page.keyboard.type("rect");
+  await page.click(".editor .function-form .function-actions button:first-child"); // Add argument
+  await page.keyboard.type("width");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("50%");
+  await page.keyboard.press("Enter"); // implicit form submission
+  const fnSource = String(
+    await (
+      await page.waitForFunction(
+        () => {
+          const src = document.querySelector(".source pre")?.textContent ?? "";
+          return src.includes("#rect(width: 50%)") ? src : false;
+        },
+        { timeout: 10_000 },
+      )
+    ).jsonValue(),
+  );
+  const header = await page.$eval(".editor .function-call", (b) => b.textContent);
+  if (header !== "#rect(width: 50%)") throw new Error(`function header shows ${header}:\n${fnSource}`);
+  console.log("function block editing works (slash insert, name + named arg)");
+
   // Keyboard: one tab stop in the mode toolbar, arrows move, Enter activates.
   await page.focus(".modes button[aria-pressed='true']");
   await page.keyboard.press("ArrowRight");

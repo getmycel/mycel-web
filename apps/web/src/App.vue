@@ -4,6 +4,7 @@ import type { BlockDoc, Diagnostic } from "@mycel/engine";
 import { EditorContent, useEditor } from "@tiptap/vue-3";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import type { FromWorker, ToWorker } from "./protocol";
+import { benchSize, runBench } from "./bench";
 import sample from "./sample.typ?raw";
 
 type Mode = "split" | "edit" | "preview";
@@ -21,6 +22,8 @@ const send = (message: ToWorker) => worker.postMessage(message);
 
 let seq = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
+/** Benchmark only: resolved by the next settled compile. */
+let onCompiled: ((result: { millis: number; source: string }) => void) | undefined;
 
 /** Debounced: serialize + compile shortly after the user stops typing. */
 function scheduleRender(delay = 120) {
@@ -41,6 +44,17 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
   switch (message.type) {
     case "ready":
       status.value = `Engine ready (${message.fonts} fonts)`;
+      if (benchSize && editor.value) {
+        const compile = () =>
+          new Promise<{ millis: number; source: string }>((resolve) => {
+            onCompiled = resolve;
+            scheduleRender(0);
+          });
+        void runBench({ editor: editor.value, compile }, benchSize).then((r) => {
+          status.value = `Bench: keystroke p50 ${r.keystroke.p50} ms, p95 ${r.keystroke.p95} ms`;
+        });
+        break;
+      }
       send({ type: "import", source: sample });
       break;
     case "imported": {
@@ -67,6 +81,11 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
       pending.value = message.pending;
       millis.value = message.millis;
       status.value = message.pending > 0 ? `Fetching ${message.pending}…` : `Compiled in ${message.millis} ms`;
+      if (message.pending === 0 && onCompiled) {
+        const resolve = onCompiled;
+        onCompiled = undefined;
+        resolve({ millis: message.millis, source: message.source });
+      }
       break;
     case "error":
       status.value = `Error: ${message.message}`;

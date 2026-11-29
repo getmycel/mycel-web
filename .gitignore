@@ -6,3 +6,5 @@ packages/editor/test/fixtures/tiptap-out/
 packages/engine/pkg/
 packages/engine/fonts/
 apps/web/public/fonts/
+apps/web/bench-results.jsonl
+apps/web/bench-source.typ

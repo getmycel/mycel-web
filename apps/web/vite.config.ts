@@ -1,10 +1,31 @@
+import { appendFileSync, writeFileSync } from "node:fs";
 import vue from "@vitejs/plugin-vue";
-import { defineConfig } from "vite";
+import { type Plugin, defineConfig } from "vite";
+
+/** Dev only: receives `?bench` results (see `src/bench.ts`) and writes them next to this file. */
+const benchSink = (): Plugin => ({
+  name: "mycel-bench-sink",
+  apply: "serve",
+  configureServer(server) {
+    server.middlewares.use("/__bench", (req, res) => {
+      let body = "";
+      req.on("data", (chunk) => (body += chunk));
+      req.on("end", () => {
+        if (req.url?.includes("source")) writeFileSync("bench-source.typ", body);
+        else appendFileSync("bench-results.jsonl", `${body}\n`);
+        res.end("ok");
+      });
+    });
+  },
+});
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), benchSink()],
   worker: { format: "es" },
+  // Fixed: the Tauri shell (`devUrl`) and the e2e scripts expect this port.
   server: {
+    port: 5174,
+    strictPort: true,
     fs: { allow: ["../.."] },
   },
 });

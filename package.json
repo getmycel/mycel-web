@@ -6,9 +6,11 @@
     "apps/*"
   ],
   "scripts": {
+    "dev": "bun run --cwd apps/web dev",
     "build:wasm": "bun run --cwd packages/engine build:wasm",
     "fonts": "bun scripts/copy-fonts.ts",
     "fixtures": "cargo run -q -p mycel-doc-model --example to_json -- packages/editor/test/fixtures examples/*.typ crates/doc-model/tests/fixtures/*.typ",
-    "test": "bun run --cwd packages/editor test && bun run --cwd packages/engine test"
+    "test": "bun run --cwd packages/editor test && bun run --cwd packages/engine test",
+    "smoke": "bun apps/web/e2e/smoke.ts"
   }
 }

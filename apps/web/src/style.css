@@ -1,0 +1,113 @@
+:root {
+  /* Raw light/dark values, combined below. */
+  --bg-light: #f6f5f2;          --bg-dark: #17181b;
+  --surface-light: #ffffff;     --surface-dark: #212226;
+  --text-light: #1d1d1f;        --text-dark: #e8e6e3;
+  --muted-light: #5f5f64;       --muted-dark: #a3a3ab;
+  --border-light: #d9d7d2;      --border-dark: #3a3b42;
+  --accent-light: #2f6f5e;      --accent-dark: #6cc3a8;
+  --on-accent-light: #ffffff;   --on-accent-dark: #10241e;
+  --danger-light: #b3261e;      --danger-dark: #ff8a80;
+
+  /* Fallback for browsers without light-dark(): pick by media query. */
+  --bg: var(--bg-light); --surface: var(--surface-light); --text: var(--text-light);
+  --muted: var(--muted-light); --border: var(--border-light); --accent: var(--accent-light);
+  --on-accent: var(--on-accent-light); --danger: var(--danger-light);
+  @media (prefers-color-scheme: dark) {
+    --bg: var(--bg-dark); --surface: var(--surface-dark); --text: var(--text-dark);
+    --muted: var(--muted-dark); --border: var(--border-dark); --accent: var(--accent-dark);
+    --on-accent: var(--on-accent-dark); --danger: var(--danger-dark);
+  }
+  @supports (color: light-dark(white, black)) {
+    --bg: light-dark(var(--bg-light), var(--bg-dark));
+    --surface: light-dark(var(--surface-light), var(--surface-dark));
+    --text: light-dark(var(--text-light), var(--text-dark));
+    --muted: light-dark(var(--muted-light), var(--muted-dark));
+    --border: light-dark(var(--border-light), var(--border-dark));
+    --accent: light-dark(var(--accent-light), var(--accent-dark));
+    --on-accent: light-dark(var(--on-accent-light), var(--on-accent-dark));
+    --danger: light-dark(var(--danger-light), var(--danger-dark));
+  }
+
+  --target-size: 24px;
+  @media (pointer: coarse) { --target-size: 44px; }
+
+  color-scheme: light dark;
+  accent-color: var(--accent);
+  scrollbar-color: var(--muted) transparent;
+  font-family: system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); overflow-wrap: break-word; }
+#app { display: grid; grid-template-rows: auto 1fr; height: 100dvh; }
+
+.appbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem;
+  /* Clear notches and system bars when drawn edge to edge (mobile, Tauri). */
+  padding-block: max(0.5rem, env(safe-area-inset-top, 0px)) 0.5rem;
+  padding-inline: max(1rem, env(safe-area-inset-left, 0px)) max(1rem, env(safe-area-inset-right, 0px));
+  border-bottom: 1px solid var(--border); background: var(--surface);
+}
+.brand { color: var(--accent); }
+.modes { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 8px; }
+.modes button {
+  min-block-size: var(--target-size); min-inline-size: var(--target-size);
+  border: 1px solid transparent; border-radius: 6px; padding: 0.25rem 0.8rem;
+  background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+@media (hover: hover) {
+  .modes button:hover:not([aria-pressed="true"]) { border-color: var(--border); }
+}
+/* Style from the ARIA state so visual and accessible state can't diverge. */
+.modes button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.modes button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (forced-colors: active) {
+  .modes button[aria-pressed="true"] { background: Highlight; color: HighlightText; }
+}
+.status { margin: 0; margin-inline-start: auto; color: var(--muted); font-size: 0.85rem; }
+
+.workspace { display: grid; min-height: 0; }
+.workspace[data-mode="split"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+@media (width < 800px) {
+  .workspace[data-mode="split"] { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+}
+.editor-pane, .preview-pane { overflow: auto; min-height: 0; padding: 1rem; }
+.editor-pane { background: var(--surface); border-inline-end: 1px solid var(--border); }
+
+/* Editor content */
+.editor .tiptap { outline: none; max-width: 70ch; margin-inline: auto; line-height: 1.55; }
+.editor .tiptap :is(h1, h2, h3) { text-wrap: balance; }
+.editor .tiptap :is(p, li) { text-wrap: pretty; }
+.editor :where(a, code) { overflow-wrap: anywhere; }
+.editor .tiptap ul[data-type="taskList"] { list-style: none; padding-inline-start: 0.25rem; }
+.editor .tiptap ul[data-type="taskList"] li { display: flex; gap: 0.5rem; }
+.editor [data-math-block], .editor [data-math-inline], .editor [data-raw-inline] {
+  font-family: ui-monospace, monospace; color: var(--accent);
+}
+.editor [data-math-block] { text-align: center; padding: 0.5rem; }
+.editor pre[data-raw-typst] {
+  font-size: 0.8rem; color: var(--muted); border-inline-start: 3px solid var(--border);
+  padding-inline-start: 0.75rem; white-space: pre-wrap;
+}
+.editor section[data-function-block] {
+  border: 1px dashed var(--border); border-radius: 6px; padding: 0.25rem 0.75rem; margin-block: 0.75rem;
+}
+.editor section[data-function-block]::before {
+  content: "#" attr(data-function-block); font: 0.75rem ui-monospace, monospace; color: var(--muted);
+}
+
+.source { margin-top: 2rem; }
+.source pre { font-size: 0.75rem; white-space: pre-wrap; color: var(--muted); }
+
+/* Preview: pages are paper, always light. */
+.preview-pane { display: flex; flex-direction: column; align-items: center; gap: 1rem; }
+.page {
+  /* Pages are paper: always light, whatever the app's color scheme. */
+  color-scheme: only light;
+  width: min(100%, 720px); background: white; color: black;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+}
+.page svg { display: block; width: 100%; height: auto; }
+.diagnostics { color: var(--danger); align-self: stretch; }
+.empty { color: var(--muted); }

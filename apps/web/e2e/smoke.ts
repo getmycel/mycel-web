@@ -1,0 +1,98 @@
+#!/usr/bin/env bun
+/**
+ * Smoke test for the web demo: open it in headless Chromium, wait for the
+ * WebAssembly engine to compile the sample (template from Typst Universe +
+ * a live `@mycel/sdk` request), edit a block, check the preview updates.
+ *
+ *     bun run dev   # in another terminal
+ *     bun e2e/smoke.ts [url] [screenshot-dir]
+ */
+import puppeteer from "puppeteer-core";
+
+const url = process.argv[2] ?? "http://localhost:5174/";
+const shots = process.argv[3] ?? ".";
+const browser = await puppeteer.launch({
+  executablePath: process.env.CHROMIUM ?? "/usr/bin/chromium",
+  args: ["--no-sandbox"],
+});
+try {
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1400, height: 900 });
+  const logs: string[] = [];
+  page.on("console", (m) => logs.push(`${m.type()}: ${m.text()}`));
+  page.on("pageerror", (e) => logs.push(`pageerror: ${e}`));
+
+  await page.goto(url);
+  const status = () => page.$eval(".status", (el) => el.textContent ?? "");
+  // Wait until every request (package + HTTP) has settled.
+  await page.waitForFunction(
+    () => /^Compiled in/.test(document.querySelector(".status")?.textContent ?? ""),
+    { timeout: 90_000 },
+  );
+  const first = await page.$$eval(".page svg", (svgs) => svgs.length);
+  console.log(`status: ${await status()} — ${first} page(s)`);
+  await page.screenshot({ path: `${shots}/web-split.png` });
+
+  // Type into the first paragraph and expect a recompile.
+  await page.click(".editor .tiptap p");
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Edited live!");
+  await page.waitForFunction(
+    () => document.querySelector(".source pre")?.textContent?.includes("Edited live!"),
+    { timeout: 10_000 },
+  );
+  await page.waitForFunction(
+    () => /^Compiled in/.test(document.querySelector(".status")?.textContent ?? ""),
+    { timeout: 10_000 },
+  );
+  console.log(`after edit: ${await status()}`);
+
+  // Typst typing shortcuts in a new paragraph: `== ` heading, `*bold*`,
+  // `_emph_`, `+ ` numbered list. Start after the one-line "Introduction"
+  // heading so Enter makes a fresh paragraph (End only reaches the end of
+  // the *visual* line in a wrapped paragraph).
+  await page.click(".editor .tiptap h1");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("== Moi");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Some *bold* and _emph_ text.");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("+ first item");
+  const typed = await page.waitForFunction(
+    () => {
+      const src = document.querySelector(".source pre")?.textContent ?? "";
+      return src.includes("+ first item") ? src : false;
+    },
+    { timeout: 10_000 },
+  );
+  const source = String(await typed.jsonValue());
+  for (const expected of ["\n== Moi\n", "\nSome *bold* and _emph_ text.\n", "\n+ first item\n"]) {
+    if (!source.includes(expected)) throw new Error(`typing shortcut failed, missing ${JSON.stringify(expected)} in:\n${source}`);
+  }
+  if (source.includes("\\==")) throw new Error("`== ` was escaped instead of becoming a heading");
+  console.log("Typst typing shortcuts work (== heading, *bold*, _emph_, + list)");
+
+  // Keyboard: one tab stop in the mode toolbar, arrows move, Enter activates.
+  await page.focus(".modes button[aria-pressed='true']");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  const pressed = await page.$eval(".modes button[aria-pressed='true']", (b) => b.textContent?.trim());
+  if (pressed !== "Preview") throw new Error(`expected Preview mode via keyboard, got ${pressed}`);
+  console.log("keyboard toolbar navigation works");
+  await page.screenshot({ path: `${shots}/web-preview.png` });
+
+  // Dark mode: the app adapts, the paper stays light.
+  await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]);
+  await page.click(".modes button:nth-child(2)");
+  await page.screenshot({ path: `${shots}/web-dark.png` });
+
+  const errors = logs.filter((l) => l.startsWith("error") || l.startsWith("pageerror"));
+  if (first < 1 || errors.length) {
+    console.error(logs.join("\n"));
+    process.exit(1);
+  }
+  console.log("smoke test passed");
+} finally {
+  await browser.close();
+}

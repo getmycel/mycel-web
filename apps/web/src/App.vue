@@ -1,0 +1,152 @@
+<script setup lang="ts">
+import { mycelExtensions } from "@mycel/editor";
+import type { BlockDoc, Diagnostic } from "@mycel/engine";
+import { EditorContent, useEditor } from "@tiptap/vue-3";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import type { FromWorker, ToWorker } from "./protocol";
+import sample from "./sample.typ?raw";
+
+type Mode = "split" | "edit" | "preview";
+const mode = ref<Mode>("split");
+const status = ref("Loading engine…");
+const pages = ref<string[]>([]);
+const diagnostics = ref<Diagnostic[]>([]);
+const source = ref("");
+const pending = ref(0);
+const millis = ref(0);
+const errors = computed(() => diagnostics.value.filter((d) => d.severity === "error"));
+
+const worker = new Worker(new URL("./engine.worker.ts", import.meta.url), { type: "module" });
+const send = (message: ToWorker) => worker.postMessage(message);
+
+let seq = 0;
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+/** Debounced: serialize + compile shortly after the user stops typing. */
+function scheduleRender(delay = 120) {
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    if (editor.value) send({ type: "render", seq: ++seq, doc: editor.value.getJSON() as BlockDoc });
+  }, delay);
+}
+
+const editor = useEditor({
+  extensions: mycelExtensions(),
+  content: "",
+  onUpdate: () => scheduleRender(),
+});
+
+worker.onmessage = (event: MessageEvent<FromWorker>) => {
+  const message = event.data;
+  switch (message.type) {
+    case "ready":
+      status.value = `Engine ready (${message.fonts} fonts)`;
+      send({ type: "import", source: sample });
+      break;
+    case "imported": {
+      const template = (message.doc.attrs as { template?: unknown } | undefined)?.template ?? null;
+      // `setContent` only replaces the content; document attributes (the
+      // Typst template header) need their own step.
+      editor.value
+        ?.chain()
+        .setContent(message.doc, { emitUpdate: false })
+        .command(({ tr }) => {
+          tr.setDocAttribute("template", template);
+          return true;
+        })
+        .run();
+      scheduleRender(0);
+      break;
+    }
+    case "rendered":
+      if (message.seq !== seq) return;
+      // Keep the last good preview while the document has errors.
+      if (message.ok) pages.value = message.pages;
+      diagnostics.value = message.diagnostics;
+      source.value = message.source;
+      pending.value = message.pending;
+      millis.value = message.millis;
+      status.value = message.pending > 0 ? `Fetching ${message.pending}…` : `Compiled in ${message.millis} ms`;
+      break;
+    case "error":
+      status.value = `Error: ${message.message}`;
+      break;
+  }
+};
+
+onBeforeUnmount(() => worker.terminate());
+
+/**
+ * Roving tabindex for the view-mode toolbar, only where the browser lacks
+ * native `focusgroup` (one tab stop, arrow keys move between buttons).
+ */
+const modesBar = ref<HTMLElement>();
+onMounted(() => {
+  const bar = modesBar.value;
+  if (!bar || "focusGroup" in HTMLElement.prototype) return;
+  const items = () => [...bar.querySelectorAll<HTMLButtonElement>("button")];
+  items().forEach((b, i) => (b.tabIndex = i ? -1 : 0));
+  bar.addEventListener("focusin", ({ target }) => {
+    for (const b of items()) b.tabIndex = b === target ? 0 : -1;
+  });
+  bar.addEventListener("keydown", (event) => {
+    const list = items();
+    const index = list.indexOf(document.activeElement as HTMLButtonElement);
+    if (index < 0) return;
+    const rtl = getComputedStyle(bar).direction === "rtl";
+    const steps: Record<string, number> = { ArrowRight: rtl ? -1 : 1, ArrowLeft: rtl ? 1 : -1 };
+    let next: number | undefined;
+    if (event.key in steps) next = (index + steps[event.key] + list.length) % list.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = list.length - 1;
+    if (next === undefined) return;
+    event.preventDefault();
+    list[next].focus();
+  });
+});
+</script>
+
+<template>
+  <header class="appbar">
+    <strong class="brand">Mycel</strong>
+    <div
+      ref="modesBar"
+      class="modes"
+      role="toolbar"
+      aria-label="View mode"
+      aria-controls="workspace"
+      v-bind="{ focusgroup: 'toolbar wrap' }"
+    >
+      <button
+        v-for="m in (['edit', 'split', 'preview'] as const)"
+        :key="m"
+        type="button"
+        :aria-pressed="mode === m"
+        @click="mode = m"
+      >
+        {{ m === "edit" ? "Edit" : m === "split" ? "Split" : "Preview" }}
+      </button>
+    </div>
+    <!-- Outside the toolbar so announcements are reliable. -->
+    <p class="status" role="status">{{ status }}</p>
+  </header>
+
+  <main id="workspace" class="workspace" :data-mode="mode">
+    <section v-show="mode !== 'preview'" class="editor-pane" aria-label="Editor">
+      <EditorContent :editor="editor" class="editor" />
+      <details class="source">
+        <summary>Generated Typst</summary>
+        <pre>{{ source }}</pre>
+      </details>
+    </section>
+
+    <section v-show="mode !== 'edit'" class="preview-pane" aria-label="Preview">
+      <ul v-if="errors.length" class="diagnostics">
+        <li v-for="(d, i) in errors" :key="i">{{ d.message }} <small v-if="d.file">({{ d.file }})</small></li>
+      </ul>
+      <!-- SVG produced by our own Typst engine. -->
+      <div v-for="(page, i) in pages" :key="i" class="page" v-html="page" />
+      <p v-if="!pages.length" class="empty">Rendering…</p>
+    </section>
+  </main>
+</template>

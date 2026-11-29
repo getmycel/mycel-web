@@ -1,0 +1,28 @@
+{
+  "name": "@mycel/web",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "typecheck": "vue-tsc --noEmit",
+    "smoke": "bun e2e/smoke.ts"
+  },
+  "dependencies": {
+    "@mycel/editor": "workspace:*",
+    "@mycel/engine": "workspace:*",
+    "@tiptap/core": "^3.35.1",
+    "@tiptap/pm": "^3.35.1",
+    "@tiptap/vue-3": "^3.35.1",
+    "vue": "^3.5.46"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "@vitejs/plugin-vue": "^6.0.11",
+    "puppeteer-core": "^25.19.0",
+    "typescript": "~5.9",
+    "vite": "^8.4.0",
+    "vue-tsc": "^3.3.14"
+  }
+}

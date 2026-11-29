@@ -84,14 +84,28 @@ body { margin: 0; background: var(--bg); color: var(--text); overflow-wrap: brea
 .editor :where(a, code) { overflow-wrap: anywhere; }
 .editor .tiptap ul[data-type="taskList"] { list-style: none; padding-inline-start: 0.25rem; }
 .editor .tiptap ul[data-type="taskList"] li { display: flex; gap: 0.5rem; }
-.editor [data-math-block], .editor [data-math-inline], .editor [data-raw-inline] {
-  font-family: ui-monospace, monospace; color: var(--accent);
+.editor .source-display {
+  font: 0.95em/1.4 ui-monospace, monospace; color: var(--accent);
+  background: none; border: 0; padding: 0 0.15em; border-radius: 4px; cursor: text; text-align: inherit;
 }
-.editor [data-math-block] { text-align: center; padding: 0.5rem; }
-.editor pre[data-raw-typst] {
+.editor .source-display:hover, .editor .ProseMirror-selectednode > .source-display { background: var(--surface-2, rgb(127 127 127 / 0.15)); }
+.editor .source-display:focus-visible { outline: 2px solid var(--accent); }
+.editor .source-display.is-empty { color: var(--muted); font-style: italic; }
+.editor div[data-source-view] { margin-block: 0.75rem; }
+.editor div[data-source-view] > .source-display { display: block; inline-size: 100%; white-space: pre-wrap; }
+.editor div[data-source-view="mathBlock"] > .source-display { text-align: center; padding: 0.5rem; }
+.editor div[data-source-view="rawTypst"] > .source-display {
   font-size: 0.8rem; color: var(--muted); border-inline-start: 3px solid var(--border);
-  padding-inline-start: 0.75rem; white-space: pre-wrap;
+  border-radius: 0; padding-inline-start: 0.75rem;
 }
+/* Auto-growing source editor (field-sizing is a progressive enhancement). */
+.editor .source-field {
+  field-sizing: content; height: auto; resize: none;
+  font: 0.95em/1.4 ui-monospace, monospace; color: inherit; background: var(--surface);
+  border: 1px solid var(--accent); border-radius: 4px; padding: 0.2em 0.4em;
+}
+.editor span[data-source-view] > .source-field { width: auto; min-inline-size: 6ch; max-inline-size: 100%; vertical-align: baseline; }
+.editor div[data-source-view] > .source-field { display: block; width: 100%; min-block-size: 2lh; max-block-size: 20lh; }
 .editor section[data-function-block] {
   border: 1px dashed var(--border); border-radius: 6px; padding: 0.25rem 0.75rem; margin-block: 0.75rem;
 }

@@ -73,6 +73,40 @@ try {
   if (source.includes("\\==")) throw new Error("`== ` was escaped instead of becoming a heading");
   console.log("Typst typing shortcuts work (== heading, *bold*, _emph_, + list)");
 
+  // Inline math: typing `$x^2$` makes a math node; Enter-less commit via click + edit.
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Area $x^2$ done");
+  await page.waitForSelector(".editor span[data-source-view='mathInline']", { timeout: 5_000 });
+  await page.click(".editor span[data-source-view='mathInline'] .source-display");
+  await page.waitForSelector(".editor .source-field", { timeout: 5_000 });
+  await page.keyboard.down("Control");
+  await page.keyboard.press("A");
+  await page.keyboard.up("Control");
+  await page.keyboard.type("pi r^2");
+  await page.keyboard.press("Enter");
+  // Display math from the sample: open, change, commit with Ctrl+Enter.
+  await page.click(".editor div[data-source-view='mathBlock'] .source-display");
+  await page.waitForSelector(".editor div[data-source-view] .source-field", { timeout: 5_000 });
+  await page.keyboard.press("End");
+  await page.keyboard.type(" + 1");
+  await page.keyboard.down("Control");
+  await page.keyboard.press("Enter");
+  await page.keyboard.up("Control");
+  const mathSource = String(
+    await (
+      await page.waitForFunction(
+        () => {
+          const src = document.querySelector(".source pre")?.textContent ?? "";
+          return src.includes("$pi r^2$") && src.includes(" + 1 $") ? src : false;
+        },
+        { timeout: 10_000 },
+      )
+    ).jsonValue(),
+  );
+  if (!mathSource.includes("Area $pi r^2$ done")) throw new Error(`inline math edit failed:\n${mathSource}`);
+  console.log("math editing works (inline $..$ rule, click to edit, Ctrl+Enter)");
+
   // Keyboard: one tab stop in the mode toolbar, arrows move, Enter activates.
   await page.focus(".modes button[aria-pressed='true']");
   await page.keyboard.press("ArrowRight");

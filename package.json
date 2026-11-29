@@ -1,0 +1,12 @@
+{
+  "name": "mycel",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "fixtures": "cargo run -q -p mycel-doc-model --example to_json -- packages/editor/test/fixtures examples/*.typ crates/doc-model/tests/fixtures/*.typ",
+    "test": "bun run --cwd packages/editor test"
+  }
+}

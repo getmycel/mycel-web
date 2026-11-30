@@ -16,6 +16,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import type { FromWorker, ToWorker } from "./protocol";
 import { benchSize, runBench } from "./bench";
 import sample from "./sample.typ?raw";
+import TemplateOptions from "./TemplateOptions.vue";
 
 type Mode = "split" | "edit" | "preview";
 const mode = ref<Mode>("split");
@@ -50,6 +51,7 @@ function scheduleRender(delay = 120) {
  */
 const template = shallowRef<TemplateAttr | null>(null);
 const templateFunctions = shallowRef<FunctionInfo[]>([]);
+const templateSignature = computed(() => templateFunctions.value.find((f) => f.name === template.value?.name));
 /** Template helpers for the slash menu: everything but the template function and `_private` names. */
 const templateItems = computed(() =>
   templateFunctions.value
@@ -65,6 +67,19 @@ function syncTemplate() {
   if (next?.package === previous) return;
   templateFunctions.value = [];
   if (next) send({ type: "functions", spec: next.package });
+}
+
+const optionsDialog = ref<InstanceType<typeof TemplateOptions>>();
+function saveTemplateArgs(args: TemplateAttr["args"]) {
+  if (!template.value) return;
+  const updated: TemplateAttr = { ...template.value, args };
+  editor.value
+    ?.chain()
+    .command(({ tr }) => {
+      tr.setDocAttribute("template", updated);
+      return true;
+    })
+    .run();
 }
 
 /** Slash menu popup: state from the plugin, positioned at the `/` (viewport coordinates). */
@@ -273,6 +288,9 @@ onMounted(() => {
         {{ m === "edit" ? "Edit" : m === "split" ? "Split" : "Preview" }}
       </button>
     </div>
+    <button v-if="template" type="button" class="template-button" @click="optionsDialog?.open()">
+      Template options
+    </button>
     <!-- Outside the toolbar so announcements are reliable. -->
     <p class="status" role="status">{{ status }}</p>
   </header>
@@ -302,6 +320,13 @@ onMounted(() => {
       <p v-if="!pages.length" class="empty">Rendering…</p>
     </section>
   </main>
+  <TemplateOptions
+    v-if="template"
+    ref="optionsDialog"
+    :template="template"
+    :signature="templateSignature"
+    @save="saveTemplateArgs"
+  />
   <!-- Outside the panes: their `contain: strict` would clip a fixed popup. -->
   <ul
     v-if="slash && editor"

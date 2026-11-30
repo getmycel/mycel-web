@@ -54,6 +54,25 @@ try {
   await page.screenshot({ path: `${shots}/web-jump.png` });
   console.log(`click-to-block works (revealed: ${JSON.stringify(revealed.slice(0, 40))})`);
 
+  // Template options: the form lists the template's named parameters; saving
+  // rewrites `#show: ieee.with(..)`.
+  await page.click(".template-button");
+  await page.waitForSelector(".template-options[open] [name='title']", { timeout: 20_000 });
+  const fields = await page.$$eval(".template-options [name]", (els) => els.map((e) => e.getAttribute("name")));
+  for (const name of ["title", "authors", "abstract", "paper-size"]) {
+    if (!fields.includes(name)) throw new Error(`options form lacks ${name}: ${fields}`);
+  }
+  await page.click(".template-options [name='paper-size']");
+  await page.keyboard.type('"a4"');
+  await page.screenshot({ path: `${shots}/web-options.png` });
+  await page.click(".template-options button[value='save']");
+  await page.waitForFunction(
+    () => document.querySelector(".source pre")?.textContent?.includes('paper-size: "a4",'),
+    { timeout: 10_000 },
+  );
+  if (await page.$(".template-options[open]")) throw new Error("options dialog stayed open");
+  console.log(`template options work (${fields.length} fields, paper-size saved)`);
+
   // Type into the first paragraph and expect a recompile.
   await page.click(".editor .tiptap p");
   await page.keyboard.press("End");

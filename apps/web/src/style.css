@@ -83,7 +83,12 @@ body { margin: 0; background: var(--bg); color: var(--text); overflow-wrap: brea
 .editor .tiptap :is(p, li) { text-wrap: pretty; }
 .editor :where(a, code) { overflow-wrap: anywhere; }
 .editor .tiptap ul[data-type="taskList"] { list-style: none; padding-inline-start: 0.25rem; }
-.editor .tiptap ul[data-type="taskList"] li { display: flex; gap: 0.5rem; }
+/* Baseline alignment keeps the checkbox on the text's first line, whatever
+   the paragraph's margin. */
+.editor .tiptap ul[data-type="taskList"] li { display: flex; gap: 0.5rem; align-items: baseline; }
+.editor .tiptap ul[data-type="taskList"] li > label { flex: none; }
+.editor .tiptap ul[data-type="taskList"] li > div { flex: 1; min-inline-size: 0; }
+.editor .tiptap ul[data-type="taskList"] li > div > p { margin-block: 0.25em; }
 .editor .source-display {
   font: 0.95em/1.4 ui-monospace, monospace; color: var(--accent);
   background: none; border: 0; padding: 0 0.15em; border-radius: 4px; cursor: text; text-align: inherit;

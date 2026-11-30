@@ -10,12 +10,13 @@ import {
   runSlashItem,
   templateFunctionItem,
 } from "@mycel/editor";
-import type { BlockDoc, Diagnostic, FunctionInfo, Jump } from "@mycel/engine";
+import type { BlockDoc, Diagnostic, FunctionInfo, Jump, TemplateEntry } from "@mycel/engine";
 import { EditorContent, useEditor } from "@tiptap/vue-3";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import type { FromWorker, ToWorker } from "./protocol";
 import { benchSize, runBench } from "./bench";
 import sample from "./sample.typ?raw";
+import TemplateGallery from "./TemplateGallery.vue";
 import TemplateOptions from "./TemplateOptions.vue";
 
 type Mode = "split" | "edit" | "preview";
@@ -67,6 +68,19 @@ function syncTemplate() {
   if (next?.package === previous) return;
   templateFunctions.value = [];
   if (next) send({ type: "functions", spec: next.package });
+}
+
+/** The template gallery: the catalog loads the first time it opens. */
+const gallery = ref<InstanceType<typeof TemplateGallery>>();
+const catalog = shallowRef<TemplateEntry[]>();
+const catalogError = ref<string>();
+function loadCatalog() {
+  if (catalog.value || catalogError.value) return;
+  send({ type: "catalog" });
+}
+function newFromTemplate(spec: string) {
+  status.value = `Loading ${spec}…`;
+  send({ type: "newFromTemplate", spec });
 }
 
 const optionsDialog = ref<InstanceType<typeof TemplateOptions>>();
@@ -163,6 +177,10 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
         onCompiled = undefined;
         resolve({ millis: message.millis, source: message.source });
       }
+      break;
+    case "catalog":
+      if (message.error) catalogError.value = message.error;
+      else catalog.value = message.templates;
       break;
     case "functions":
       if (message.spec === template.value?.package) templateFunctions.value = message.functions;
@@ -299,6 +317,7 @@ onMounted(() => {
         {{ m === "edit" ? "Edit" : m === "split" ? "Split" : "Preview" }}
       </button>
     </div>
+    <button type="button" class="bar-button gallery-button" @click="gallery?.open()">New from template</button>
     <button type="button" class="bar-button pdf-button" :disabled="!pages.length" @click="send({ type: 'pdf' })">
       Export PDF
     </button>
@@ -334,6 +353,7 @@ onMounted(() => {
       <p v-if="!pages.length" class="empty">Rendering…</p>
     </section>
   </main>
+  <TemplateGallery ref="gallery" :templates="catalog" :error="catalogError" @open="loadCatalog" @choose="newFromTemplate" />
   <TemplateOptions
     v-if="template"
     ref="optionsDialog"

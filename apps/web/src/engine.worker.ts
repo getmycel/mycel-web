@@ -8,11 +8,13 @@ import {
   type BlockSpan,
   type Fetcher,
   MycelEngine,
+  UNIVERSE_INDEX_URL,
   blockAt,
   blocksToTypst,
   cachedPackages,
   directFetcher,
   initEngine,
+  templateCatalog,
   typstToBlocks,
 } from "@mycel/engine";
 import wasmUrl from "@mycel/engine/pkg/mycel_engine_wasm_bg.wasm?url";
@@ -67,6 +69,24 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
     const engine = await ready;
     if (message.type === "import") {
       post({ type: "imported", doc: typstToBlocks(message.source) });
+      return;
+    }
+    if (message.type === "catalog") {
+      try {
+        const response = await fetch(UNIVERSE_INDEX_URL);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        post({ type: "catalog", templates: templateCatalog(await response.json()) });
+      } catch (error) {
+        post({ type: "catalog", templates: [], error: String(error) });
+      }
+      return;
+    }
+    if (message.type === "newFromTemplate") {
+      const starter = await engine.templateStarter(message.spec);
+      // The starter's bibliographies, images and chapters sit next to its
+      // main file, which becomes /doc.typ: copy them to the project root.
+      for (const file of starter.files) engine.setFile(`/${file.path}`, file.data);
+      post({ type: "imported", doc: typstToBlocks(starter.source) });
       return;
     }
     if (message.type === "pdf") {

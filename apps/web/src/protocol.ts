@@ -1,5 +1,5 @@
 /** Messages between the UI thread and the engine worker. */
-import type { BlockDoc, BlockSpan, Diagnostic, FunctionInfo, Jump } from "@mycel/engine";
+import type { BlockDoc, BlockSpan, Diagnostic, FunctionInfo, Jump, TemplateEntry } from "@mycel/engine";
 
 export type ToWorker =
   | { type: "import"; source: string }
@@ -9,7 +9,11 @@ export type ToWorker =
   /** List the functions a package exports (the template's). */
   | { type: "functions"; spec: string }
   /** Export the last successful compile as PDF. */
-  | { type: "pdf" };
+  | { type: "pdf" }
+  /** List Universe's templates for the gallery. */
+  | { type: "catalog" }
+  /** Start over from a template's starter (answered with "imported"). */
+  | { type: "newFromTemplate"; spec: string };
 
 export type FromWorker =
   | { type: "ready"; fonts: number }
@@ -32,6 +36,8 @@ export type FromWorker =
    */
   | { type: "jumped"; jump: Jump | null; path: number[] | null }
   | { type: "functions"; spec: string; functions: FunctionInfo[] }
+  /** Universe's templates; empty when the index couldn't be loaded. */
+  | { type: "catalog"; templates: TemplateEntry[]; error?: string }
   /** The PDF's bytes (transferred, not copied). */
   | { type: "pdf"; bytes: Uint8Array<ArrayBuffer> }
   | { type: "error"; message: string };

@@ -200,3 +200,44 @@ body { margin: 0; background: var(--bg); color: var(--text); overflow-wrap: brea
   border: 1px solid var(--border); background: transparent; color: inherit; font: inherit; cursor: pointer;
 }
 .dialog-actions .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
+/* Template gallery: a searchable grid of Universe templates in a modal dialog. */
+.template-gallery {
+  inline-size: min(64rem, calc(100vw - 2rem)); block-size: min(48rem, calc(100dvh - 2rem));
+  border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem;
+  background: var(--surface); color: var(--text);
+}
+.template-gallery[open] { display: flex; flex-direction: column; gap: 0.5rem; }
+.template-gallery:modal { overscroll-behavior: contain; }
+.template-gallery::backdrop { background: rgb(0 0 0 / 0.4); overflow: hidden; overscroll-behavior: contain; }
+.gallery-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.gallery-header h1 { margin: 0; font-size: 1.25rem; }
+.gallery-close {
+  min-block-size: var(--target-size); min-inline-size: var(--target-size);
+  border: 1px solid var(--border); border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+.template-gallery .hint { margin: 0; color: var(--muted); font-size: 0.85rem; }
+.template-gallery search { display: flex; flex-direction: column; gap: 0.25rem; }
+.template-gallery label { font-weight: 600; }
+.template-gallery input[type="search"] {
+  font: inherit; font-size: max(1rem, 1em); min-block-size: var(--target-size); padding: 0.4rem 0.6rem;
+  border: 1px solid var(--muted); border-radius: 6px; background: var(--bg); color: var(--text);
+}
+.gallery-grid {
+  list-style: none; margin: 0; padding: 0.25rem; overflow: auto; flex: 1;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); align-content: start; gap: 0.75rem;
+}
+.gallery-card {
+  inline-size: 100%; block-size: 100%; display: flex; flex-direction: column; align-items: start; gap: 0.25rem;
+  padding: 0.5rem; text-align: start; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--bg); color: inherit; font: inherit; cursor: pointer;
+}
+@media (hover: hover) { .gallery-card:hover { border-color: var(--accent); } }
+.gallery-card img, .gallery-placeholder {
+  inline-size: 100%; block-size: auto; aspect-ratio: 200 / 283; object-fit: cover; object-position: top;
+  border-radius: 4px; background: white; color-scheme: only light;
+}
+.gallery-placeholder { display: grid; place-items: center; font-size: 2rem; color: #888; }
+.gallery-card small { color: var(--muted); }
+.gallery-description { font-size: 0.85rem; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.template-gallery :is(input, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

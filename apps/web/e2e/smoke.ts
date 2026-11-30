@@ -257,6 +257,30 @@ try {
   if (universe.length) throw new Error(`reload fetched packages again: ${universe.join(", ")}`);
   console.log(`package cache works (reload: ${await status()}, no Universe requests)`);
 
+  // New from template: search the gallery, pick a template, its starter
+  // replaces the document and compiles (with the package's dependencies).
+  await page.click(".gallery-button");
+  await page.waitForSelector(".template-gallery[open] .gallery-card", { timeout: 30_000 });
+  const total = await page.$$eval(".gallery-card", (cards) => cards.length);
+  await page.type(".template-gallery input[type=search]", "basic-resume");
+  await page.waitForFunction(() => document.querySelectorAll(".gallery-card").length < 10, { timeout: 5_000 });
+  await page.screenshot({ path: `${shots}/web-gallery.png` });
+  await page.click(".gallery-card[data-spec^='@preview/basic-resume:']");
+  const resume = String(
+    await (
+      await page.waitForFunction(
+        () => {
+          const src = document.querySelector(".source pre")?.textContent ?? "";
+          const done = /^Compiled in/.test(document.querySelector(".status")?.textContent ?? "");
+          return done && src.includes("#show: resume.with(") ? src : false;
+        },
+        { timeout: 60_000 },
+      )
+    ).jsonValue(),
+  );
+  if (!(await page.$(".page svg"))) throw new Error(`template starter didn't render:\n${resume.slice(0, 300)}`);
+  console.log(`template gallery works (${total} cards shown, basic-resume starter compiled)`);
+
   const errors = logs.filter((l) => l.startsWith("error") || l.startsWith("pageerror"));
   if (first < 1 || errors.length) {
     console.error(logs.join("\n"));

@@ -44,6 +44,8 @@ function stats(samples: number[]) {
 /** Hooks the benchmark needs from the app. */
 export interface BenchHost {
   editor: Editor;
+  /** Which engine compiles: WebAssembly in a worker, or native (Tauri desktop). */
+  backend: "wasm" | "native";
   /** Serializes and compiles now; resolves with the engine's compile time and the `.typ` source. */
   compile: () => Promise<{ millis: number; source: string }>;
 }
@@ -54,7 +56,7 @@ export interface BenchHost {
  * @param keys number of keystrokes to time.
  * @param gap pause between keystrokes in ms (≈ a fast typist).
  */
-export async function runBench({ editor, compile }: BenchHost, n: number, keys = 200, gap = 60) {
+export async function runBench({ editor, backend, compile }: BenchHost, n: number, keys = 200, gap = 60) {
   const doc = generate(n);
 
   let t = performance.now();
@@ -101,6 +103,7 @@ export async function runBench({ editor, compile }: BenchHost, n: number, keys =
 
   const result = {
     userAgent: navigator.userAgent,
+    backend,
     blocks: n,
     loadMs: Math.round(loadMs),
     compileColdMs: cold.millis,

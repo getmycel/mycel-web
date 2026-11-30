@@ -140,7 +140,7 @@ function onEngineMessage(message: FromWorker) {
             onCompiled = resolve;
             scheduleRender(0);
           });
-        void runBench({ editor: editor.value, compile }, benchSize).then((r) => {
+        void runBench({ editor: editor.value, backend: message.backend, compile }, benchSize).then((r) => {
           status.value = `Bench: keystroke p50 ${r.keystroke.p50} ms, p95 ${r.keystroke.p95} ms`;
         });
         break;

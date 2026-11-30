@@ -81,16 +81,25 @@ try {
   for (const name of ["title", "authors", "abstract", "paper-size"]) {
     if (!fields.includes(name)) throw new Error(`options form lacks ${name}: ${fields}`);
   }
-  await page.click(".template-options [name='paper-size']");
+  // Content options are text without brackets; code options stay code.
+  const title = await page.$eval(".template-options [data-mode=text] [name='title']", (e) => (e as HTMLInputElement).value);
+  if (title !== "Mycel: a Typst-native workspace") throw new Error(`title field shows ${JSON.stringify(title)}`);
+  await page.click(".template-options [name='title']");
+  await page.keyboard.press("End");
+  await page.keyboard.type(" *v2*");
+  await page.click(".template-options [data-mode=code] [name='paper-size']");
   await page.keyboard.type('"a4"');
   await page.screenshot({ path: `${shots}/web-options.png` });
   await page.click(".template-options button[value='save']");
   await page.waitForFunction(
-    () => document.querySelector(".source pre")?.textContent?.includes('paper-size: "a4",'),
+    () => {
+      const src = document.querySelector(".source pre")?.textContent ?? "";
+      return src.includes('paper-size: "a4",') && src.includes("title: [Mycel: a Typst-native workspace *v2*],");
+    },
     { timeout: 10_000 },
   );
   if (await page.$(".template-options[open]")) throw new Error("options dialog stayed open");
-  console.log(`template options work (${fields.length} fields, paper-size saved)`);
+  console.log(`template options work (${fields.length} fields, text title and code paper-size saved)`);
 
   // Type into the first paragraph and expect a recompile.
   await page.click(".editor .tiptap p");

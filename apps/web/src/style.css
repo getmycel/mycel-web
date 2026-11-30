@@ -202,6 +202,8 @@ body { margin: 0; background: var(--bg); color: var(--text); overflow-wrap: brea
   border: 1px solid var(--muted); border-radius: 6px; background: var(--bg); color: var(--text);
 }
 .template-options textarea { resize: vertical; }
+/* Text options hold prose; only code options use the code font. */
+.template-options [data-mode="text"] :is(input, textarea) { font-family: inherit; }
 .template-options :is(input, textarea, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .template-options .hint { color: var(--muted); font-size: 0.85rem; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-block-start: 1rem; }

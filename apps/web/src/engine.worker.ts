@@ -62,12 +62,20 @@ let latest = 0;
  * that document, which is also the one the preview shows.
  */
 let shownSpans: BlockSpan[] = [];
+/** Project files copied from the last template starter, removed when the document is replaced. */
+let starterFiles: string[] = [];
+
+function clearStarterFiles(engine: MycelEngine) {
+  for (const path of starterFiles) engine.removeFile(path);
+  starterFiles = [];
+}
 
 self.onmessage = async (event: MessageEvent<ToWorker>) => {
   const message = event.data;
   try {
     const engine = await ready;
     if (message.type === "import") {
+      clearStarterFiles(engine);
       post({ type: "imported", doc: typstToBlocks(message.source) });
       return;
     }
@@ -84,8 +92,11 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
     if (message.type === "newFromTemplate") {
       const starter = await engine.templateStarter(message.spec);
       // The starter's bibliographies, images and chapters sit next to its
-      // main file, which becomes /doc.typ: copy them to the project root.
+      // main file, which becomes /doc.typ: copy them to the project root,
+      // replacing the previous starter's.
+      clearStarterFiles(engine);
       for (const file of starter.files) engine.setFile(`/${file.path}`, file.data);
+      starterFiles = starter.files.map((file) => `/${file.path}`);
       post({ type: "imported", doc: typstToBlocks(starter.source) });
       return;
     }

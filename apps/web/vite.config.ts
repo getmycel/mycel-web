@@ -2,7 +2,7 @@ import { appendFileSync, writeFileSync } from "node:fs";
 import vue from "@vitejs/plugin-vue";
 import { type Plugin, defineConfig } from "vite";
 
-/** Dev only: receives `?bench` results (see `src/bench.ts`) and writes them next to this file. */
+/** Dev only: receives `?bench` and `?selftest` results (`src/bench.ts`, `src/selftest.ts`) and writes them next to this file. */
 const benchSink = (): Plugin => ({
   name: "mycel-bench-sink",
   apply: "serve",
@@ -11,7 +11,8 @@ const benchSink = (): Plugin => ({
       let body = "";
       req.on("data", (chunk) => (body += chunk));
       req.on("end", () => {
-        if (req.url?.includes("source")) writeFileSync("bench-source.typ", body);
+        if (req.url?.includes("selftest")) writeFileSync("selftest-results.json", body);
+        else if (req.url?.includes("source")) writeFileSync("bench-source.typ", body);
         else appendFileSync("bench-results.jsonl", `${body}\n`);
         res.end("ok");
       });

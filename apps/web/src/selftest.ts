@@ -1,0 +1,117 @@
+/**
+ * Engine self-test, enabled with `?selftest`: drives every engine message
+ * (import, render with package and HTTP fetches, jump, functions, PDF, new
+ * from template) through the same connection the app uses, and posts a
+ * report to the dev server (`/__bench?selftest` → `selftest-results.json`).
+ *
+ * It exists for the Tauri desktop app, whose WebKitGTK webview the
+ * puppeteer smoke test can't drive:
+ *
+ *     cargo tauri dev --config '{"build":{"devUrl":"http://localhost:5174/?selftest","beforeDevCommand":""}}'
+ */
+import type { BlockDoc } from "@mycel/engine";
+import { connectEngine } from "./connect";
+import type { FromWorker, ToWorker } from "./protocol";
+import sample from "./sample.typ?raw";
+
+export const selftestRequested = new URLSearchParams(location.search).has("selftest");
+
+type Step = { name: string; ok: boolean; detail: string; millis: number };
+
+export async function runSelftest(): Promise<void> {
+  const waiters: ((message: FromWorker) => boolean)[] = [];
+  const engine = connectEngine((message) => {
+    const i = waiters.findIndex((accept) => accept(message));
+    if (i >= 0) waiters.splice(i, 1);
+  });
+  /** Send `message` (if any) and wait for the first reply `pick` accepts. */
+  const reply = <T>(message: ToWorker | undefined, pick: (m: FromWorker) => T | undefined, timeout = 60_000) =>
+    new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("timed out")), timeout);
+      waiters.push((m) => {
+        if (m.type === "error") {
+          clearTimeout(timer);
+          reject(new Error(m.message));
+          return true;
+        }
+        const value = pick(m);
+        if (value === undefined) return false;
+        clearTimeout(timer);
+        resolve(value);
+        return true;
+      });
+      if (message) engine.send(message);
+    });
+
+  const steps: Step[] = [];
+  async function step(name: string, run: () => Promise<string>) {
+    const started = performance.now();
+    try {
+      steps.push({ name, ok: true, detail: await run(), millis: Math.round(performance.now() - started) });
+    } catch (error) {
+      steps.push({ name, ok: false, detail: String(error), millis: Math.round(performance.now() - started) });
+    }
+  }
+
+  let seq = 0;
+  const render = (doc: BlockDoc) =>
+    reply({ type: "render", seq: ++seq, doc }, (m) =>
+      m.type === "rendered" && m.seq === seq && m.pending === 0 ? m : undefined,
+    );
+
+  let backend = "?";
+  let doc: BlockDoc | undefined;
+  let pages = 0;
+  await step("ready", async () => {
+    const m = await reply(undefined, (m) => (m.type === "ready" ? m : undefined));
+    backend = m.backend;
+    return `${m.backend}, ${m.fonts} fonts added`;
+  });
+  await step("import sample", async () => {
+    doc = await reply({ type: "import", source: sample }, (m) => (m.type === "imported" ? m.doc : undefined));
+    return `${(doc.content as unknown[] | undefined)?.length ?? 0} blocks`;
+  });
+  await step("render with package + HTTP fetch", async () => {
+    if (!doc) throw new Error("no document");
+    const m = await render(doc);
+    if (!m.ok) throw new Error(m.diagnostics.map((d) => d.message).join("; "));
+    pages = m.pages.length;
+    return `${pages} page(s), ${m.millis} ms`;
+  });
+  await step("jump from click", async () => {
+    // Scan a grid on page 1 until a click lands in the document.
+    for (let y = 100; y < 800; y += 20) {
+      for (let x = 60; x < 560; x += 40) {
+        const m = await reply({ type: "jump", page: 0, x, y }, (m) => (m.type === "jumped" ? m : undefined));
+        if (m.path) return `(${x}, ${y}) → block ${m.path.join(".")}, prefix ${JSON.stringify(m.prefix?.slice(-20))}`;
+      }
+    }
+    throw new Error("no click hit a block");
+  });
+  await step("template functions", async () => {
+    const spec = (doc?.attrs as { template?: { package: string } } | undefined)?.template?.package ?? "";
+    const fns = await reply({ type: "functions", spec }, (m) => (m.type === "functions" ? m.functions : undefined));
+    if (!fns.length) throw new Error(`no functions for ${spec}`);
+    return fns.map((f) => `${f.name}(${f.params.length})`).join(", ");
+  });
+  await step("pdf", async () => {
+    const bytes = await reply({ type: "pdf" }, (m) => (m.type === "pdf" ? m.bytes : undefined));
+    const head = new TextDecoder().decode(bytes.subarray(0, 4));
+    if (head !== "%PDF") throw new Error(`not a PDF: ${head}`);
+    return `${bytes.byteLength} bytes`;
+  });
+  await step("new from template (basic-resume)", async () => {
+    const starter = await reply({ type: "newFromTemplate", spec: "@preview/basic-resume:0.2.10" }, (m) =>
+      m.type === "imported" ? m.doc : undefined,
+    );
+    const m = await render(starter);
+    if (!m.ok) throw new Error(m.diagnostics.map((d) => d.message).join("; "));
+    return `${m.pages.length} page(s), ${m.millis} ms`;
+  });
+
+  const report = { userAgent: navigator.userAgent, backend, ok: steps.every((s) => s.ok), steps };
+  await fetch("/__bench?selftest", { method: "POST", body: JSON.stringify(report, null, 2) });
+  document.title = report.ok ? "selftest passed" : "selftest failed";
+  document.body.textContent = JSON.stringify(report, null, 2);
+  engine.close();
+}

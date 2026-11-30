@@ -1,5 +1,7 @@
 import { createApp } from "vue";
 import App from "./App.vue";
+import { runSelftest, selftestRequested } from "./selftest";
 import "./style.css";
 
-createApp(App).mount("#app");
+if (selftestRequested) void runSelftest();
+else createApp(App).mount("#app");

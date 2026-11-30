@@ -10,6 +10,7 @@ import {
   MycelEngine,
   blockAt,
   blocksToTypst,
+  cachedPackages,
   directFetcher,
   initEngine,
   typstToBlocks,
@@ -19,8 +20,11 @@ import type { FromWorker, ToWorker } from "./protocol";
 
 const post = (message: FromWorker) => self.postMessage(message);
 
-/** Packages straight from Typst Universe (it sends CORS headers); later via the Mycel server. */
-const fetcher: Fetcher = directFetcher;
+/**
+ * Packages straight from Typst Universe (it sends CORS headers), kept in the
+ * Cache API so reloads don't download them again; later via the Mycel server.
+ */
+const fetcher: Fetcher = cachedPackages(directFetcher);
 
 const ready = (async () => {
   await initEngine(wasmUrl);

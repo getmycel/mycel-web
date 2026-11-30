@@ -244,6 +244,19 @@ try {
   await page.click(".modes button:nth-child(2)");
   await page.screenshot({ path: `${shots}/web-dark.png` });
 
+  // Packages are cached: a reload compiles without asking Universe again.
+  const universe: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("packages.typst.org")) universe.push(r.url());
+  });
+  await page.reload();
+  await page.waitForFunction(
+    () => /^Compiled in/.test(document.querySelector(".status")?.textContent ?? ""),
+    { timeout: 30_000 },
+  );
+  if (universe.length) throw new Error(`reload fetched packages again: ${universe.join(", ")}`);
+  console.log(`package cache works (reload: ${await status()}, no Universe requests)`);
+
   const errors = logs.filter((l) => l.startsWith("error") || l.startsWith("pageerror"));
   if (first < 1 || errors.length) {
     console.error(logs.join("\n"));

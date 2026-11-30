@@ -13,6 +13,7 @@ import {
 import type { BlockDoc, Diagnostic, FunctionInfo, Jump, TemplateEntry } from "@mycel/engine";
 import { EditorContent, useEditor } from "@tiptap/vue-3";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { connectEngine } from "./connect";
 import type { FromWorker, ToWorker } from "./protocol";
 import { benchSize, runBench } from "./bench";
 import sample from "./sample.typ?raw";
@@ -29,8 +30,8 @@ const pending = ref(0);
 const millis = ref(0);
 const errors = computed(() => diagnostics.value.filter((d) => d.severity === "error"));
 
-const worker = new Worker(new URL("./engine.worker.ts", import.meta.url), { type: "module" });
-const send = (message: ToWorker) => worker.postMessage(message);
+const engine = connectEngine(onEngineMessage);
+const send = (message: ToWorker) => engine.send(message);
 
 let seq = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -129,11 +130,10 @@ const editor = useEditor({
   },
 });
 
-worker.onmessage = (event: MessageEvent<FromWorker>) => {
-  const message = event.data;
+function onEngineMessage(message: FromWorker) {
   switch (message.type) {
     case "ready":
-      status.value = `Engine ready (${message.fonts} fonts)`;
+      status.value = message.backend === "native" ? "Engine ready (native)" : `Engine ready (${message.fonts} fonts)`;
       if (benchSize && editor.value) {
         const compile = () =>
           new Promise<{ millis: number; source: string }>((resolve) => {
@@ -203,7 +203,7 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
       status.value = `Error: ${message.message}`;
       break;
   }
-};
+}
 
 /**
  * Click-to-block: a click on a preview page goes to the worker in page
@@ -264,7 +264,7 @@ async function followJump(jump: Jump | null, path: number[] | null, prefix: stri
   highlightBlock(editor.value, target.pos);
 }
 
-onBeforeUnmount(() => worker.terminate());
+onBeforeUnmount(() => engine.close());
 
 /**
  * Roving tabindex for the view-mode toolbar, only where the browser lacks

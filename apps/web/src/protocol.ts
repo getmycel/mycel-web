@@ -16,7 +16,8 @@ export type ToWorker =
   | { type: "newFromTemplate"; spec: string };
 
 export type FromWorker =
-  | { type: "ready"; fonts: number }
+  /** The engine is ready: `native` (Tauri desktop) or `wasm` (worker). */
+  | { type: "ready"; fonts: number; backend: "native" | "wasm" }
   | { type: "imported"; doc: BlockDoc }
   | {
       type: "rendered";

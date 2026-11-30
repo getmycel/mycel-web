@@ -1,0 +1,156 @@
+/**
+ * The engine host: answers the UI's messages (`ToWorker`) with an engine.
+ * Serializes block documents to Typst, compiles, fetches requested
+ * packages and resources, and streams the results back. It runs in a Web
+ * Worker with the WebAssembly engine, or on the main thread of the Tauri
+ * desktop app with the native one (which compiles off the UI thread).
+ */
+import {
+  type BlockSpan,
+  type MycelEngine,
+  UNIVERSE_INDEX_URL,
+  blockAt,
+  templateCatalog,
+} from "@mycel/engine";
+import type { FromWorker, ToWorker } from "./protocol";
+
+/**
+ * Mycel's preview wrapper around the document: real checkboxes for the
+ * portable `[ ]` / `[x]` task syntax. Exported `.typ` files don't include it.
+ */
+const PREVIEW_MAIN = `#let mycel-checkbox(checked) = box(
+  width: 0.75em, height: 0.75em, baseline: 0.1em, radius: 1.5pt,
+  stroke: 0.6pt + luma(90), fill: if checked { luma(235) } else { none },
+  align(center + horizon, if checked { text(0.65em)[✓] }),
+)
+#show "[ ]": mycel-checkbox(false)
+#show "[x]": mycel-checkbox(true)
+#include "/doc.typ"
+`;
+
+/** Sends a message to the UI, transferring `transfer` instead of copying it where possible. */
+export type Post = (message: FromWorker, transfer?: Transferable[]) => void;
+
+/**
+ * Load the default fonts (unless the engine has them built in) and the
+ * page context, then report "ready".
+ */
+export async function prepareEngine(engine: MycelEngine, post: Post): Promise<MycelEngine> {
+  let fonts = 0;
+  if (!engine.core.embedsFonts) {
+    const names: string[] = await (await fetch("/fonts/fonts.json")).json();
+    const data = await Promise.all(
+      names.map(async (name) => new Uint8Array(await (await fetch(`/fonts/${name}`)).arrayBuffer())),
+    );
+    for (const font of data) fonts += await engine.addFont(font);
+  }
+  await engine.setContext("page.json", { title: "Mycel demo" });
+  post({ type: "ready", fonts, backend: engine.core.kind });
+  return engine;
+}
+
+/** A message handler for `ready`, the engine once it is prepared. */
+export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (message: ToWorker) => Promise<void> {
+  /** Only the newest render request matters; older ones are skipped. */
+  let latest = 0;
+  /**
+   * Block spans of the last successful compile: the engine resolves clicks on
+   * that document, which is also the one the preview shows.
+   */
+  let shownSpans: BlockSpan[] = [];
+  /** The Typst source those spans point into, as UTF-8 (span offsets are byte offsets). */
+  let shownSource = new Uint8Array();
+  /** Project files copied from the last template starter, removed when the document is replaced. */
+  let starterFiles: string[] = [];
+
+  async function clearStarterFiles(engine: MycelEngine) {
+    for (const path of starterFiles) await engine.removeFile(path);
+    starterFiles = [];
+  }
+
+  return async (message) => {
+    try {
+      const engine = await ready;
+      if (message.type === "import") {
+        await clearStarterFiles(engine);
+        post({ type: "imported", doc: await engine.typstToBlocks(message.source) });
+        return;
+      }
+      if (message.type === "catalog") {
+        try {
+          const response = await fetch(UNIVERSE_INDEX_URL);
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          post({ type: "catalog", templates: templateCatalog(await response.json()) });
+        } catch (error) {
+          post({ type: "catalog", templates: [], error: String(error) });
+        }
+        return;
+      }
+      if (message.type === "newFromTemplate") {
+        const starter = await engine.templateStarter(message.spec);
+        // The starter's bibliographies, images and chapters sit next to its
+        // main file, which becomes /doc.typ: copy them to the project root,
+        // replacing the previous starter's.
+        await clearStarterFiles(engine);
+        for (const file of starter.files) await engine.setFile(`/${file.path}`, file.data);
+        starterFiles = starter.files.map((file) => `/${file.path}`);
+        post({ type: "imported", doc: await engine.typstToBlocks(starter.source) });
+        return;
+      }
+      if (message.type === "pdf") {
+        const bytes = new Uint8Array(await engine.pdf());
+        post({ type: "pdf", bytes }, [bytes.buffer]);
+        return;
+      }
+      if (message.type === "functions") {
+        try {
+          post({ type: "functions", spec: message.spec, functions: await engine.packageFunctions(message.spec) });
+        } catch (error) {
+          // Without the list the slash menu and options form just offer less.
+          post({ type: "functions", spec: message.spec, functions: [] });
+          console.warn(`listing functions of ${message.spec} failed:`, error);
+        }
+        return;
+      }
+      if (message.type === "jump") {
+        const jump = await engine.jumpFromClick(message.page, message.x, message.y);
+        const span = jump?.type === "file" && jump.file === "/doc.typ" ? blockAt(shownSpans, jump.offset) : undefined;
+        // Offsets are UTF-8 byte offsets (from Rust), not UTF-16 string indices.
+        const prefix =
+          span && jump?.type === "file"
+            ? new TextDecoder().decode(shownSource.subarray(span.start, jump.offset))
+            : null;
+        post({ type: "jumped", jump, path: span?.path ?? null, prefix });
+        return;
+      }
+      latest = message.seq;
+      const { source, spans } = await engine.blocksToTypst(message.doc);
+      if (message.seq !== latest) return;
+      // The document stays portable Typst; preview-only niceties live in the
+      // wrapping main file.
+      await engine.setFile("/doc.typ", new TextEncoder().encode(source));
+      await engine.setMain(PREVIEW_MAIN);
+      const started = performance.now();
+      await engine.compileSettled((output) => {
+        if (message.seq !== latest) return;
+        if (output.ok) {
+          shownSpans = spans;
+          shownSource = new TextEncoder().encode(source);
+        }
+        post({
+          type: "rendered",
+          seq: message.seq,
+          ok: output.ok,
+          pages: output.pages,
+          diagnostics: output.diagnostics,
+          source,
+          spans,
+          pending: output.requests.length,
+          millis: Math.round(performance.now() - started),
+        });
+      });
+    } catch (error) {
+      post({ type: "error", message: String(error) });
+    }
+  };
+}

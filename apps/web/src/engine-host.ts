@@ -16,7 +16,7 @@ import {
 import previewCheckboxes from "./preview-checkboxes.typ?raw";
 import { DEFAULT_ARGS_ATTR, defaultTemplateShow, defaultTemplateSource } from "./default-template";
 import type { TemplateAttr } from "@mycel/editor";
-import type { FromWorker, ToWorker } from "./protocol";
+import type { FromWorker, ProjectFile, ToWorker } from "./protocol";
 
 const CATALOG_CACHE = "mycel-catalog-v1";
 const SAVED_AT = "x-mycel-saved-at";
@@ -101,19 +101,34 @@ export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (mess
   let shownSpans: BlockSpan[] = [];
   /** The Typst source those spans point into, as UTF-8 (span offsets are byte offsets). */
   let shownSource = new Uint8Array();
-  /** Project files copied from the last template starter, removed when the document is replaced. */
-  let starterFiles: string[] = [];
+  /** The open page's project files in the engine (absolute paths). */
+  let projectFiles = new Set<string>();
+  /**
+   * The latest file update; renders wait for it. Messages are handled
+   * concurrently, so without this a render sent right after "files" could
+   * compile before the files are in place.
+   */
+  let filesSet: Promise<void> = Promise.resolve();
 
-  async function clearStarterFiles(engine: MycelEngine) {
-    for (const path of starterFiles) await engine.removeFile(path);
-    starterFiles = [];
+  async function replaceFiles(engine: MycelEngine, files: readonly ProjectFile[]) {
+    const next = new Set(files.map((file) => `/${file.path}`));
+    for (const path of projectFiles) if (!next.has(path)) await engine.removeFile(path);
+    for (const file of files) await engine.setFile(`/${file.path}`, file.data);
+    projectFiles = next;
   }
 
   return async (message) => {
+    if (message.type === "files") {
+      // Chained before any await, so it is in place for the next render.
+      const files = message.files;
+      filesSet = filesSet.then(async () => replaceFiles(await ready, files)).catch((error) => {
+        post({ type: "error", message: `Couldn't load the page's files: ${error instanceof Error ? error.message : String(error)}` });
+      });
+      return;
+    }
     try {
       const engine = await ready;
       if (message.type === "import") {
-        await clearStarterFiles(engine);
         post({ type: "imported", doc: await engine.typstToBlocks(message.source) });
         return;
       }
@@ -124,12 +139,13 @@ export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (mess
       if (message.type === "newFromTemplate") {
         const starter = await engine.templateStarter(message.spec);
         // The starter's bibliographies, images and chapters sit next to its
-        // main file, which becomes /doc.typ: copy them to the project root,
-        // replacing the previous starter's.
-        await clearStarterFiles(engine);
-        for (const file of starter.files) await engine.setFile(`/${file.path}`, file.data);
-        starterFiles = starter.files.map((file) => `/${file.path}`);
-        post({ type: "imported", doc: await engine.typstToBlocks(starter.source) });
+        // main file, which becomes /doc.typ. The new page keeps them as its
+        // files and sends them back with "files".
+        const files = starter.files.map((file) => ({ path: file.path, data: Uint8Array.from(file.data) }));
+        post(
+          { type: "imported", doc: await engine.typstToBlocks(starter.source), files },
+          files.map((file) => file.data.buffer),
+        );
         return;
       }
       if (message.type === "pdf") {
@@ -160,6 +176,7 @@ export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (mess
       }
       latest = message.seq;
       const { source, spans } = await engine.blocksToTypst(message.doc);
+      await filesSet;
       if (message.seq !== latest) return;
       // The document stays portable Typst; preview-only niceties live in the
       // wrapping main file.

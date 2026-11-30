@@ -8,8 +8,10 @@ import type { OpenPage } from "@mycel/store";
 import { nextTick } from "vue";
 import ieeeSample from "../sample-ieee.typ?raw";
 import sample from "../sample.typ?raw";
+import type { ProjectFile } from "../protocol";
 import type { EngineClient } from "./useEngineClient";
 import type { EditorSession } from "./useEditorSession";
+import type { PageFiles } from "./usePageFiles";
 import type { TemplateState } from "./useTemplateState";
 import type { WorkspaceState } from "./useWorkspace";
 
@@ -18,6 +20,7 @@ export interface DocumentSessionOptions {
   workspace: WorkspaceState;
   editor: EditorSession;
   templates: TemplateState;
+  pageFiles: PageFiles;
   /** Queue a compile; the root owns the debounce wiring. */
   render(delay?: number): void;
   /** Show `text` in the status line and announce it (the root's live region). */
@@ -43,12 +46,13 @@ export interface DocumentSession {
   newFromTemplate(spec: string): void;
   /** The engine failed: a pending template makes no page (e.g. offline). */
   cancelTemplate(): void;
-  applyImport(doc: BlockDoc): Promise<void>;
+  /** Apply an "imported" document; `files` (a template starter's) are kept with the page. */
+  applyImport(doc: BlockDoc, files?: readonly ProjectFile[]): Promise<void>;
   dispose(): void;
 }
 
 export function useDocumentSession(options: DocumentSessionOptions): DocumentSession {
-  const { engine, workspace, editor, templates, render, notify } = options;
+  const { engine, workspace, editor, templates, pageFiles, render, notify } = options;
   let openPage: OpenPage | undefined;
   let importTarget: string | undefined;
   /** The page title of a template starter that is loading. */
@@ -68,6 +72,7 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
     // Folders have no document; the sidebar expands them instead.
     if (!ws || id === workspace.currentId.value || workspace.get(id)?.kind !== "page") return;
     editor.destroy();
+    pageFiles.detach();
     // Saving continues in the background until the old page has let go.
     void openPage?.close();
     openPage = undefined;
@@ -80,6 +85,9 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
     const page = await ws.openPage(id);
     if (workspace.currentId.value !== id) return void page.close();
     openPage = page;
+    // The engine gets the page's files before its first render.
+    await pageFiles.attach(page);
+    if (openPage !== page) return;
     editor.create(page);
     // Document attributes arrive from Yjs right after the editor is built.
     await nextTick();
@@ -132,6 +140,7 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
     const closesCurrent = !!workspace.currentId.value && ws.isWithin(workspace.currentId.value, id);
     if (closesCurrent) {
       editor.destroy();
+      pageFiles.detach();
       // The page's storage must let go before it can be deleted.
       await openPage?.close();
       openPage = undefined;
@@ -154,7 +163,7 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
     pendingTemplate = undefined;
   }
 
-  async function applyImport(doc: BlockDoc) {
+  async function applyImport(doc: BlockDoc, files?: readonly ProjectFile[]) {
     // A template's page is made only now, so a failed load leaves no empty page.
     if (pendingTemplate !== undefined) {
       const title = pendingTemplate;
@@ -164,6 +173,7 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
     const target = importTarget;
     importTarget = undefined;
     if (target && target !== workspace.currentId.value) await switchTo(target);
+    if (files?.length) await pageFiles.addFiles(files);
     const template = (doc.attrs as { template?: unknown } | undefined)?.template ?? null;
     editor.applyImport(doc, template);
     templates.sync(editor.editor.value);
@@ -200,6 +210,7 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
 
   function dispose() {
     editor.destroy();
+    pageFiles.detach();
     void openPage?.close();
   }
 

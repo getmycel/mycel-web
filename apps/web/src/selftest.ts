@@ -16,6 +16,9 @@ import sample from "./sample-ieee.typ?raw";
 
 export const selftestRequested = new URLSearchParams(location.search).has("selftest");
 
+/** A 1×1 transparent PNG. */
+const TINY_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
 type Step = { name: string; ok: boolean; detail: string; millis: number };
 
 export async function runSelftest(): Promise<void> {
@@ -42,6 +45,8 @@ export async function runSelftest(): Promise<void> {
       });
       if (message) engine.send(message);
     });
+
+  const send = (message: ToWorker) => engine.send(message);
 
   const steps: Step[] = [];
   async function step(name: string, run: () => Promise<string>) {
@@ -105,11 +110,26 @@ export async function runSelftest(): Promise<void> {
   });
   await step("new from template (basic-resume)", async () => {
     const starter = await reply({ type: "newFromTemplate", spec: "@preview/basic-resume:0.2.10" }, (m) =>
-      m.type === "imported" ? m.doc : undefined,
+      m.type === "imported" ? m : undefined,
     );
-    const m = await render(starter);
+    // The app keeps a starter's files with the new page and sends them back.
+    send({ type: "files", files: starter.files ?? [] });
+    const m = await render(starter.doc);
     if (!m.ok) throw new Error(m.diagnostics.map((d) => d.message).join("; "));
     return `${m.pages.length} page(s), ${m.millis} ms`;
+  });
+
+  await step("image file", async () => {
+    // A 1×1 PNG stored with the page, as pasting an image does.
+    const png = Uint8Array.from(atob(TINY_PNG), (c) => c.charCodeAt(0));
+    send({ type: "files", files: [{ path: "assets/dot.png", data: png }] });
+    const m = await render({ type: "doc", content: [{ type: "image", attrs: { src: "assets/dot.png", alt: "dot", width: "2cm" } }] });
+    if (!m.ok) throw new Error(m.diagnostics.map((d) => d.message).join("; "));
+    if (!m.source.includes('#image("assets/dot.png"')) throw new Error(`unexpected source: ${m.source}`);
+    send({ type: "files", files: [] });
+    const gone = await render({ type: "doc", content: [{ type: "image", attrs: { src: "assets/dot.png" } }] });
+    if (gone.ok) throw new Error("compiled without the file");
+    return `${m.millis} ms; missing file reported`;
   });
 
   const report = { userAgent: navigator.userAgent, backend, ok: steps.every((s) => s.ok), steps };

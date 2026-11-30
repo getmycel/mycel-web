@@ -4,9 +4,13 @@
  */
 import {
   DocAttrsSync,
+  type ImageAttrs,
+  ImageFiles,
   RevealHighlight,
   SlashMenu,
   type SlashItem,
+  imageSlashItem,
+  insertImages,
   type SlashMenuState,
   type TemplateAttr,
   mycelExtensions,
@@ -17,6 +21,7 @@ import type { OpenPage } from "@mycel/store";
 import Collaboration from "@tiptap/extension-collaboration";
 import { Editor } from "@tiptap/vue-3";
 import { ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from "vue";
+import { pickFiles } from "../utils/pickFiles";
 
 export interface EditorSessionOptions {
   currentId: Ref<string | undefined>;
@@ -27,6 +32,10 @@ export interface EditorSessionOptions {
   /** Queue a compile; the root supplies the render debounce. */
   render(delay?: number): void;
   touch(id: string, title?: string): void;
+  /** A URL for an image stored with the page (`assets/x.png`). */
+  resolveImage(src: string): Promise<string | undefined>;
+  /** Store image files with the page; returns the images to insert. */
+  addImages(files: readonly File[]): Promise<ImageAttrs[]>;
 }
 
 export interface EditorSession {
@@ -83,16 +92,27 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
     }, 500);
   }
 
+  /** Pasted, dropped or picked image files: store them, then insert their images. */
+  async function insertImageFiles(target: Editor, files: readonly File[], pos: number | null) {
+    const images = await options.addImages(files);
+    if (editor.value === target && !target.isDestroyed) insertImages(target, images, pos);
+  }
+
   function create(page: OpenPage): Editor {
+    const imageItem = imageSlashItem(async () => {
+      const files = await pickFiles({ accept: "image/*", multiple: true });
+      return files.length ? options.addImages(files) : [];
+    });
     const created = new Editor({
       extensions: [
-        ...mycelExtensions({ history: false }),
+        ...mycelExtensions({ history: false, resolveImage: options.resolveImage }),
+        ImageFiles.configure({ onFiles: (files, pos) => void insertImageFiles(created, files, pos) }),
         Collaboration.configure({ fragment: page.fragment }),
         DocAttrsSync.configure({ map: page.attrs }),
         RevealHighlight,
         SlashMenu.configure({
           listboxId: "slash-menu",
-          extraItems: () => options.templateItems.value,
+          extraItems: () => [imageItem, ...options.templateItems.value],
           onChange: (state) => {
             slash.value = state;
             if (state) {

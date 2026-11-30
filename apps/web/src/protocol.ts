@@ -1,6 +1,12 @@
 /** Messages between the UI thread and the engine worker. */
 import type { BlockDoc, BlockSpan, Diagnostic, FunctionInfo, Jump, TemplateEntry } from "@mycel/engine";
 
+/** A project file next to `/doc.typ`; `path` is relative (`assets/photo.png`). */
+export interface ProjectFile {
+  path: string;
+  data: Uint8Array<ArrayBuffer>;
+}
+
 export type ToWorker =
   | { type: "import"; source: string }
   | { type: "render"; seq: number; doc: BlockDoc }
@@ -13,12 +19,18 @@ export type ToWorker =
   /** List Universe's templates for the gallery. */
   | { type: "catalog" }
   /** Start over from a template's starter (answered with "imported"). */
-  | { type: "newFromTemplate"; spec: string };
+  | { type: "newFromTemplate"; spec: string }
+  /**
+   * The open page's other project files (images, bibliographies, chapters),
+   * replacing the previous page's. Later renders compile with them.
+   */
+  | { type: "files"; files: ProjectFile[] };
 
 export type FromWorker =
   /** The engine is ready: `native` (Tauri desktop) or `wasm` (worker). */
   | { type: "ready"; fonts: number; backend: "native" | "wasm" }
-  | { type: "imported"; doc: BlockDoc }
+  /** `files`: a template starter's other files, to keep with the new page. */
+  | { type: "imported"; doc: BlockDoc; files?: ProjectFile[] }
   | {
       type: "rendered";
       seq: number;

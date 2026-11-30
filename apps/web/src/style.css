@@ -239,6 +239,18 @@
   .editor div[data-source-view] > .source-field {
     display: block; width: 100%; min-block-size: 2lh; max-block-size: 20lh;
   }
+  /* Images (`MycelImage`): at the start of the line like a bare `#image` in
+     Typst, outlined when selected. */
+  .editor div[data-image-view] { margin-block: 0.75rem; text-align: start; }
+  .editor div[data-image-view] > img {
+    display: inline-block; max-inline-size: 100%; block-size: auto; border-radius: 2px;
+  }
+  .editor .ProseMirror-selectednode[data-image-view] > img { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .editor .image-missing {
+    display: block; padding: 0.75rem; border: 1px dashed var(--border); border-radius: 6px;
+    color: var(--muted); font: 0.85em/1.4 ui-monospace, monospace;
+  }
+  .editor .ProseMirror-selectednode > .image-missing { border-color: var(--accent); }
   .editor section[data-function-block] {
     border: 1px dashed var(--border); border-radius: 6px; padding: 0.25rem 0.75rem; margin-block: 0.75rem;
   }

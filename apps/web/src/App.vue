@@ -15,6 +15,7 @@ import { useDocumentSession } from "./composables/useDocumentSession";
 import { useEditorSession } from "./composables/useEditorSession";
 import { useEngineClient } from "./composables/useEngineClient";
 import { useOnline } from "./composables/useOnline";
+import { usePageFiles } from "./composables/usePageFiles";
 import { usePreviewJump } from "./composables/usePreviewJump";
 import { useSidebarVisibility } from "./composables/useSidebarVisibility";
 import { useTemplateState } from "./composables/useTemplateState";
@@ -50,6 +51,12 @@ function render(delay = 120) {
   );
 }
 
+const pageFiles = usePageFiles({
+  send: engine.send,
+  changed: () => render(0),
+  inMemory: Boolean(benchSize),
+});
+
 const editorSession = useEditorSession({
   currentId: workspace.currentId,
   templateItems: templates.slashItems,
@@ -57,6 +64,8 @@ const editorSession = useEditorSession({
   onTemplateSync: () => templates.sync(editor.value),
   render,
   touch: (id, title) => workspace.workspace.value?.touch(id, title),
+  resolveImage: pageFiles.resolve,
+  addImages: pageFiles.addImages,
 });
 const { editor, slash, slashPos } = editorSession;
 
@@ -65,6 +74,7 @@ const documentSession = useDocumentSession({
   workspace,
   editor: editorSession,
   templates,
+  pageFiles,
   render,
   notify,
 });
@@ -128,7 +138,7 @@ async function onEngineMessage(message: FromWorker) {
       })) break;
       break;
     case "imported":
-      await documentSession.applyImport(message.doc);
+      await documentSession.applyImport(message.doc, message.files);
       break;
     case "rendered":
       if (!engine.handleRendered(message)) return;

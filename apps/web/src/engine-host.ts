@@ -13,22 +13,10 @@ import {
   blockAt,
   templateCatalog,
 } from "@mycel/engine";
+import previewCheckboxes from "./preview-checkboxes.typ?raw";
 import { DEFAULT_ARGS_ATTR, defaultTemplateShow, defaultTemplateSource } from "./default-template";
 import type { TemplateAttr } from "@mycel/editor";
 import type { FromWorker, ToWorker } from "./protocol";
-
-/**
- * Mycel's preview wrapper around the document: real checkboxes for the
- * portable `[ ]` / `[x]` task syntax. Exported `.typ` files don't include it.
- */
-const PREVIEW_CHECKBOXES = `#let mycel-checkbox(checked) = box(
-  width: 0.75em, height: 0.75em, baseline: 0.1em, radius: 1.5pt,
-  stroke: 0.6pt + luma(90), fill: if checked { luma(235) } else { none },
-  align(center + horizon, if checked { text(0.65em)[✓] }),
-)
-#show "[ ]": mycel-checkbox(false)
-#show "[x]": mycel-checkbox(true)
-`;
 
 /**
  * The main file around `/doc.typ`. A document without a template gets
@@ -40,7 +28,7 @@ function previewMain(doc: BlockDoc): string {
     attrs.template != null
       ? ""
       : `${defaultTemplateSource}\n${defaultTemplateShow(attrs[DEFAULT_ARGS_ATTR] as TemplateAttr["args"] | null)}\n`;
-  return `${template}${PREVIEW_CHECKBOXES}#include "/doc.typ"\n`;
+  return `${template}${previewCheckboxes}\n#include "/doc.typ"\n`;
 }
 
 /** Sends a message to the UI, transferring `transfer` instead of copying it where possible. */

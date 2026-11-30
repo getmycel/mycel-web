@@ -20,7 +20,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import { connectEngine } from "./connect";
 import type { FromWorker, ToWorker } from "./protocol";
 import { benchSize, runBench } from "./bench";
+import ActionMenu, { type MenuItem } from "./ActionMenu.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
+import Icon from "./Icon.vue";
+import Sidebar from "./Sidebar.vue";
 import sample from "./sample.typ?raw";
 import TemplateGallery from "./TemplateGallery.vue";
 import TemplateOptions from "./TemplateOptions.vue";
@@ -61,6 +64,18 @@ const workspace = shallowRef<Workspace>();
 const pageList = shallowRef<PageMeta[]>([]);
 const currentId = ref<string>();
 const currentPage = computed(() => pageList.value.find((p) => p.id === currentId.value));
+/** Containers of the open page, outermost first (breadcrumbs, sidebar reveal). */
+const currentPath = computed(() => {
+  const byId = new Map(pageList.value.map((p) => [p.id, p]));
+  const path: PageMeta[] = [];
+  let parent = currentPage.value?.parentId ?? null;
+  while (parent && byId.has(parent) && path.length < 64) {
+    const node = byId.get(parent) as PageMeta;
+    path.unshift(node);
+    parent = node.parentId;
+  }
+  return path;
+});
 /** The open page's documents; the editor is built on them. */
 let openPage: OpenPage | undefined;
 const editor = shallowRef<Editor>();
@@ -135,7 +150,8 @@ function createEditor(page: OpenPage): Editor {
 /** Close the open page and open `id` in a fresh editor. */
 async function switchTo(id: string) {
   const ws = workspace.value;
-  if (!ws || id === currentId.value) return;
+  // Folders have no document; the sidebar expands them instead.
+  if (!ws || id === currentId.value || ws.get(id)?.kind !== "page") return;
   editor.value?.destroy();
   editor.value = undefined;
   // Saving continues in the background until the old page has let go.
@@ -162,40 +178,144 @@ async function switchTo(id: string) {
 /** Content waiting for a page: `imported` fills the page it was meant for. */
 let importTarget: string | undefined;
 
-async function createPage(title?: string): Promise<string | undefined> {
+async function createPage(title?: string, parentId: string | null = null): Promise<string | undefined> {
   const ws = workspace.value;
   if (!ws) return undefined;
-  const id = ws.create(title);
+  const id = ws.create(title, { parentId });
   await switchTo(id);
   return id;
 }
 
-async function newPage() {
-  await createPage();
-  editor.value?.commands.focus();
+/** "+" and "New …" in the sidebar: a page opens right away, a folder appears in the tree. */
+async function addNode(parentId: string | null, kind: "page" | "folder") {
+  if (kind === "folder") {
+    workspace.value?.createFolder("New folder", parentId);
+    return;
+  }
+  await createPage(undefined, parentId);
+  focusTitle();
 }
 
-function renamePage(event: Event) {
-  const title = (event.target as HTMLInputElement).value.trim();
-  if (currentId.value && title) workspace.value?.rename(currentId.value, title);
+function renameNode(id: string, title: string) {
+  workspace.value?.rename(id, title);
+}
+
+/** The document's title: a large heading above the content, renaming the page. */
+const titleField = ref<HTMLTextAreaElement>();
+/** Put the caret in the title (a new page's first stop); `select` alone doesn't focus. */
+function focusTitle() {
+  void nextTick(() => {
+    titleField.value?.focus();
+    titleField.value?.select();
+  });
+}
+function fitTitle() {
+  const field = titleField.value;
+  if (!field) return;
+  field.style.blockSize = "auto";
+  field.style.blockSize = `${field.scrollHeight}px`;
+}
+watch([currentPage, titleField], () => nextTick(fitTitle));
+function onTitleInput(event: Event) {
+  fitTitle();
+  const title = (event.target as HTMLTextAreaElement).value.replace(/\s+/g, " ").trim();
+  if (currentId.value && title && title !== currentPage.value?.title) workspace.value?.rename(currentId.value, title);
+}
+function onTitleKeydown(event: KeyboardEvent) {
+  // Enter or ArrowDown at the end moves into the document, like a heading.
+  if (event.isComposing) return;
+  if (event.key === "Enter" || (event.key === "ArrowDown" && (event.target as HTMLTextAreaElement).selectionStart === (event.target as HTMLTextAreaElement).value.length)) {
+    event.preventDefault();
+    // Synchronously: Tiptap's `focus` command waits a frame, and keys typed
+    // meanwhile would still land in the title.
+    const ed = editor.value;
+    if (!ed) return;
+    ed.view.focus();
+    ed.commands.setTextSelection(1);
+  }
 }
 
 const deleteDialog = ref<InstanceType<typeof ConfirmDialog>>();
-async function deletePage() {
+/** What the delete confirmation is about. */
+const deleting = ref<PageMeta>();
+const deletingCount = computed(() => {
+  const target = deleting.value;
+  if (!target) return 0;
+  const within = (p: PageMeta): boolean => {
+    let parent = p.parentId;
+    for (let i = 0; parent && i < 64; i++) {
+      if (parent === target.id) return true;
+      parent = pageList.value.find((q) => q.id === parent)?.parentId ?? null;
+    }
+    return false;
+  };
+  return pageList.value.filter(within).length;
+});
+
+/** Delete a page or folder with everything inside, after asking. */
+async function removeNode(id: string) {
   const ws = workspace.value;
-  const id = currentId.value;
-  if (!ws || !id || !(await deleteDialog.value?.ask())) return;
-  editor.value?.destroy();
-  editor.value = undefined;
-  // The page's storage must let go before it can be deleted.
-  await openPage?.close();
-  openPage = undefined;
-  currentId.value = undefined;
+  const target = ws?.get(id);
+  if (!ws || !target) return;
+  deleting.value = target;
+  const agreed = await deleteDialog.value?.ask();
+  deleting.value = undefined;
+  if (!agreed) return;
+  const closesCurrent = !!currentId.value && ws.isWithin(currentId.value, id);
+  if (closesCurrent) {
+    editor.value?.destroy();
+    editor.value = undefined;
+    // The page's storage must let go before it can be deleted.
+    await openPage?.close();
+    openPage = undefined;
+    currentId.value = undefined;
+  }
   await ws.remove(id);
-  const next = ws.list()[0]?.id;
+  if (!closesCurrent) return;
+  const next = ws.recent(1)[0]?.id;
   if (next) await switchTo(next);
   else await createPage();
 }
+
+const pageActions = computed<MenuItem[]>(() => [
+  ...(template.value ? [{ id: "options", label: "Template options" }] : []),
+  { id: "pdf", label: "Export PDF" },
+  { id: "star", label: currentPage.value?.starred ? "Remove from starred" : "Add to starred" },
+  { id: "delete", label: "Delete page", danger: true },
+]);
+function onPageAction(action: string) {
+  const id = currentId.value;
+  if (action === "options") optionsDialog.value?.open();
+  else if (action === "pdf") send({ type: "pdf" });
+  else if (action === "star" && id) workspace.value?.setStarred(id, !currentPage.value?.starred);
+  else if (action === "delete" && id) void removeNode(id);
+}
+
+/** The sidebar collapses with its button or Ctrl+\\ (remembered per viewer). */
+const SIDEBAR = "mycel:sidebar";
+const sidebarOpen = ref(
+  (() => {
+    try {
+      return localStorage.getItem(SIDEBAR) !== "closed";
+    } catch {
+      return true;
+    }
+  })(),
+);
+function toggleSidebar() {
+  sidebarOpen.value = !sidebarOpen.value;
+  try {
+    localStorage.setItem(SIDEBAR, sidebarOpen.value ? "open" : "closed");
+  } catch {}
+}
+function onGlobalKeydown(event: KeyboardEvent) {
+  if ((event.ctrlKey || event.metaKey) && event.key === "\\") {
+    event.preventDefault();
+    toggleSidebar();
+  }
+}
+onMounted(() => window.addEventListener("keydown", onGlobalKeydown));
+onBeforeUnmount(() => window.removeEventListener("keydown", onGlobalKeydown));
 
 onMounted(async () => {
   const ws = await workspaceReady;
@@ -204,7 +324,7 @@ onMounted(async () => {
   ws.observe(() => (pageList.value = ws.list()));
   if (benchSize) return;
   const remembered = lastPage();
-  const first = ws.list()[0]?.id;
+  const first = ws.recent(1)[0]?.id;
   if (remembered && ws.get(remembered)) await switchTo(remembered);
   else if (first) await switchTo(first);
   else {
@@ -463,7 +583,28 @@ onMounted(() => {
 
 <template>
   <header class="appbar">
-    <strong class="brand">Mycel</strong>
+    <button
+      type="button"
+      class="icon-button sidebar-toggle"
+      aria-controls="sidebar"
+      :aria-expanded="sidebarOpen"
+      aria-keyshortcuts="Control+Backslash"
+      :aria-label="sidebarOpen ? 'Hide sidebar' : 'Show sidebar'"
+      @click="toggleSidebar"
+    >
+      <Icon name="sidebar" />
+    </button>
+    <nav class="breadcrumbs" aria-label="Breadcrumbs">
+      <ol>
+        <li v-for="p in currentPath" :key="p.id">
+          <button v-if="p.kind === 'page'" type="button" class="crumb" @click="switchTo(p.id)">{{ p.title }}</button>
+          <span v-else class="crumb">{{ p.title }}</span>
+        </li>
+        <li v-if="currentPage"><span class="crumb" aria-current="page">{{ currentPage.title || "Untitled" }}</span></li>
+      </ol>
+    </nav>
+    <!-- Outside the toolbar so announcements are reliable. -->
+    <p class="status" role="status">{{ status }}</p>
     <div
       ref="modesBar"
       class="modes"
@@ -482,56 +623,50 @@ onMounted(() => {
         {{ m === "edit" ? "Edit" : m === "split" ? "Split" : "Preview" }}
       </button>
     </div>
-    <button type="button" class="bar-button gallery-button" @click="gallery?.open()">New from template</button>
-    <button type="button" class="bar-button pdf-button" :disabled="!pages.length" @click="send({ type: 'pdf' })">
-      Export PDF
-    </button>
-    <button v-if="template" type="button" class="bar-button template-button" @click="optionsDialog?.open()">
-      Template options
-    </button>
-    <!-- Outside the toolbar so announcements are reliable. -->
-    <p class="status" role="status">{{ status }}</p>
+    <ActionMenu v-if="currentPage" label="Page actions" :items="pageActions" @select="onPageAction" />
   </header>
 
-  <div class="shell">
-    <nav class="sidebar" aria-label="Pages">
-      <button type="button" class="bar-button new-page" @click="newPage">New page</button>
-      <ul class="page-list">
-        <li v-for="p in pageList" :key="p.id">
-          <button
-            type="button"
-            class="page-link"
-            :data-page="p.id"
-            :aria-current="p.id === currentId ? 'page' : undefined"
-            @click="switchTo(p.id)"
-          >
-            {{ p.title || "Untitled" }}
-          </button>
-        </li>
-      </ul>
+  <div class="shell" :data-sidebar="sidebarOpen ? 'open' : 'closed'">
+    <nav v-show="sidebarOpen" id="sidebar" class="sidebar" aria-label="Pages">
+      <strong class="brand">Mycel</strong>
+      <Sidebar
+        :pages="pageList"
+        :current-id="currentId"
+        :path="currentPath"
+        @open="switchTo"
+        @add="addNode"
+        @from-template="gallery?.open()"
+        @rename="renameNode"
+        @star="(id, starred) => workspace?.setStarred(id, starred)"
+        @remove="removeNode"
+      />
     </nav>
 
     <main id="workspace" class="workspace" :data-mode="mode">
       <section v-show="mode !== 'preview'" class="editor-pane" aria-label="Editor">
-        <div v-if="currentPage" class="page-header">
-          <label class="visually-hidden" for="page-title">Page title</label>
-          <input
-            id="page-title"
-            :key="currentPage.id"
-            class="page-title"
-            :value="currentPage.title"
-            autocomplete="off"
-            enterkeyhint="done"
-            @change="renamePage"
-            @keydown.enter="($event.target as HTMLInputElement).blur()"
-          />
-          <button type="button" class="bar-button delete-page" @click="deletePage">Delete page</button>
+        <div class="document">
+          <template v-if="currentPage">
+            <label class="visually-hidden" for="page-title">Page title</label>
+            <textarea
+              id="page-title"
+              ref="titleField"
+              :key="currentPage.id"
+              class="page-title"
+              rows="1"
+              placeholder="Untitled"
+              :value="currentPage.title === 'Untitled' ? '' : currentPage.title"
+              autocomplete="off"
+              enterkeyhint="next"
+              @input="onTitleInput"
+              @keydown="onTitleKeydown"
+            />
+          </template>
+          <EditorContent v-if="editor" :editor="editor" class="editor" />
+          <details class="source">
+            <summary>Generated Typst</summary>
+            <pre>{{ source }}</pre>
+          </details>
         </div>
-        <EditorContent v-if="editor" :editor="editor" class="editor" />
-        <details class="source">
-          <summary>Generated Typst</summary>
-          <pre>{{ source }}</pre>
-        </details>
       </section>
 
       <!-- Clicking a page jumps to its block; keyboard users have the editor itself. -->
@@ -559,9 +694,16 @@ onMounted(() => {
     :signature="templateSignature"
     @save="saveTemplateArgs"
   />
-  <ConfirmDialog ref="deleteDialog" title="Delete this page?" confirm-label="Delete page" cancel-label="Keep page">
+  <ConfirmDialog
+    ref="deleteDialog"
+    :title="deleting?.kind === 'folder' ? 'Delete this folder?' : 'Delete this page?'"
+    :confirm-label="deleting?.kind === 'folder' ? 'Delete folder' : 'Delete page'"
+    :cancel-label="deleting?.kind === 'folder' ? 'Keep folder' : 'Keep page'"
+  >
     <p>
-      <strong>{{ currentPage?.title || "Untitled" }}</strong> and everything in it will be removed from this device.
+      <strong>{{ deleting?.title || "Untitled" }}</strong>
+      <template v-if="deletingCount"> and the {{ deletingCount }} {{ deletingCount === 1 ? "item" : "items" }} inside it</template>
+      will be removed from this device.
     </p>
   </ConfirmDialog>
   <!-- Outside the panes: their `contain: strict` would clip a fixed popup. -->

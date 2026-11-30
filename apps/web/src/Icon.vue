@@ -1,0 +1,51 @@
+<script setup lang="ts">
+/**
+ * Small line icons (24×24, stroked with the current colour). Decorative:
+ * the control around an icon carries its accessible name.
+ */
+const props = defineProps<{
+  name:
+    | "chevron"
+    | "page"
+    | "folder"
+    | "plus"
+    | "more"
+    | "star"
+    | "star-filled"
+    | "sidebar"
+    | "template";
+}>();
+
+const paths: Record<typeof props.name, string> = {
+  chevron: "M9 6l6 6-6 6",
+  page: "M7 3h7l5 5v13H7zM14 3v5h5",
+  folder: "M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z",
+  plus: "M12 5v14M5 12h14",
+  more: "M6 12h.01M12 12h.01M18 12h.01",
+  star: "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z",
+  "star-filled": "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z",
+  sidebar: "M4 5h16v14H4zM9.5 5v14",
+  template: "M5 4h14v16H5zM8 8h8M8 12h8M8 16h5",
+};
+</script>
+
+<template>
+  <svg
+    class="icon"
+    viewBox="0 0 24 24"
+    width="16"
+    height="16"
+    aria-hidden="true"
+    focusable="false"
+    :data-icon="props.name"
+  >
+    <path
+      :d="paths[props.name]"
+      :fill="props.name === 'star-filled' ? 'currentColor' : 'none'"
+      stroke="currentColor"
+      :stroke-width="props.name === 'more' ? 3.5 : 1.7"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+  </svg>
+</template>

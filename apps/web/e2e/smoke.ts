@@ -32,6 +32,12 @@ try {
   });
   await page.goto(url);
   const status = () => page.$eval(".status", (el) => el.textContent ?? "");
+  /** Run a command from the header's "⋯" page menu. */
+  const pageAction = async (action: string) => {
+    await page.click('button[aria-label="Page actions"]');
+    await page.waitForSelector(`.action-menu:popover-open [data-action=${action}]`, { timeout: 5_000 });
+    await page.click(`.action-menu:popover-open [data-action=${action}]`);
+  };
   // Wait until the welcome page (the sample) has compiled with every request
   // (package, HTTP, fonts) settled; the empty page before it compiles too.
   await page.waitForFunction(
@@ -72,7 +78,7 @@ try {
   const downloads = await mkdtemp(join(tmpdir(), "mycel-pdf-"));
   const cdp = await page.createCDPSession();
   await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });
-  await page.click(".pdf-button");
+  await pageAction("pdf");
   await page.waitForFunction(
     () => /^Exported PDF/.test(document.querySelector(".status")?.textContent ?? ""),
     { timeout: 10_000 },
@@ -87,7 +93,7 @@ try {
 
   // Template options: the form lists the template's named parameters; saving
   // rewrites `#show: ieee.with(..)`.
-  await page.click(".template-button");
+  await pageAction("options");
   await page.waitForSelector(".template-options[open] [name='title']", { timeout: 20_000 });
   const fields = await page.$$eval(".template-options [name]", (els) => els.map((e) => e.getAttribute("name")));
   for (const name of ["title", "authors", "abstract", "paper-size"]) {
@@ -331,14 +337,14 @@ try {
     { timeout: 5_000 },
   );
   // Delete asks first; Esc keeps the page, confirming removes it.
-  await page.click(".delete-page");
+  await pageAction("delete");
   await page.waitForSelector(".confirm-dialog[open]", { timeout: 5_000 });
   const safeFocused = await page.$eval(".confirm-dialog[open]", (d) => d.querySelector("button[value=cancel]") === document.activeElement);
   if (!safeFocused) throw new Error("delete confirmation doesn't focus the safe action");
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => !document.querySelector(".confirm-dialog[open]"), { timeout: 5_000 });
   if ((await pageCount()) !== 2) throw new Error("Esc on the delete confirmation deleted the page");
-  await page.click(".delete-page");
+  await pageAction("delete");
   await page.waitForSelector(".confirm-dialog[open]", { timeout: 5_000 });
   await page.click(".confirm-dialog[open] button[value=confirm]");
   await page.waitForFunction(
@@ -346,6 +352,49 @@ try {
     { timeout: 10_000 },
   );
   console.log(`page list works (switch, rename, delete; left with "${await current()}")`);
+
+  // Nesting: a folder at the top level, a page inside the open page via "+",
+  // breadcrumbs for the path, and the sidebar collapsing with Ctrl+\\.
+  await page.click(".new-folder");
+  await page.waitForFunction(() => [...document.querySelectorAll(".tree-item[data-kind=folder]")].length === 1, {
+    timeout: 5_000,
+  });
+  const parentTitle = await page.$eval(".tree-link[aria-current=page] .tree-title", (e) => e.textContent?.trim());
+  await page.hover(".tree-row:has(.tree-link[aria-current=page])");
+  await page.click(".tree-row:has(.tree-link[aria-current=page]) .add-child");
+  await page.waitForFunction(
+    (parent) =>
+      [...document.querySelectorAll(".breadcrumbs .crumb")].map((c) => c.textContent?.trim()).join(" / ") ===
+      `${parent} / Untitled`,
+    { timeout: 10_000 },
+    parentTitle,
+  );
+  // "+" puts the caret in the new page's title.
+  // The page's document loads first, so wait for the focus to arrive.
+  await page.waitForFunction(() => document.activeElement?.id === "page-title", { timeout: 5_000 }).catch(async () => {
+    throw new Error(`new page's title isn't focused (${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80))})`);
+  });
+  await page.keyboard.type("Child page");
+  // Enter leaves the title for the document, like after a heading.
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("First line");
+  await page.waitForFunction(() => document.querySelector(".source pre")?.textContent?.includes("First line"), {
+    timeout: 10_000,
+  });
+  await page.waitForFunction(
+    () => document.querySelector(".tree-children .tree-link[aria-current=page] .tree-title")?.textContent?.trim() === "Child page",
+    { timeout: 5_000 },
+  );
+  await page.screenshot({ path: `${shots}/web-tree.png` });
+  await page.click(".editor .tiptap");
+  await page.keyboard.down("Control");
+  await page.keyboard.press("Backslash");
+  await page.keyboard.up("Control");
+  await page.waitForFunction(() => !document.querySelector("#sidebar")?.checkVisibility(), { timeout: 5_000 });
+  await page.keyboard.down("Control");
+  await page.keyboard.press("Backslash");
+  await page.keyboard.up("Control");
+  console.log(`page tree works (folder, child page under "${parentTitle}", breadcrumbs, Ctrl+\\ toggles the sidebar)`);
 
   const errors = logs.filter((l) => l.startsWith("error") || l.startsWith("pageerror"));
   if (first < 1 || errors.length) {

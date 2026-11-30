@@ -1,7 +1,7 @@
 /**
  * Engine self-test, enabled with `?selftest`: drives every engine message
- * (import, render with package and HTTP fetches, jump, functions, PDF, new
- * from template) through the same connection the app uses, and posts a
+ * (import, render with package, HTTP and font store fetches, jump,
+ * functions, PDF, new from template) through the same connection the app uses, and posts a
  * report to the dev server (`/__bench?selftest` → `selftest-results.json`).
  *
  * It exists for the Tauri desktop app, whose WebKitGTK webview the
@@ -75,8 +75,11 @@ export async function runSelftest(): Promise<void> {
     if (!doc) throw new Error("no document");
     const m = await render(doc);
     if (!m.ok) throw new Error(m.diagnostics.map((d) => d.message).join("; "));
+    // The template names TeX Gyre fonts: they must have come from the font store.
+    const fonts = m.diagnostics.filter((d) => d.message.startsWith("unknown font family"));
+    if (fonts.length) throw new Error(fonts.map((d) => d.message).join("; "));
     pages = m.pages.length;
-    return `${pages} page(s), ${m.millis} ms`;
+    return `${pages} page(s), ${m.millis} ms, no missing fonts`;
   });
   await step("jump from click", async () => {
     // Scan a grid on page 1 until a click lands in the document.

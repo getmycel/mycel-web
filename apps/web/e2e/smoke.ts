@@ -26,6 +26,10 @@ try {
   page.on("console", (m) => logs.push(`${m.type()}: ${m.text()}`));
   page.on("pageerror", (e) => logs.push(`pageerror: ${e}`));
 
+  const storeFonts: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/fonts/store/") && r.url().endsWith(".otf")) storeFonts.push(r.url().split("/").pop() ?? "");
+  });
   await page.goto(url);
   const status = () => page.$eval(".status", (el) => el.textContent ?? "");
   // Wait until every request (package + HTTP) has settled.
@@ -35,6 +39,9 @@ try {
   );
   const first = await page.$$eval(".page svg", (svgs) => svgs.length);
   console.log(`status: ${await status()} — ${first} page(s)`);
+  // charged-ieee names TeX Gyre Termes, which comes from the font store.
+  if (!storeFonts.some((f) => f.startsWith("texgyretermes"))) throw new Error(`no TeX Gyre Termes from the font store: ${storeFonts}`);
+  console.log(`font store works (${storeFonts.length} files: ${storeFonts.join(", ")})`);
   await page.screenshot({ path: `${shots}/web-split.png` });
 
   // Click-to-block: clicking text in the preview selects and highlights its

@@ -92,7 +92,7 @@ cargo run -p mycel-world --release --example compile -- examples/repo-card.typ o
 cargo run -p mycel-doc-model --release --example templates -- charged-ieee ilm   # template gate
 bun run fixtures                                             # regenerate editor fixtures
 (cd packages/editor && bun test && bunx tsc -p .)            # editor schema tests
-bun run build:wasm && bun run fonts                          # WASM engine + runtime fonts
+bun run build:wasm && bun run fonts                          # WASM engine + runtime fonts + font store
 bun run test                                                 # editor + engine (WASM) tests
 bun run dev   # then, in another terminal: bun run smoke     # web demo + headless smoke test
 # desktop app with the native engine: self-test (report in apps/web/selftest-results.json)

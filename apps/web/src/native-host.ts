@@ -7,7 +7,7 @@
  * Bytes (package archives, files, fonts, PDFs) cross as raw IPC bodies, with
  * their names in percent-encoded headers, rather than as JSON number arrays.
  */
-import { type EngineCore, MycelEngine, cachedPackages, directFetcher } from "@mycel/engine";
+import { type EngineCore, MycelEngine, cachedPackages, directFetcher, withFontStore } from "@mycel/engine";
 import { invoke } from "@tauri-apps/api/core";
 import { createEngineHost, prepareEngine } from "./engine-host";
 import type { FromWorker, ToWorker } from "./protocol";
@@ -60,6 +60,6 @@ export function startNativeHost(onMessage: (message: FromWorker) => void): (mess
   // Same thread: nothing to transfer, and the UI handles messages after the
   // current task, as it would a worker's.
   const post = (message: FromWorker) => queueMicrotask(() => onMessage(message));
-  const ready = prepareEngine(new MycelEngine(cachedPackages(directFetcher), nativeCore()), post);
+  const ready = prepareEngine(new MycelEngine(withFontStore(cachedPackages(directFetcher), "/fonts/store/"), nativeCore()), post);
   return createEngineHost(ready, post);
 }

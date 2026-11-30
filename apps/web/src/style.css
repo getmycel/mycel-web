@@ -126,6 +126,23 @@ body { margin: 0; background: var(--bg); color: var(--text); overflow-wrap: brea
 .tree-actions { display: flex; gap: 1px; opacity: 0; }
 .tree-row:is(:hover, :focus-within) .tree-actions, .tree-actions:has([aria-expanded="true"]) { opacity: 1; }
 @media (hover: none) { .tree-actions { opacity: 1; } }
+/* Dragging tree items: the source dims in place, a fixed line marks the gap
+   it will go into (or an outline the row it will go inside). */
+.tree {
+  --drop-marker-color: var(--accent);
+  &[data-drop="line"]::before {
+    content: ""; position: fixed; pointer-events: none; z-index: 1;
+    left: var(--drop-x); top: calc(var(--drop-y) - 1px); inline-size: var(--drop-w); block-size: 2px;
+    border-radius: 1px; background: var(--drop-marker-color);
+  }
+}
+.tree-row.drag-source { opacity: 0.45; }
+.tree-row.drop-inside { box-shadow: inset 0 0 0 2px var(--drop-marker-color, var(--accent)); }
+.tree-row[data-id] .tree-link { -webkit-user-select: none; user-select: none; }
+.tree-dragging, .tree-dragging * { cursor: grabbing !important; }
+@media (forced-colors: active) {
+  .tree { --drop-marker-color: Highlight; }
+}
 .tree-rename {
   flex: 1; min-inline-size: 0; font: inherit; padding: 0.2rem 0.4rem;
   border: 1px solid var(--accent); border-radius: 5px; background: var(--surface); color: var(--text);

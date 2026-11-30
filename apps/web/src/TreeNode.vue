@@ -14,7 +14,7 @@ const props = defineProps<{
   node: PageMeta;
   level: number;
   currentId: string | undefined;
-  children: (id: string) => PageMeta[];
+  children: (id: string | null) => PageMeta[];
   isExpanded: (id: string) => boolean;
 }>();
 const emit = defineEmits<{
@@ -25,19 +25,28 @@ const emit = defineEmits<{
   rename: [id: string, title: string];
   star: [id: string, starred: boolean];
   remove: [id: string];
+  /** Keyboard alternative to dragging: one step among siblings, or out of the parent. */
+  move: [id: string, step: "up" | "down" | "out"];
 }>();
 
 const kids = computed(() => props.children(props.node.id));
 const open = computed(() => props.isExpanded(props.node.id));
 const isFolder = computed(() => props.node.kind === "folder");
 
-const actions = computed<MenuItem[]>(() => [
-  { id: "page", label: "New page inside" },
-  { id: "folder", label: "New folder inside" },
-  { id: "rename", label: "Rename" },
-  { id: "star", label: props.node.starred ? "Remove from starred" : "Add to starred" },
-  { id: "remove", label: isFolder.value ? "Delete folder" : "Delete page", danger: true },
-]);
+const siblings = computed(() => props.children(props.node.parentId));
+const actions = computed<MenuItem[]>(() => {
+  const index = siblings.value.findIndex((p) => p.id === props.node.id);
+  return [
+    { id: "page", label: "New page inside" },
+    { id: "folder", label: "New folder inside" },
+    { id: "rename", label: "Rename" },
+    { id: "star", label: props.node.starred ? "Remove from starred" : "Add to starred" },
+    ...(index > 0 ? [{ id: "up", label: "Move up" }] : []),
+    ...(index >= 0 && index < siblings.value.length - 1 ? [{ id: "down", label: "Move down" }] : []),
+    ...(props.node.parentId ? [{ id: "out", label: "Move out of parent" }] : []),
+    { id: "remove", label: isFolder.value ? "Delete folder" : "Delete page", danger: true },
+  ];
+});
 
 const renaming = ref(false);
 const renameInput = ref<HTMLInputElement>();
@@ -57,6 +66,7 @@ function onAction(id: string) {
   else if (id === "rename") void startRename();
   else if (id === "star") emit("star", props.node.id, !props.node.starred);
   else if (id === "remove") emit("remove", props.node.id);
+  else if (id === "up" || id === "down" || id === "out") emit("move", props.node.id, id);
 }
 
 function activate() {
@@ -67,7 +77,7 @@ function activate() {
 
 <template>
   <li class="tree-item" :data-kind="node.kind">
-    <div class="tree-row" :style="{ '--level': level }">
+    <div class="tree-row" :data-id="node.id" :style="{ '--level': level }">
       <button
         v-if="kids.length || isFolder"
         type="button"
@@ -131,6 +141,7 @@ function activate() {
         @rename="(id, title) => emit('rename', id, title)"
         @star="(id, starred) => emit('star', id, starred)"
         @remove="(id) => emit('remove', id)"
+        @move="(id, step) => emit('move', id, step)"
       />
     </ul>
   </li>

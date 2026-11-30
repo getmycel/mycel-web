@@ -196,6 +196,21 @@ async function addNode(parentId: string | null, kind: "page" | "folder") {
   focusTitle();
 }
 
+/** Drag-and-drop and the Move commands; the status live region says where it went. */
+function moveNode(id: string, parentId: string | null, beforeId: string | undefined) {
+  const ws = workspace.value;
+  const node = ws?.get(id);
+  if (!ws || !node) return;
+  if (!ws.move(id, parentId, beforeId)) {
+    status.value = `Can't move ${node.title} into itself`;
+    return;
+  }
+  const parent = parentId ? ws.get(parentId)?.title : undefined;
+  const siblings = ws.children(parentId);
+  const position = siblings.findIndex((p) => p.id === id) + 1;
+  status.value = `Moved ${node.title} to ${parent ? `“${parent}”` : "the top level"}, position ${position} of ${siblings.length}`;
+}
+
 function renameNode(id: string, title: string) {
   workspace.value?.rename(id, title);
 }
@@ -639,6 +654,7 @@ onMounted(() => {
         @rename="renameNode"
         @star="(id, starred) => workspace?.setStarred(id, starred)"
         @remove="removeNode"
+        @move="moveNode"
       />
     </nav>
 

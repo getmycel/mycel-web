@@ -386,6 +386,41 @@ try {
     { timeout: 5_000 },
   );
   await page.screenshot({ path: `${shots}/web-tree.png` });
+  const currents = await page.$$eval("#sidebar [aria-current=page]", (els) => els.length);
+  if (currents !== 1) throw new Error(`the open page is marked ${currents} times in the sidebar`);
+
+  // Drag and drop: "Child page" into the middle of "New folder".
+  const rowOf = async (title: string) => {
+    const handle = await page.waitForSelector(`xpath///div[contains(@class,"tree-row")][.//span[contains(@class,"tree-title")][normalize-space()="${title}"]]`);
+    const box = await handle?.boundingBox();
+    if (!box) throw new Error(`no row for ${title}`);
+    return box;
+  };
+  const drag = async (from: string, to: string, at: number, finish: "drop" | "escape") => {
+    const a = await rowOf(from);
+    const b = await rowOf(to);
+    await page.mouse.move(a.x + 40, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(a.x + 40, a.y + a.height / 2 + 8, { steps: 3 });
+    await page.mouse.move(b.x + 60, b.y + b.height * at, { steps: 8 });
+    if (finish === "escape") await page.keyboard.press("Escape");
+    await page.mouse.up();
+  };
+  const crumbs = () => page.$$eval(".breadcrumbs .crumb", (cs) => cs.map((c) => c.textContent?.trim()).join(" / "));
+  await drag("Child page", "New folder", 0.5, "escape");
+  if ((await crumbs()) !== `${parentTitle} / Child page`) throw new Error(`Escape didn't cancel the drag: ${await crumbs()}`);
+  await drag("Child page", "New folder", 0.5, "drop");
+  await page.waitForFunction(() => document.querySelector(".breadcrumbs")?.textContent?.includes("New folder"), { timeout: 5_000 });
+  const inFolder = await page.$eval(".tree-item[data-kind=folder] .tree-children", (ul) => ul.textContent?.includes("Child page"));
+  if (!inFolder) throw new Error("dropped page isn't inside the folder");
+  // The keyboard alternative: Move out of parent from the row's "⋯" menu.
+  await page.click('button[aria-label="Actions for Child page"]');
+  await page.waitForSelector(".action-menu:popover-open [data-action=out]", { timeout: 5_000 });
+  await page.click(".action-menu:popover-open [data-action=out]");
+  await page.waitForFunction(() => document.querySelector(".breadcrumbs .crumb")?.textContent?.trim() === "Child page", {
+    timeout: 5_000,
+  });
+  console.log(`dragging works (Esc cancels, drop into a folder, Move out from the menu; ${await status()})`);
   await page.click(".editor .tiptap");
   await page.keyboard.down("Control");
   await page.keyboard.press("Backslash");

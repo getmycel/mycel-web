@@ -388,15 +388,17 @@ try {
   );
   console.log(`page list works (switch, rename, delete; left with "${await current()}")`);
 
-  // Nesting: a folder at the top level, a page inside the open page via "+",
+  // Nesting: a folder at the top level, a page inside the open page via its menu,
   // breadcrumbs for the path, and the sidebar collapsing with Ctrl+\\.
   await page.click(".new-folder");
   await page.waitForFunction(() => [...document.querySelectorAll(".tree-item[data-kind=folder]")].length === 1, {
     timeout: 5_000,
   });
   const parentTitle = await page.$eval(".tree-link[aria-current=page] .tree-title", (e) => e.textContent?.trim());
-  await page.hover(".tree-row:has(.tree-link[aria-current=page])");
-  await page.click(".tree-row:has(.tree-link[aria-current=page]) .add-child");
+  // New child page from the row's "⋯" menu (the hover "+" is hidden for now).
+  await page.click(".tree-row:has(.tree-link[aria-current=page]) .menu-trigger");
+  await page.waitForSelector(".action-menu:popover-open [data-action=page]", { timeout: 5_000 });
+  await page.click(".action-menu:popover-open [data-action=page]");
   await page.waitForFunction(
     (parent) =>
       [...document.querySelectorAll(".breadcrumbs .crumb")].map((c) => c.textContent?.trim()).join(" / ") ===
@@ -404,7 +406,7 @@ try {
     { timeout: 10_000 },
     parentTitle,
   );
-  // "+" starts the page with an empty first heading, its title, holding the
+  // A new page starts with an empty first heading, its title, holding the
   // caret (the page's document loads first, so wait for the focus).
   await page
     .waitForFunction(

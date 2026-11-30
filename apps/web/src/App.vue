@@ -9,6 +9,7 @@ import SidebarPanel from "./components/page-tree/SidebarPanel.vue";
 import PreviewPane from "./components/preview/PreviewPane.vue";
 import ActionMenu, { type MenuItem } from "./components/ui/ActionMenu.vue";
 import { benchSize } from "./bench";
+import { useAnnouncer } from "./composables/useAnnouncer";
 import { useBenchmark } from "./composables/useBenchmark";
 import { useDocumentSession } from "./composables/useDocumentSession";
 import { useEditorSession } from "./composables/useEditorSession";
@@ -29,6 +30,13 @@ const { status, pages, errors, source } = engine;
 const workspace = useWorkspace(Boolean(benchSize));
 const templates = useTemplateState(engine.send);
 const sidebar = useSidebarVisibility();
+const announcer = useAnnouncer();
+
+/** A message worth hearing: shown in the status line and announced. */
+function notify(text: string) {
+  status.value = text;
+  announcer.announce(text);
+}
 
 function render(delay = 120) {
   engine.scheduleRender(
@@ -53,6 +61,7 @@ const documentSession = useDocumentSession({
   editor: editorSession,
   templates,
   render,
+  notify,
 });
 const preview = usePreviewJump({ mode, editor, send: engine.send });
 const benchmark = useBenchmark(status, render);
@@ -131,7 +140,7 @@ async function onEngineMessage(message: FromWorker) {
         .replace(/[^\p{L}\p{N} _-]+/gu, "")
         .trim();
       downloadPdf(message.bytes, `${title || "document"}.pdf`);
-      status.value = `Exported PDF (${Math.round(message.bytes.byteLength / 1024)} KB)`;
+      notify(`Exported PDF (${Math.round(message.bytes.byteLength / 1024)} KB)`);
       break;
     }
     case "jumped":
@@ -139,7 +148,7 @@ async function onEngineMessage(message: FromWorker) {
       break;
     case "error":
       documentSession.cancelTemplate();
-      status.value = `Error: ${message.message}`;
+      notify(`Error: ${message.message}`);
       break;
   }
 }
@@ -231,4 +240,6 @@ onBeforeUnmount(() => {
     :position="slashPos"
     :editor="editor"
   />
+  <!-- The one live region (useAnnouncer): rendered from the start, so changes are announced. -->
+  <p class="announcer sr-only" role="status">{{ announcer.message.value }}</p>
 </template>

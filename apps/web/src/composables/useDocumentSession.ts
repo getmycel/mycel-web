@@ -20,6 +20,8 @@ export interface DocumentSessionOptions {
   templates: TemplateState;
   /** Queue a compile; the root owns the debounce wiring. */
   render(delay?: number): void;
+  /** Show `text` in the status line and announce it (the root's live region). */
+  notify(text: string): void;
 }
 
 export interface DocumentSession {
@@ -46,7 +48,7 @@ export interface DocumentSession {
 }
 
 export function useDocumentSession(options: DocumentSessionOptions): DocumentSession {
-  const { engine, workspace, editor, templates, render } = options;
+  const { engine, workspace, editor, templates, render, notify } = options;
   let openPage: OpenPage | undefined;
   let importTarget: string | undefined;
   /** The page title of a template starter that is loading. */
@@ -107,13 +109,13 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
     const node = workspace.get(id);
     if (!node) return;
     if (!workspace.move(id, parentId, beforeId)) {
-      engine.status.value = `Can't move ${node.title} into itself`;
+      notify(`Can't move ${node.title} into itself`);
       return;
     }
     const parent = parentId ? workspace.get(parentId)?.title : undefined;
     const siblings = workspace.children(parentId);
     const position = siblings.findIndex((p) => p.id === id) + 1;
-    engine.status.value = `Moved ${node.title} to ${parent ? `“${parent}”` : "the top level"}, position ${position} of ${siblings.length}`;
+    notify(`Moved ${node.title} to ${parent ? `“${parent}”` : "the top level"}, position ${position} of ${siblings.length}`);
   }
 
   /** An empty title makes the page title follow the editor content again. */

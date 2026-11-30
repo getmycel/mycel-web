@@ -468,7 +468,11 @@ try {
   await page.waitForFunction(() => document.querySelector(".breadcrumbs .crumb")?.textContent?.trim() === "Child page", {
     timeout: 5_000,
   });
-  console.log(`dragging works (Esc cancels, drop into a folder, Move out from the menu; ${await status()})`);
+  // Moves are announced through the one live region, not the status line's.
+  await page.waitForFunction(() => document.querySelector(".announcer")?.textContent?.startsWith("Moved "), { timeout: 5_000 });
+  if (await page.$(".status[role], [role=status]:not(.announcer, .template-gallery *, .template-options *)"))
+    throw new Error("a second live region is back");
+  console.log(`dragging works (Esc cancels, drop into a folder, Move out from the menu; announced: ${await page.$eval(".announcer", (e) => e.textContent)})`);
   await page.click(".editor .tiptap");
   await page.keyboard.down("Control");
   await page.keyboard.press("Backslash");

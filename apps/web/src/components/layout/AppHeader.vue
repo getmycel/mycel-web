@@ -10,6 +10,7 @@ const props = defineProps<{
   sidebarOpen: boolean;
   path: readonly PageMeta[];
   currentPage: PageMeta | undefined;
+  /** Routine progress; announcements go through the root's live region. */
   status: string;
   pageActions: readonly MenuItem[];
 }>();
@@ -68,8 +69,8 @@ const mode = defineModel<ViewMode>("mode", { required: true });
       </ol>
     </nav>
 
-    <!-- Outside the toolbar so announcements are reliable. -->
-    <p class="status m-0 text-sm text-muted" role="status">{{ props.status }}</p>
+    <!-- Not a live region: it changes on every compile. -->
+    <p class="status m-0 text-sm text-muted">{{ props.status }}</p>
     <ViewToolbar v-model="mode" />
     <ActionMenu
       v-if="props.currentPage"

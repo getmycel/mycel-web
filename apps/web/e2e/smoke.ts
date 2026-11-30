@@ -147,6 +147,8 @@ try {
   // Display math from the sample: open, change, commit with Ctrl+Enter.
   await page.click(".editor div[data-source-view='mathBlock'] .source-display");
   await page.waitForSelector(".editor div[data-source-view] .source-field", { timeout: 5_000 });
+  const caret = await page.$eval(".editor .source-field", (f) => getComputedStyle(f).caretColor);
+  if (caret === "transparent" || caret === "rgba(0, 0, 0, 0)") throw new Error(`source field caret is invisible (${caret})`);
   await page.keyboard.press("End");
   await page.keyboard.type(" + 1");
   await page.keyboard.down("Control");

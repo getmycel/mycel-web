@@ -89,6 +89,11 @@ body { margin: 0; background: var(--bg); color: var(--text); overflow-wrap: brea
   background: none; border: 0; padding: 0 0.15em; border-radius: 4px; cursor: text; text-align: inherit;
 }
 .editor .source-display:hover, .editor .ProseMirror-selectednode > .source-display { background: var(--surface-2, rgb(127 127 127 / 0.15)); }
+/* ProseMirror makes the caret and text selection transparent while a node is
+   selected (.ProseMirror-hideselection). The fields of node views (source and
+   function editors) are focused exactly then, so give theirs back. */
+.ProseMirror-hideselection :is(input, textarea) { caret-color: auto; }
+.ProseMirror-hideselection :is(input, textarea)::selection { background: Highlight; color: HighlightText; }
 .editor .source-display:focus-visible { outline: 2px solid var(--accent); }
 .editor .source-display.is-empty { color: var(--muted); font-style: italic; }
 .editor div[data-source-view] { margin-block: 0.75rem; }

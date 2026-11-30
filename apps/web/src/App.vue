@@ -353,7 +353,14 @@ onMounted(() => {
       <p v-if="!pages.length" class="empty">Rendering…</p>
     </section>
   </main>
-  <TemplateGallery ref="gallery" :templates="catalog" :error="catalogError" @open="loadCatalog" @choose="newFromTemplate" />
+  <TemplateGallery
+    ref="gallery"
+    :templates="catalog"
+    :error="catalogError"
+    :should-confirm="() => !editor?.isEmpty"
+    @open="loadCatalog"
+    @choose="newFromTemplate"
+  />
   <TemplateOptions
     v-if="template"
     ref="optionsDialog"

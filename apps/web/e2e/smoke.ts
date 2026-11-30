@@ -267,7 +267,20 @@ try {
   await page.type(".template-gallery input[type=search]", "basic-resume");
   await page.waitForFunction(() => document.querySelectorAll(".gallery-card").length < 10, { timeout: 5_000 });
   await page.screenshot({ path: `${shots}/web-gallery.png` });
+  // The document has content, so choosing asks first; Esc keeps it.
   await page.click(".gallery-card[data-spec^='@preview/basic-resume:']");
+  await page.waitForSelector(".confirm-dialog[open]", { timeout: 5_000 });
+  const safeFocused = await page.$eval(".confirm-dialog", (d) => d.querySelector("button[value=cancel]") === document.activeElement);
+  if (!safeFocused) throw new Error("confirmation doesn't focus the safe action");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector(".confirm-dialog[open]"), { timeout: 5_000 });
+  if (!(await page.$(".template-gallery[open]"))) throw new Error("Esc on the confirmation closed the gallery");
+  if ((await page.$eval(".source pre", (e) => e.textContent ?? "")).includes("resume.with(")) {
+    throw new Error("Esc on the confirmation replaced the document");
+  }
+  await page.click(".gallery-card[data-spec^='@preview/basic-resume:']");
+  await page.waitForSelector(".confirm-dialog[open]", { timeout: 5_000 });
+  await page.click(".confirm-dialog button[value=replace]");
   const resume = String(
     await (
       await page.waitForFunction(

@@ -246,3 +246,14 @@ body { margin: 0; background: var(--bg); color: var(--text); overflow-wrap: brea
 .gallery-card small { color: var(--muted); }
 .gallery-description { font-size: 0.85rem; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .template-gallery :is(input, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Confirmation dialogs: short, with the safe action focused first. */
+.confirm-dialog {
+  inline-size: min(28rem, calc(100vw - 2rem));
+  border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem;
+  background: var(--surface); color: var(--text);
+}
+.confirm-dialog:modal { overscroll-behavior: contain; }
+.confirm-dialog::backdrop { background: rgb(0 0 0 / 0.4); overflow: hidden; overscroll-behavior: contain; }
+.confirm-dialog h1 { margin: 0 0 0.5rem; font-size: 1.15rem; }
+.confirm-dialog button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

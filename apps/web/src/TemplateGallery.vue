@@ -10,6 +10,8 @@ const props = defineProps<{
   /** `undefined` while the catalog loads. */
   templates: TemplateEntry[] | undefined;
   error: string | undefined;
+  /** Whether choosing a template must be confirmed (the document has content). */
+  shouldConfirm: () => boolean;
 }>();
 const emit = defineEmits<{ open: []; choose: [spec: string] }>();
 
@@ -19,6 +21,9 @@ const LIMIT = 120;
 const id = useId();
 const dialog = ref<HTMLDialogElement>();
 const query = ref("");
+/** The confirmation step: replacing the document loses what is in the editor. */
+const confirmDialog = ref<HTMLDialogElement>();
+const pending = ref<TemplateEntry>();
 
 const matches = computed(() => {
   const words = query.value.toLowerCase().split(/\s+/).filter(Boolean);
@@ -34,9 +39,26 @@ function open() {
   dialog.value?.showModal();
 }
 
-function choose(spec: string) {
+function choose(template: TemplateEntry) {
+  if (!props.shouldConfirm()) return replaceWith(template.spec);
+  pending.value = template;
+  confirmDialog.value?.showModal();
+}
+
+function replaceWith(spec: string) {
   dialog.value?.close();
   emit("choose", spec);
+}
+
+function onConfirmClose() {
+  const el = confirmDialog.value;
+  if (!el) return;
+  const choice = el.returnValue;
+  // Esc sets no value; browsers differ on clearing the previous one.
+  el.returnValue = "";
+  // Cancel or Esc goes back to the gallery, which is still open underneath.
+  if (choice === "replace" && pending.value) replaceWith(pending.value.spec);
+  pending.value = undefined;
 }
 
 defineExpose({ open });
@@ -72,7 +94,7 @@ defineExpose({ open });
     </p>
     <ul class="gallery-grid">
       <li v-for="t in shown" :key="t.spec">
-        <button type="button" class="gallery-card" :data-spec="t.spec" @click="choose(t.spec)">
+        <button type="button" class="gallery-card" :data-spec="t.spec" @click="choose(t)">
           <img v-if="t.thumbnailUrl" :src="t.thumbnailUrl" alt="" loading="lazy" width="200" height="283" />
           <span v-else class="gallery-placeholder" aria-hidden="true">{{ t.name.slice(0, 1) }}</span>
           <strong>{{ t.name }}</strong>
@@ -81,5 +103,16 @@ defineExpose({ open });
         </button>
       </li>
     </ul>
+  </dialog>
+  <dialog ref="confirmDialog" class="confirm-dialog" :aria-labelledby="`${id}-confirm-title`" @close="onConfirmClose">
+    <h1 :id="`${id}-confirm-title`">Replace the current document?</h1>
+    <p>
+      Starting from <strong>{{ pending?.name }}</strong> replaces everything in the editor with the template's
+      starter.
+    </p>
+    <form method="dialog" class="dialog-actions">
+      <button value="replace">Replace document</button>
+      <button value="cancel" class="primary" autofocus>Keep current document</button>
+    </form>
   </dialog>
 </template>

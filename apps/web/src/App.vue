@@ -231,8 +231,13 @@ function moveNode(id: string, parentId: string | null, beforeId: string | undefi
   status.value = `Moved ${node.title} to ${parent ? `“${parent}”` : "the top level"}, position ${position} of ${siblings.length}`;
 }
 
+/** Rename from the sidebar; an empty name makes the title follow the content again. */
 function renameNode(id: string, title: string) {
-  workspace.value?.rename(id, title);
+  const ws = workspace.value;
+  if (!ws) return;
+  if (title) return ws.rename(id, title);
+  const fromContent = id === currentId.value && editor.value ? autoTitle(editor.value) : undefined;
+  ws.followContent(id, fromContent);
 }
 
 const deleteDialog = ref<InstanceType<typeof ConfirmDialog>>();

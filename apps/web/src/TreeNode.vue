@@ -58,7 +58,8 @@ async function startRename() {
 function finishRename(commit: boolean) {
   const title = renameInput.value?.value.trim();
   renaming.value = false;
-  if (commit && title && title !== props.node.title) emit("rename", props.node.id, title);
+  // An empty name lets a page's title follow its first heading again.
+  if (commit && title !== undefined && title !== props.node.title) emit("rename", props.node.id, title);
 }
 
 function onAction(id: string) {

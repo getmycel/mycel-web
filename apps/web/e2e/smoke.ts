@@ -328,8 +328,14 @@ try {
   await page.waitForFunction(() => document.querySelector(".source pre")?.textContent?.includes("Edited live!"), {
     timeout: 10_000,
   });
-  // Rename it; renamed titles stop following the content.
-  await page.click("#page-title", { count: 3 });
+  // Rename it from its row's menu; renamed titles stop following the content.
+  await page.click(".tree-row:has(.tree-link[aria-current=page]) .menu-trigger");
+  await page.waitForSelector(".action-menu:popover-open [data-action=rename]", { timeout: 5_000 });
+  await page.click(".action-menu:popover-open [data-action=rename]");
+  await page.waitForSelector(".tree-rename", { timeout: 5_000 });
+  await page.keyboard.down("Control");
+  await page.keyboard.press("a");
+  await page.keyboard.up("Control");
   await page.keyboard.type("Renamed page");
   await page.keyboard.press("Enter");
   await page.waitForFunction(
@@ -369,13 +375,24 @@ try {
     { timeout: 10_000 },
     parentTitle,
   );
-  // "+" puts the caret in the new page's title.
-  // The page's document loads first, so wait for the focus to arrive.
-  await page.waitForFunction(() => document.activeElement?.id === "page-title", { timeout: 5_000 }).catch(async () => {
-    throw new Error(`new page's title isn't focused (${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80))})`);
-  });
+  // "+" starts the page with an empty first heading, its title, holding the
+  // caret (the page's document loads first, so wait for the focus).
+  await page
+    .waitForFunction(
+      () => {
+        // In an empty heading the anchor is the <h1> itself, not a text node.
+        const anchor = document.getSelection()?.anchorNode;
+        const el = anchor instanceof Element ? anchor : anchor?.parentElement;
+        return document.activeElement?.classList.contains("tiptap") && !!el?.closest("h1");
+      },
+      { timeout: 5_000 },
+    )
+    .catch(async () => {
+      throw new Error(`new page's heading isn't focused (${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80))})`);
+    });
   await page.keyboard.type("Child page");
-  // Enter leaves the title for the document, like after a heading.
+  // The title comes from that heading: no second title line.
+  if (await page.$("#page-title")) throw new Error("a separate title field is back");
   await page.keyboard.press("Enter");
   await page.keyboard.type("First line");
   await page.waitForFunction(() => document.querySelector(".source pre")?.textContent?.includes("First line"), {

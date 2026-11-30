@@ -95,18 +95,25 @@ function lastPage(): string | null {
   }
 }
 
-/** A title from the content: the template's `title`, else the first heading or text. */
+/**
+ * The page's title, from its content (there is no separate title field):
+ * the template's `title` (what the document renders as its title), else the
+ * first heading, else the first text.
+ */
 function autoTitle(ed: Editor): string | undefined {
   const tpl = ed.state.doc.attrs.template as TemplateAttr | null;
   const titleArg = tpl?.args.find((a) => a.name === "title")?.value;
   const fromTemplate = titleArg ? unwrapContent(titleArg)?.replace(/[*_`\\]/g, "") : undefined;
-  let fromText: string | undefined;
+  let heading: string | undefined;
+  let text: string | undefined;
   ed.state.doc.descendants((node) => {
-    if (fromText) return false;
-    if (node.isTextblock && node.textContent.trim()) fromText = node.textContent.trim();
+    if (heading) return false;
+    const content = node.textContent.trim();
+    if (node.type.name === "heading" && content) heading = content;
+    else if (node.isTextblock && content) text ??= content;
     return !node.isTextblock;
   });
-  return (fromTemplate || fromText)?.slice(0, 80);
+  return (fromTemplate || heading || text)?.slice(0, 80);
 }
 
 let touchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -193,7 +200,20 @@ async function addNode(parentId: string | null, kind: "page" | "folder") {
     return;
   }
   await createPage(undefined, parentId);
-  focusTitle();
+  startWithTitle();
+}
+
+/**
+ * A new page starts with an empty first heading, its title, holding the
+ * caret. Focus synchronously: Tiptap's `focus` command waits a frame, and
+ * keys typed meanwhile would be lost.
+ */
+function startWithTitle() {
+  const ed = editor.value;
+  if (!ed) return;
+  ed.commands.setContent({ type: "doc", content: [{ type: "heading", attrs: { level: 1 } }] });
+  ed.view.focus();
+  ed.commands.setTextSelection(1);
 }
 
 /** Drag-and-drop and the Move commands; the status live region says where it went. */
@@ -213,41 +233,6 @@ function moveNode(id: string, parentId: string | null, beforeId: string | undefi
 
 function renameNode(id: string, title: string) {
   workspace.value?.rename(id, title);
-}
-
-/** The document's title: a large heading above the content, renaming the page. */
-const titleField = ref<HTMLTextAreaElement>();
-/** Put the caret in the title (a new page's first stop); `select` alone doesn't focus. */
-function focusTitle() {
-  void nextTick(() => {
-    titleField.value?.focus();
-    titleField.value?.select();
-  });
-}
-function fitTitle() {
-  const field = titleField.value;
-  if (!field) return;
-  field.style.blockSize = "auto";
-  field.style.blockSize = `${field.scrollHeight}px`;
-}
-watch([currentPage, titleField], () => nextTick(fitTitle));
-function onTitleInput(event: Event) {
-  fitTitle();
-  const title = (event.target as HTMLTextAreaElement).value.replace(/\s+/g, " ").trim();
-  if (currentId.value && title && title !== currentPage.value?.title) workspace.value?.rename(currentId.value, title);
-}
-function onTitleKeydown(event: KeyboardEvent) {
-  // Enter or ArrowDown at the end moves into the document, like a heading.
-  if (event.isComposing) return;
-  if (event.key === "Enter" || (event.key === "ArrowDown" && (event.target as HTMLTextAreaElement).selectionStart === (event.target as HTMLTextAreaElement).value.length)) {
-    event.preventDefault();
-    // Synchronously: Tiptap's `focus` command waits a frame, and keys typed
-    // meanwhile would still land in the title.
-    const ed = editor.value;
-    if (!ed) return;
-    ed.view.focus();
-    ed.commands.setTextSelection(1);
-  }
 }
 
 const deleteDialog = ref<InstanceType<typeof ConfirmDialog>>();
@@ -661,22 +646,6 @@ onMounted(() => {
     <main id="workspace" class="workspace" :data-mode="mode">
       <section v-show="mode !== 'preview'" class="editor-pane" aria-label="Editor">
         <div class="document">
-          <template v-if="currentPage">
-            <label class="visually-hidden" for="page-title">Page title</label>
-            <textarea
-              id="page-title"
-              ref="titleField"
-              :key="currentPage.id"
-              class="page-title"
-              rows="1"
-              placeholder="Untitled"
-              :value="currentPage.title === 'Untitled' ? '' : currentPage.title"
-              autocomplete="off"
-              enterkeyhint="next"
-              @input="onTitleInput"
-              @keydown="onTitleKeydown"
-            />
-          </template>
           <EditorContent v-if="editor" :editor="editor" class="editor" />
           <details class="source">
             <summary>Generated Typst</summary>

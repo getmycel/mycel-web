@@ -186,16 +186,12 @@ button.crumb { cursor: pointer; }
   .action-menu:popover-open { opacity: 1; @starting-style { opacity: 0; } }
 }
 
-/* The document: a readable column with the title as its first heading. */
+/* The document: a readable column; its first heading is the page's title. */
 .document { max-inline-size: 46rem; margin-inline: auto; }
-.page-title {
-  display: block; inline-size: 100%; resize: none; overflow: hidden; margin: 0.5rem 0 1rem; padding: 0;
-  border: 0; background: transparent; color: var(--text);
-  font: inherit; font-size: 2.25rem; font-weight: 700; line-height: 1.2;
+/* An empty first heading is the page's title-to-be. */
+.editor .tiptap > h1:first-child:has(> br.ProseMirror-trailingBreak:only-child)::before {
+  content: "Untitled"; float: inline-start; block-size: 0; color: var(--muted); opacity: 0.6; pointer-events: none;
 }
-.page-title::placeholder { color: var(--muted); opacity: 0.6; }
-/* A heading, not a form field: the caret and a faint underline show focus. */
-.page-title:focus-visible { outline: none; box-shadow: 0 2px 0 color-mix(in srgb, var(--accent) 45%, transparent); }
 
 .visually-hidden {
   position: absolute; clip-path: inset(50%); overflow: hidden; width: 1px; height: 1px;

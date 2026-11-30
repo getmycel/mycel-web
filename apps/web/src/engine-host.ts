@@ -153,7 +153,7 @@ export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (mess
         });
       });
     } catch (error) {
-      post({ type: "error", message: String(error) });
+      post({ type: "error", message: error instanceof Error ? error.message : String(error) });
     }
   };
 }

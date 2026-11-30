@@ -7,7 +7,9 @@ export type ToWorker =
   /** A click on preview page `page` (zero-based) at `x`/`y` points. */
   | { type: "jump"; page: number; x: number; y: number }
   /** List the functions a package exports (the template's). */
-  | { type: "functions"; spec: string };
+  | { type: "functions"; spec: string }
+  /** Export the last successful compile as PDF. */
+  | { type: "pdf" };
 
 export type FromWorker =
   | { type: "ready"; fonts: number }
@@ -30,4 +32,6 @@ export type FromWorker =
    */
   | { type: "jumped"; jump: Jump | null; path: number[] | null }
   | { type: "functions"; spec: string; functions: FunctionInfo[] }
+  /** The PDF's bytes (transferred, not copied). */
+  | { type: "pdf"; bytes: Uint8Array<ArrayBuffer> }
   | { type: "error"; message: string };

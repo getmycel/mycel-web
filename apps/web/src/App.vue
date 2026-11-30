@@ -167,6 +167,17 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
     case "functions":
       if (message.spec === template.value?.package) templateFunctions.value = message.functions;
       break;
+    case "pdf": {
+      // Download through a temporary link; revoke once the click has started it.
+      const url = URL.createObjectURL(new Blob([message.bytes], { type: "application/pdf" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "document.pdf";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      status.value = `Exported PDF (${Math.round(message.bytes.byteLength / 1024)} KB)`;
+      break;
+    }
     case "jumped":
       void followJump(message.jump, message.path);
       break;
@@ -288,7 +299,10 @@ onMounted(() => {
         {{ m === "edit" ? "Edit" : m === "split" ? "Split" : "Preview" }}
       </button>
     </div>
-    <button v-if="template" type="button" class="template-button" @click="optionsDialog?.open()">
+    <button type="button" class="bar-button pdf-button" :disabled="!pages.length" @click="send({ type: 'pdf' })">
+      Export PDF
+    </button>
+    <button v-if="template" type="button" class="bar-button template-button" @click="optionsDialog?.open()">
       Template options
     </button>
     <!-- Outside the toolbar so announcements are reliable. -->

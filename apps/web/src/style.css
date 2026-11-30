@@ -165,13 +165,14 @@ body { margin: 0; background: var(--bg); color: var(--text); overflow-wrap: brea
 .slash-menu li[aria-selected="true"] { background: var(--accent); color: var(--bg); }
 .slash-menu kbd { font: 0.8em ui-monospace, monospace; opacity: 0.75; }
 
-/* Template options: a native modal dialog with a single-column form. */
-.template-button {
+/* App bar actions; template options is a native modal dialog with a single-column form. */
+.bar-button {
   min-block-size: var(--target-size);
   border: 1px solid var(--border); border-radius: 8px; padding: 0.25rem 0.8rem;
   background: transparent; color: inherit; font: inherit; cursor: pointer;
 }
-.template-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bar-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bar-button:disabled { opacity: 0.5; cursor: default; }
 .template-options {
   inline-size: min(36rem, calc(100vw - 2rem)); max-block-size: calc(100dvh - 2rem);
   border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem;

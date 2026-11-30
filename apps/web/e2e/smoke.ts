@@ -7,6 +7,10 @@
  *     bun run dev   # in another terminal
  *     bun e2e/smoke.ts [url] [screenshot-dir]
  */
+import { existsSync, readFileSync } from "node:fs";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import puppeteer from "puppeteer-core";
 
 const url = process.argv[2] ?? "http://localhost:5174/";
@@ -53,6 +57,21 @@ try {
   if (!caretInBlock) throw new Error("the revealed block doesn't hold the focused selection");
   await page.screenshot({ path: `${shots}/web-jump.png` });
   console.log(`click-to-block works (revealed: ${JSON.stringify(revealed.slice(0, 40))})`);
+
+  // PDF export downloads the last compile.
+  const downloads = await mkdtemp(join(tmpdir(), "mycel-pdf-"));
+  const cdp = await page.createCDPSession();
+  await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });
+  await page.click(".pdf-button");
+  await page.waitForFunction(
+    () => /^Exported PDF/.test(document.querySelector(".status")?.textContent ?? ""),
+    { timeout: 10_000 },
+  );
+  const pdfPath = join(downloads, "document.pdf");
+  for (let i = 0; i < 50 && !existsSync(pdfPath); i++) await new Promise((r) => setTimeout(r, 100));
+  const pdfHead = readFileSync(pdfPath).subarray(0, 4).toString();
+  if (pdfHead !== "%PDF") throw new Error(`downloaded file isn't a PDF: ${pdfHead}`);
+  console.log(`PDF export works (${await status()})`);
 
   // Template options: the form lists the template's named parameters; saving
   // rewrites `#show: ieee.with(..)`.

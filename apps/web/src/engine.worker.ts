@@ -65,6 +65,11 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
       post({ type: "imported", doc: typstToBlocks(message.source) });
       return;
     }
+    if (message.type === "pdf") {
+      const bytes = new Uint8Array(engine.pdf());
+      self.postMessage({ type: "pdf", bytes } satisfies FromWorker, [bytes.buffer]);
+      return;
+    }
     if (message.type === "functions") {
       try {
         post({ type: "functions", spec: message.spec, functions: await engine.packageFunctions(message.spec) });

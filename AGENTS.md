@@ -76,6 +76,8 @@ The full architecture and milestones are in the planning doc. Key decisions:
 - Use **Bun** as the package manager, script runner and test runner (`bun install`, `bun test`,
   `bunx`). Do not use npm, pnpm or yarn.
 - Frontend: Vue 3 (Composition API) + Vite + Pinia, with Tiptap via `@tiptap/vue-3`.
+- **Follow the `vue-best-practices` skill** for Vue code in `apps/web/`: load it before
+  writing or reviewing `.vue` files or composables.
 
 ### Typst
 - Typst output must stay **portable**. A `.typ` exported by Mycel must compile with the plain

@@ -90,7 +90,7 @@ defineExpose({ open });
 <template>
   <dialog
     ref="dialog"
-    class="template-options max-h-[calc(100dvh-2rem)] w-[min(36rem,calc(100vw-2rem))] overflow-auto rounded-xl border border-line bg-surface p-5 text-ink [&:modal]:[overscroll-behavior:contain] [&::backdrop]:overflow-hidden [&::backdrop]:bg-black/40 [&::backdrop]:[overscroll-behavior:contain]"
+    class="template-options m-auto max-h-[calc(100dvh-2rem)] w-[min(36rem,calc(100vw-2rem))] overflow-auto rounded-xl border border-line bg-surface p-5 text-ink [&:modal]:[overscroll-behavior:contain] [&::backdrop]:overflow-hidden [&::backdrop]:bg-black/40 [&::backdrop]:[overscroll-behavior:contain]"
     :aria-labelledby="`${id}-title`"
     @close="onClose"
   >

@@ -45,7 +45,7 @@ defineExpose({ open });
 <template>
   <dialog
     ref="dialog"
-    class="template-gallery h-[min(48rem,calc(100dvh-2rem))] w-[min(64rem,calc(100vw-2rem))] rounded-xl border border-line bg-surface p-5 text-ink open:flex open:flex-col open:gap-2 [&:modal]:[overscroll-behavior:contain] [&::backdrop]:overflow-hidden [&::backdrop]:bg-black/40 [&::backdrop]:[overscroll-behavior:contain]"
+    class="template-gallery m-auto h-[min(48rem,calc(100dvh-2rem))] w-[min(64rem,calc(100vw-2rem))] rounded-xl border border-line bg-surface p-5 text-ink open:flex open:flex-col open:gap-2 [&:modal]:[overscroll-behavior:contain] [&::backdrop]:overflow-hidden [&::backdrop]:bg-black/40 [&::backdrop]:[overscroll-behavior:contain]"
     closedby="any"
     :aria-labelledby="`${id}-title`"
   >

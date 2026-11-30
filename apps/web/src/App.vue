@@ -60,6 +60,7 @@ function render(delay = 120) {
 const pageFiles = usePageFiles({
   send: engine.send,
   changed: () => render(0),
+  workspace: () => workspace.workspace.value,
   inMemory: Boolean(benchSize),
 });
 
@@ -141,6 +142,7 @@ const pageActions = computed<MenuItem[]>(() => [
   { id: "options", label: "Template options" },
   { id: "pdf", label: "Export PDF" },
   { id: "typst", label: "Export .typ" },
+  { id: "files", label: "Files…" },
   {
     id: "star",
     label: workspace.currentPage.value?.starred
@@ -164,9 +166,33 @@ function onPageAction(action: string) {
   else if (action === "typst" && editor.value)
     engine.send({ type: "typst", doc: editor.value.getJSON() as BlockDoc });
   else if (action === "shortcuts") dialogs.value?.openShortcuts();
+  else if (action === "files") dialogs.value?.openFiles();
   else if (action === "star" && id)
     workspace.setStarred(id, !workspace.currentPage.value?.starred);
   else if (action === "delete" && id) void deletePage(id);
+}
+
+// ---- Page files ---------------------------------------------------------------
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+async function removeFiles(paths: string[]) {
+  try {
+    await pageFiles.remove(paths);
+    notify(`Deleted ${paths.length === 1 ? paths[0] : plural(paths.length, "file")}`);
+  } catch (error) {
+    notify(`Couldn't delete the files: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+async function addFiles(files: File[]) {
+  const paths = await pageFiles.addUploads(files);
+  notify(paths.length === 1 ? `Added ${paths[0]}` : `Added ${plural(paths.length, "file")}`);
+}
+
+async function downloadPageFile(path: string) {
+  const data = await pageFiles.read(path);
+  if (data) downloadFile(data, path.split("/").pop() ?? path, "application/octet-stream");
 }
 
 // ---- Engine messages --------------------------------------------------------
@@ -309,6 +335,13 @@ onBeforeUnmount(() => {
     @load-catalog="templates.loadCatalog"
     @choose="documentSession.newFromTemplate"
     @save="(args) => templates.saveArgs(args, editor)"
+    :files="pageFiles.entries.value"
+    :files-used="engine.filesRead.value"
+    :resolve-file="pageFiles.resolve"
+    :read-file="pageFiles.read"
+    @remove-files="removeFiles"
+    @add-files="addFiles"
+    @download-file="downloadPageFile"
   />
   <!-- Outside the panes: their `contain: strict` would clip a fixed popup. -->
   <SlashMenu

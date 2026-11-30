@@ -5,18 +5,37 @@
  * through object URLs.
  */
 import type { ImageAttrs } from "@mycel/editor";
-import { type AssetStore, type OpenPage, freePath, indexedDbAssets, isProjectPath, memoryAssets } from "@mycel/store";
+import {
+  type AssetStore,
+  type OpenPage,
+  type Workspace,
+  freePath,
+  indexedDbAssets,
+  isProjectPath,
+  memoryAssets,
+} from "@mycel/store";
+import { shallowRef, type ShallowRef } from "vue";
 import type { ProjectFile, ToWorker } from "../protocol";
 
 export interface PageFilesOptions {
   send(message: ToWorker): void;
   /** The files changed after the page was opened (paste, drop, pick): compile again. */
   changed(): void;
+  /** The workspace, which knows which stored files pages still refer to. */
+  workspace(): Workspace | undefined;
   /** Benchmarks keep everything in memory. */
   inMemory?: boolean;
 }
 
+/** One of the open page's files: its project path and asset key. */
+export interface PageFileEntry {
+  path: string;
+  key: string;
+}
+
 export interface PageFiles {
+  /** The open page's files, sorted by path; empty without a page. */
+  entries: ShallowRef<readonly PageFileEntry[]>;
   /** Start mirroring `page`'s files; resolves once the engine has been sent them. */
   attach(page: OpenPage): Promise<void>;
   /** Stop mirroring and release the object URLs. */
@@ -25,6 +44,14 @@ export interface PageFiles {
   resolve(path: string): Promise<string | undefined>;
   /** Store image files under `assets/`; returns the images to insert. */
   addImages(files: readonly File[]): Promise<ImageAttrs[]>;
+  /** Store any files under `assets/`; returns their project paths. */
+  addUploads(files: readonly File[]): Promise<string[]>;
+  /** The bytes of project file `path`, if the page has it. */
+  read(path: string): Promise<Uint8Array<ArrayBuffer> | undefined>;
+  /** Take files off the open page, then delete stored bytes no page uses. */
+  remove(paths: readonly string[]): Promise<void>;
+  /** Delete stored bytes no page refers to any more; returns how many. */
+  collect(): Promise<number>;
   /** Store files at the given paths (an opened folder, a template starter). Unsafe paths are skipped. */
   addFiles(files: readonly ProjectFile[]): Promise<void>;
   /** Every file of the open page, for export. */
@@ -53,6 +80,9 @@ const typeOf = (path: string) => IMAGE_TYPES[path.slice(path.lastIndexOf(".") + 
 
 export function usePageFiles(options: PageFilesOptions): PageFiles {
   const assets: AssetStore = options.inMemory ? memoryAssets() : indexedDbAssets();
+  const entries = shallowRef<readonly PageFileEntry[]>([]);
+  /** Keys stored but not yet in a page's map: collection must keep them. */
+  const storing = new Set<string>();
   /** Bytes by asset key, loaded once per session. */
   const loaded = new Map<string, Promise<Uint8Array<ArrayBuffer> | undefined>>();
   /** Object URLs by asset key, for the open page; revoked on detach. */
@@ -89,10 +119,18 @@ export function usePageFiles(options: PageFilesOptions): PageFiles {
     options.send({ type: "files", files: files.map((file) => ({ path: file.path, data: file.data.slice() })) });
   }
 
+  function list(of: OpenPage) {
+    entries.value = [...of.files.entries()]
+      .map(([path, key]) => ({ path, key }))
+      .sort((a, b) => a.path.localeCompare(b.path));
+  }
+
   async function attach(next: OpenPage) {
     detach();
     page = next;
+    list(next);
     const onChange = () => {
+      list(next);
       synced = sync(next);
       void synced.then(() => next === page && options.changed());
     };
@@ -106,6 +144,7 @@ export function usePageFiles(options: PageFilesOptions): PageFiles {
     stopObserving?.();
     stopObserving = undefined;
     page = undefined;
+    entries.value = [];
     for (const url of urls.values()) URL.revokeObjectURL(url);
     urls.clear();
   }
@@ -123,46 +162,123 @@ export function usePageFiles(options: PageFilesOptions): PageFiles {
     return url;
   }
 
-  async function store(data: Uint8Array<ArrayBuffer>) {
+  /**
+   * Store `data` and return its key. The key counts as in use (see
+   * `storing`) until `then` has put it in a page's map.
+   */
+  async function store<T>(data: Uint8Array<ArrayBuffer>, then: (key: string) => T): Promise<T> {
     const key = await assets.put(data);
     loaded.set(key, Promise.resolve(data));
-    return key;
+    storing.add(key);
+    try {
+      return then(key);
+    } finally {
+      storing.delete(key);
+    }
+  }
+
+  async function addUploads(files: readonly File[]) {
+    const of = page;
+    if (!of) return [];
+    const paths: string[] = [];
+    for (const file of files) {
+      const data = new Uint8Array(await file.arrayBuffer());
+      const path = await store(data, (key) => {
+        if (of !== page) return undefined;
+        // Screenshots arrive as "image.png"; an image without an extension gets one from its type.
+        const name =
+          /\.[a-z0-9]+$/i.test(file.name) || !EXTENSIONS[file.type]
+            ? file.name
+            : `${file.name || "image"}.${EXTENSIONS[file.type]}`;
+        const free = freePath(of.files, name, key);
+        of.files.set(free, key);
+        return free;
+      });
+      if (!path) return [];
+      paths.push(path);
+    }
+    await synced;
+    return paths;
   }
 
   async function addImages(files: readonly File[]) {
-    const of = page;
-    if (!of) return [];
-    const images: ImageAttrs[] = [];
-    for (const file of files) {
-      const key = await store(new Uint8Array(await file.arrayBuffer()));
-      if (of !== page) return [];
-      // Screenshots arrive as "image.png"; a name without an extension gets one from the type.
-      const name = /\.[a-z0-9]+$/i.test(file.name) ? file.name : `${file.name || "image"}.${EXTENSIONS[file.type] ?? "png"}`;
-      const path = freePath(of.files, name, key);
-      of.files.set(path, key);
-      images.push({ src: path });
-    }
-    await synced;
-    return images;
+    return (await addUploads(files)).map((src): ImageAttrs => ({ src }));
   }
 
   async function addFiles(files: readonly ProjectFile[]) {
     const of = page;
     if (!of) return;
     const keyed = await Promise.all(
-      files.filter((file) => isProjectPath(file.path)).map(async (file) => ({ path: file.path, key: await store(file.data) })),
+      files
+        .filter((file) => isProjectPath(file.path))
+        .map(async (file) => {
+          const key = await assets.put(file.data);
+          loaded.set(key, Promise.resolve(file.data));
+          return { path: file.path, key };
+        }),
     );
-    if (of !== page) return;
-    // One transaction: one engine update for the whole folder.
-    of.doc.transact(() => {
-      for (const { path, key } of keyed) of.files.set(path, key);
-    });
+    for (const { key } of keyed) storing.add(key);
+    try {
+      if (of !== page) return;
+      // One transaction: one engine update for the whole folder.
+      of.doc.transact(() => {
+        for (const { path, key } of keyed) of.files.set(path, key);
+      });
+    } finally {
+      for (const { key } of keyed) storing.delete(key);
+    }
     await synced;
   }
 
-  async function list() {
+  async function read(path: string) {
+    const key = page?.files.get(path);
+    return key ? bytes(key) : undefined;
+  }
+
+  /** One collection at a time; a second request runs after the first. */
+  let collecting: Promise<number> = Promise.resolve(0);
+
+  function collect() {
+    // A failed collection doesn't stop later ones.
+    collecting = collecting.catch(() => 0).then(async () => {
+      const workspace = options.workspace();
+      if (!workspace) return 0;
+      const deleted = await workspace.collectAssets(assets, storing);
+      if (deleted) {
+        // Forget cached bytes and URLs of keys that are gone.
+        const kept = new Set(await assets.keys());
+        for (const key of loaded.keys()) if (!kept.has(key)) loaded.delete(key);
+      }
+      return deleted;
+    });
+    return collecting;
+  }
+
+  async function remove(paths: readonly string[]) {
+    const of = page;
+    if (!of) return;
+    of.doc.transact(() => {
+      for (const path of paths) of.files.delete(path);
+    });
+    await synced;
+    await collect();
+  }
+
+  async function listFiles() {
     return page ? current(page) : [];
   }
 
-  return { attach, detach, resolve, addImages, addFiles, list };
+  return {
+    entries,
+    attach,
+    detach,
+    resolve,
+    addImages,
+    addUploads,
+    addFiles,
+    read,
+    remove,
+    collect,
+    list: listFiles,
+  };
 }

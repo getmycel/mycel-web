@@ -55,6 +55,12 @@ export type FromWorker =
       pages: (string | null)[];
       /** A key per page that changes with its content. */
       pageKeys: string[];
+      /**
+       * The page's files (paths relative to the document, as in its `files`
+       * map) that this compile read. Complete only when `ok` and nothing is
+       * `pending`.
+       */
+      filesRead: string[];
       diagnostics: Diagnostic[];
       source: string;
       spans: BlockSpan[];

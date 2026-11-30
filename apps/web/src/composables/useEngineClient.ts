@@ -36,6 +36,12 @@ export interface EngineClient {
   source: Ref<string>;
   pending: Ref<number>;
   millis: Ref<number>;
+  /**
+   * The page's files the last settled successful compile read (paths as in
+   * the page's `files` map); `null` while the document has errors, when
+   * which files it uses isn't known.
+   */
+  filesRead: Ref<ReadonlySet<string> | null>;
   errors: ComputedRef<Diagnostic[]>;
   backend: Promise<EngineBackend>;
 }
@@ -53,6 +59,7 @@ export function useEngineClient(): EngineClient {
   const source = shallowRef("");
   const pending = shallowRef(0);
   const millis = shallowRef(0);
+  const filesRead = shallowRef<ReadonlySet<string> | null>(null);
   const errors = computed(() =>
     diagnostics.value.filter((d) => d.severity === "error"),
   );
@@ -115,6 +122,8 @@ export function useEngineClient(): EngineClient {
     source.value = message.source;
     pending.value = message.pending;
     millis.value = message.millis;
+    if (!message.ok) filesRead.value = null;
+    else if (message.pending === 0) filesRead.value = new Set(message.filesRead);
     status.value =
       message.pending > 0
         ? `Fetching ${message.pending}…`
@@ -143,6 +152,7 @@ export function useEngineClient(): EngineClient {
     source,
     pending,
     millis,
+    filesRead,
     errors,
     backend,
   };

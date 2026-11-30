@@ -224,6 +224,7 @@ export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (mess
           ok: output.ok,
           pages,
           pageKeys: output.ok ? output.pageKeys : [],
+          filesRead: (output.filesRead ?? []).filter((path) => path !== "/doc.typ").map((path) => path.slice(1)),
           diagnostics: output.diagnostics,
           source,
           spans,

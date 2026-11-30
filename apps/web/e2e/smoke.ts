@@ -741,6 +741,43 @@ try {
   if (await page.$("#sidebar[data-file-drop]")) throw new Error("the drop highlight stayed on");
   console.log("dropping files on the sidebar imports them");
 
+  // The page's files: pic.png is used; once its image is deleted it isn't,
+  // and "Remove unused" takes it off the page.
+  const fileUsage = () =>
+    page.$$eval(".page-files-dialog[open] .page-file", (rows) =>
+      rows.map((row) => `${row.querySelector(".font-mono")?.textContent}: ${row.querySelector(".file-usage")?.textContent}`),
+    );
+  const waitForUsage = (expected: string) =>
+    page.waitForFunction(
+      (want) =>
+        Array.from(document.querySelectorAll(".page-files-dialog[open] .page-file"), (row) =>
+          `${row.querySelector(".font-mono")?.textContent}: ${row.querySelector(".file-usage")?.textContent}`,
+        ).join() === want,
+      { timeout: 5_000 },
+      expected,
+    ).catch(async () => {
+      throw new Error(`files dialog shows ${await fileUsage()}, expected ${expected}`);
+    });
+  await pageAction("files");
+  await waitForUsage("pic.png: Used");
+  await page.keyboard.press("Escape");
+  await page.click(".editor div[data-image-view] > img");
+  await page.keyboard.press("Delete");
+  await page.waitForFunction(
+    () => /^Compiled in/.test(document.querySelector(".status")?.textContent ?? "") && !(document.querySelector(".source pre")?.textContent ?? "").includes("#image"),
+    { timeout: 10_000 },
+  );
+  await pageAction("files");
+  await waitForUsage("pic.png: Not used");
+  await page.click(".page-files-dialog[open] .remove-unused");
+  await page.waitForSelector(".page-files-dialog .confirm-dialog[open] button[value=confirm]", { timeout: 5_000 });
+  await page.click(".page-files-dialog .confirm-dialog[open] button[value=confirm]");
+  await page.waitForFunction(() => document.querySelector(".announcer")?.textContent === "Deleted pic.png", { timeout: 10_000 });
+  await page.waitForFunction(() => document.querySelector(".page-files-dialog[open]")?.textContent?.includes("This page has no files."), { timeout: 5_000 });
+  await page.screenshot({ path: `${shots}/web-files.png` });
+  await page.keyboard.press("Escape");
+  console.log("page files view works (used, not used after deleting the image, remove unused)");
+
   const errors = logs.filter((l) => l.startsWith("error") || l.startsWith("pageerror"));
   if (first < 1 || errors.length) {
     console.error(logs.join("\n"));

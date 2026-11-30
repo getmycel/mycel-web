@@ -153,6 +153,8 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
       workspace.currentId.value = undefined;
     }
     await workspace.remove(id);
+    // The deleted pages' files go too, unless another page has the same ones.
+    void pageFiles.collect().catch(() => undefined);
     if (!closesCurrent) return;
     const next = workspace.recent(1)[0]?.id;
     if (next) await switchTo(next);

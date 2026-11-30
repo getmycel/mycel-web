@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Global dialogs: template gallery, template options, delete confirmation and shortcut help. */
+/** Global dialogs: template gallery, template options, delete confirmation, page files and shortcut help. */
 import type { TemplateAttr } from "@mycel/editor";
 import type { FunctionInfo, TemplateEntry } from "@mycel/engine";
 import type { PageMeta } from "@mycel/store";
@@ -7,6 +7,8 @@ import { computed, ref, useTemplateRef } from "vue";
 import TemplateGallery from "../templates/TemplateGallery.vue";
 import TemplateOptions from "../templates/TemplateOptions.vue";
 import ConfirmDialog from "../ui/ConfirmDialog.vue";
+import type { PageFileEntry } from "../../composables/usePageFiles";
+import PageFilesDialog from "./PageFilesDialog.vue";
 import ShortcutsDialog from "./ShortcutsDialog.vue";
 
 const props = defineProps<{
@@ -18,17 +20,26 @@ const props = defineProps<{
   /** The template the options form edits (Mycel's default one without a template). */
   template: TemplateAttr;
   signature: FunctionInfo | undefined;
+  /** The open page's files and which the document uses (see `PageFilesDialog`). */
+  files: readonly PageFileEntry[];
+  filesUsed: ReadonlySet<string> | null;
+  resolveFile: (path: string) => Promise<string | undefined>;
+  readFile: (path: string) => Promise<Uint8Array<ArrayBuffer> | undefined>;
 }>();
 const emit = defineEmits<{
   loadCatalog: [];
   choose: [spec: string];
   save: [args: TemplateAttr["args"]];
+  removeFiles: [paths: string[]];
+  addFiles: [files: File[]];
+  downloadFile: [path: string];
 }>();
 
 const gallery = useTemplateRef<InstanceType<typeof TemplateGallery>>("gallery");
 const optionsDialog = useTemplateRef<InstanceType<typeof TemplateOptions>>("optionsDialog");
 const deleteDialog = useTemplateRef<InstanceType<typeof ConfirmDialog>>("deleteDialog");
 const shortcutsDialog = useTemplateRef<InstanceType<typeof ShortcutsDialog>>("shortcutsDialog");
+const filesDialog = useTemplateRef<InstanceType<typeof PageFilesDialog>>("filesDialog");
 const deleting = ref<PageMeta>();
 
 /** Descendants of the page being deleted, plus the page itself. */
@@ -65,7 +76,11 @@ function openShortcuts() {
   shortcutsDialog.value?.open();
 }
 
-defineExpose({ openGallery, openOptions, openShortcuts, confirmDelete });
+function openFiles() {
+  filesDialog.value?.open();
+}
+
+defineExpose({ openGallery, openOptions, openShortcuts, openFiles, confirmDelete });
 </script>
 
 <template>
@@ -98,5 +113,15 @@ defineExpose({ openGallery, openOptions, openShortcuts, confirmDelete });
       will be removed from this device.
     </p>
   </ConfirmDialog>
+  <PageFilesDialog
+    ref="filesDialog"
+    :entries="props.files"
+    :used="props.filesUsed"
+    :resolve="props.resolveFile"
+    :read="props.readFile"
+    @remove="(paths) => emit('removeFiles', paths)"
+    @add="(files) => emit('addFiles', files)"
+    @download="(path) => emit('downloadFile', path)"
+  />
   <ShortcutsDialog ref="shortcutsDialog" />
 </template>

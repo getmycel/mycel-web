@@ -1,15 +1,17 @@
 <script setup lang="ts">
 /** Generated preview pages, diagnostics and click-to-block coordinates. */
-import type { Diagnostic } from "@mycel/engine";
+import type { LocatedDiagnostic } from "@mycel/engine";
 import { useTemplateRef } from "vue";
 
 const props = defineProps<{
   pages: readonly string[];
-  errors: readonly Diagnostic[];
+  /** Errors of the last compile; `path` is the block an error points at, if any. */
+  errors: readonly LocatedDiagnostic[];
   visible: boolean;
 }>();
 const emit = defineEmits<{
   jump: [page: number, x: number, y: number];
+  reveal: [path: number[]];
 }>();
 
 const pane = useTemplateRef<HTMLElement>("pane");
@@ -57,8 +59,17 @@ defineExpose({ scrollToPosition });
     @click="onPreviewClick"
   >
     <ul v-if="props.errors.length" class="diagnostics self-stretch text-danger">
-      <li v-for="(d, i) in props.errors" :key="i">
-        {{ d.message }} <small v-if="d.file">({{ d.file }})</small>
+      <li v-for="({ diagnostic: d, path }, i) in props.errors" :key="i">
+        {{ d.message }}
+        <button
+          v-if="path"
+          type="button"
+          class="ms-1 cursor-pointer rounded border border-current bg-transparent px-1.5 text-xs text-inherit focus-visible:outline-2 focus-visible:outline-accent"
+          @click.stop="emit('reveal', path)"
+        >
+          Show in editor
+        </button>
+        <small v-else-if="d.file">({{ d.file }})</small>
       </li>
     </ul>
     <!-- SVG produced by our own Typst engine. -->

@@ -230,6 +230,88 @@ try {
   if (!mathSource.includes("Area $pi r^2$ done")) throw new Error(`inline math edit failed:\n${mathSource}`);
   console.log("math editing works (inline $..$ rule, click to edit, Ctrl+Enter)");
 
+  // Editing polish: the formatting bubble over a selection, Ctrl+K links,
+  // pasted Typst becoming blocks, diagnostics on blocks, shortcut help.
+  const sourceWith = async (needle: string, what: string) => {
+    try {
+      return String(
+        await (
+          await page.waitForFunction(
+            (n) => {
+              const src = document.querySelector(".source pre")?.textContent ?? "";
+              return src.includes(n) ? src : false;
+            },
+            { timeout: 10_000 },
+            needle,
+          )
+        ).jsonValue(),
+      );
+    } catch {
+      throw new Error(`${what}: ${JSON.stringify(needle)} never showed up in:\n${await page.$eval(".source pre", (e) => e.textContent)}`);
+    }
+  };
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Link me");
+  await page.keyboard.down("Shift");
+  await page.keyboard.press("Home");
+  await page.keyboard.up("Shift");
+  await page.waitForSelector(".format-bubble [role='toolbar'][aria-label='Format text']", { timeout: 5_000 });
+  await page.screenshot({ path: `${shots}/format-bubble.png` });
+  await page.click(".format-bubble button[aria-label='Bold']");
+  await sourceWith("*Link me*", "bubble bold");
+  await page.keyboard.down("Control");
+  await page.keyboard.press("k");
+  await page.keyboard.up("Control");
+  await page.waitForFunction(() => document.activeElement?.id === "link-href", { timeout: 5_000 });
+  await page.keyboard.type("typst.app");
+  await page.keyboard.press("Enter");
+  await sourceWith('#link("https://typst.app")[*Link me*]', "Ctrl+K link");
+  // The caret is in the link now: the bubble offers to edit or remove it.
+  await page.keyboard.press("ArrowLeft");
+  await page.waitForSelector(".format-bubble [aria-label='Link'] a[href='https://typst.app']", { timeout: 5_000 });
+  await page.keyboard.down("Alt");
+  await page.keyboard.press("F10");
+  await page.keyboard.up("Alt");
+  const toolbarFocus = await page.evaluate(() => document.activeElement?.closest(".format-bubble") !== null);
+  if (!toolbarFocus) throw new Error("Alt+F10 didn't move focus to the bubble");
+  await page.keyboard.press("Escape");
+  console.log("formatting bubble and links work (bold, Ctrl+K, link bubble, Alt+F10)");
+
+  // Pasted Typst source turns into blocks; its error shows on the block.
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.$eval(".editor .tiptap", (el) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "=== Pasted\n\nCall #nope(1) here");
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await sourceWith("\n=== Pasted\n", "pasted Typst heading");
+  await sourceWith("Call #nope(1) here", "pasted Typst call");
+  await page.waitForSelector(".editor .mycel-diagnostic-error", { timeout: 10_000 });
+  const blockError = await page.$eval(".editor .mycel-diagnostic-message", (e) => e.textContent ?? "");
+  if (!blockError.includes("nope")) throw new Error(`unexpected block diagnostic: ${blockError}`);
+  await page.screenshot({ path: `${shots}/block-diagnostic.png` });
+  await page.click(".diagnostics button");
+  await page.waitForSelector(".editor .mycel-revealed", { timeout: 5_000 });
+  for (let i = 0; i < 4 && (await page.$(".editor .mycel-diagnostic-error")); i++) {
+    await page.keyboard.down("Control");
+    await page.keyboard.press("z");
+    await page.keyboard.up("Control");
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  await page.waitForFunction(() => !document.querySelector(".editor .mycel-diagnostic"), { timeout: 10_000 });
+  console.log(`pasted Typst and block diagnostics work (${JSON.stringify(blockError)}, undo clears it)`);
+
+  await page.keyboard.down("Control");
+  await page.keyboard.press("/");
+  await page.keyboard.up("Control");
+  await page.waitForSelector(".shortcuts-dialog[open]", { timeout: 5_000 });
+  await page.screenshot({ path: `${shots}/shortcuts.png` });
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector(".shortcuts-dialog[open]"), { timeout: 5_000 });
+  console.log("shortcut help works (Ctrl+/ opens, Esc closes)");
+
   // Slash menu: `/` in an empty paragraph, filter, arrows + Enter, and an atom that opens its editor.
   await page.click(".editor .tiptap h1");
   await page.keyboard.press("End");

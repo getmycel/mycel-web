@@ -21,16 +21,19 @@
   --accent-light: #2f6f5e;      --accent-dark: #6cc3a8;
   --on-accent-light: #ffffff;   --on-accent-dark: #10241e;
   --danger-light: #b3261e;      --danger-dark: #ff8a80;
+  --warn-light: #8a5a00;        --warn-dark: #f2c86b;
   --code-light: #c4554d;        --code-dark: #ff9d8f;
 
   /* Fallback for browsers without light-dark(): pick by media query. */
   --bg: var(--bg-light); --surface: var(--surface-light); --text: var(--text-light);
   --muted: var(--muted-light); --border: var(--border-light); --accent: var(--accent-light);
   --on-accent: var(--on-accent-light); --danger: var(--danger-light); --code: var(--code-light);
+  --warn: var(--warn-light);
   @media (prefers-color-scheme: dark) {
     --bg: var(--bg-dark); --surface: var(--surface-dark); --text: var(--text-dark);
     --muted: var(--muted-dark); --border: var(--border-dark); --accent: var(--accent-dark);
     --on-accent: var(--on-accent-dark); --danger: var(--danger-dark); --code: var(--code-dark);
+    --warn: var(--warn-dark);
   }
   @supports (color: light-dark(white, black)) {
     --bg: light-dark(var(--bg-light), var(--bg-dark));
@@ -41,6 +44,7 @@
     --accent: light-dark(var(--accent-light), var(--accent-dark));
     --on-accent: light-dark(var(--on-accent-light), var(--on-accent-dark));
     --danger: light-dark(var(--danger-light), var(--danger-dark));
+    --warn: light-dark(var(--warn-light), var(--warn-dark));
     --code: light-dark(var(--code-light), var(--code-dark));
   }
 
@@ -62,6 +66,7 @@
   --color-accent: var(--accent);
   --color-on-accent: var(--on-accent);
   --color-danger: var(--danger);
+  --color-warn: var(--warn);
   --spacing-target: var(--target-size);
   --breakpoint-shell: 50rem;
 }
@@ -282,6 +287,26 @@
     from { background-color: color-mix(in srgb, var(--accent) 28%, transparent); }
     to { background-color: transparent; }
   }
+
+  /* Compile diagnostics on the block they point at (BlockDiagnostics). */
+  .editor .mycel-diagnostic { box-shadow: inset 3px 0 0 var(--diag); padding-inline-start: 0.6rem; }
+  .editor .mycel-diagnostic-error { --diag: var(--danger); }
+  .editor .mycel-diagnostic-warning { --diag: var(--warn); }
+  .editor .mycel-diagnostic-message {
+    margin: 0.15rem 0 0.6rem; padding-inline-start: 0.6rem; font: 0.8rem/1.4 var(--font-sans, system-ui);
+    user-select: none; white-space: pre-wrap;
+  }
+  .editor .mycel-diagnostic-message p { margin: 0; color: var(--danger); }
+  .editor .mycel-diagnostic-message p[data-severity="warning"] { color: var(--warn); }
+
+  /* Formatting bubble (FormatBubble.vue). */
+  .format-button {
+    min-block-size: var(--target-size); min-inline-size: var(--target-size); border-radius: 6px;
+    border: 1px solid transparent; color: inherit; padding: 0 0.35rem;
+  }
+  .format-button:hover { border-color: var(--border); }
+  .format-button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+  .format-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 }
 

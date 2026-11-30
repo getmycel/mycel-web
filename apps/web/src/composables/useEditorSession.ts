@@ -3,7 +3,10 @@
  * state and the title/template bookkeeping tied to editor updates.
  */
 import {
+  BlockDiagnostics,
   DocAttrsSync,
+  LinkShortcut,
+  TypstPaste,
   type ImageAttrs,
   ImageFiles,
   RevealHighlight,
@@ -18,6 +21,7 @@ import {
 } from "@mycel/editor";
 import type { BlockDoc } from "@mycel/engine";
 import type { OpenPage } from "@mycel/store";
+import { Extension } from "@tiptap/core";
 import Collaboration from "@tiptap/extension-collaboration";
 import { Editor } from "@tiptap/vue-3";
 import { ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from "vue";
@@ -36,6 +40,12 @@ export interface EditorSessionOptions {
   resolveImage(src: string): Promise<string | undefined>;
   /** Store image files with the page; returns the images to insert. */
   addImages(files: readonly File[]): Promise<ImageAttrs[]>;
+  /** Import pasted Typst source into blocks. */
+  parseTypst(source: string): Promise<BlockDoc | null>;
+  /** Mod-K: open the link editor. */
+  onLinkRequest(): void;
+  /** Alt+F10: move focus to the formatting bubble; false when it isn't shown. */
+  focusToolbar(): boolean;
 }
 
 export interface EditorSession {
@@ -110,6 +120,13 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
         Collaboration.configure({ fragment: page.fragment }),
         DocAttrsSync.configure({ map: page.attrs }),
         RevealHighlight,
+        BlockDiagnostics,
+        TypstPaste.configure({ parse: options.parseTypst }),
+        LinkShortcut.configure({ onRequest: options.onLinkRequest }),
+        Extension.create({
+          name: "mycelToolbarFocus",
+          addKeyboardShortcuts: () => ({ "Alt-F10": () => options.focusToolbar() }),
+        }),
         SlashMenu.configure({
           listboxId: "slash-menu",
           extraItems: () => [imageItem, ...options.templateItems.value],

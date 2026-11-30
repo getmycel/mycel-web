@@ -17,6 +17,8 @@ export interface PreviewJump {
   pane: ShallowRef<InstanceType<typeof PreviewPane> | null>;
   jump(page: number, x: number, y: number): void;
   follow(message: JumpedMessage): Promise<void>;
+  /** Select, scroll to and highlight the block at `path` (a diagnostic's block). */
+  reveal(path: readonly number[]): Promise<void>;
 }
 
 export interface PreviewJumpOptions {
@@ -46,12 +48,18 @@ export function usePreviewJump(options: PreviewJumpOptions): PreviewJump {
       pane.value?.scrollToPosition(target.page, target.y, behavior);
       return;
     }
-    if (!path || !options.editor.value) return;
+    if (!path) return;
+    await reveal(path, prefix ?? undefined, id);
+  }
+
+  async function reveal(path: readonly number[], prefix?: string, id = ++seq) {
+    const behavior: ScrollBehavior = reducedMotion.matches ? "instant" : "smooth";
+    if (!options.editor.value) return;
     if (options.mode.value === "preview") {
       options.mode.value = "split";
       await nextTick();
     }
-    const block = revealBlock(options.editor.value, path, prefix ?? undefined);
+    const block = revealBlock(options.editor.value, path, prefix);
     if (!block) return;
     // Highlight once the block is in view. Where scroll promises aren't
     // supported this resolves at once, which is fine for a highlight.
@@ -60,5 +68,5 @@ export function usePreviewJump(options: PreviewJumpOptions): PreviewJump {
     highlightBlock(options.editor.value, block.pos);
   }
 
-  return { pane, jump, follow };
+  return { pane, jump, follow, reveal: (path) => reveal(path) };
 }

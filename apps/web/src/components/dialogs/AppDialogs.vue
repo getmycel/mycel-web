@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Global dialogs: template gallery, template options and delete confirmation. */
+/** Global dialogs: template gallery, template options, delete confirmation and shortcut help. */
 import type { TemplateAttr } from "@mycel/editor";
 import type { FunctionInfo, TemplateEntry } from "@mycel/engine";
 import type { PageMeta } from "@mycel/store";
@@ -7,6 +7,7 @@ import { computed, ref, useTemplateRef } from "vue";
 import TemplateGallery from "../templates/TemplateGallery.vue";
 import TemplateOptions from "../templates/TemplateOptions.vue";
 import ConfirmDialog from "../ui/ConfirmDialog.vue";
+import ShortcutsDialog from "./ShortcutsDialog.vue";
 
 const props = defineProps<{
   pages: readonly PageMeta[];
@@ -27,6 +28,7 @@ const emit = defineEmits<{
 const gallery = useTemplateRef<InstanceType<typeof TemplateGallery>>("gallery");
 const optionsDialog = useTemplateRef<InstanceType<typeof TemplateOptions>>("optionsDialog");
 const deleteDialog = useTemplateRef<InstanceType<typeof ConfirmDialog>>("deleteDialog");
+const shortcutsDialog = useTemplateRef<InstanceType<typeof ShortcutsDialog>>("shortcutsDialog");
 const deleting = ref<PageMeta>();
 
 /** Descendants of the page being deleted, plus the page itself. */
@@ -59,7 +61,11 @@ async function confirmDelete(target: PageMeta): Promise<boolean> {
   return agreed ?? false;
 }
 
-defineExpose({ openGallery, openOptions, confirmDelete });
+function openShortcuts() {
+  shortcutsDialog.value?.open();
+}
+
+defineExpose({ openGallery, openOptions, openShortcuts, confirmDelete });
 </script>
 
 <template>
@@ -92,4 +98,5 @@ defineExpose({ openGallery, openOptions, confirmDelete });
       will be removed from this device.
     </p>
   </ConfirmDialog>
+  <ShortcutsDialog ref="shortcutsDialog" />
 </template>

@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import type { BlockDoc } from "@mycel/engine";
-import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
+import { setBlockDiagnostics } from "@mycel/editor";
+import { type BlockDoc, type LocatedDiagnostic, locateDiagnostics } from "@mycel/engine";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 import AppDialogs from "./components/dialogs/AppDialogs.vue";
 import EditorPane from "./components/editor/EditorPane.vue";
+import FormatBubble from "./components/editor/FormatBubble.vue";
 import SlashMenu from "./components/editor/SlashMenu.vue";
 import AppHeader from "./components/layout/AppHeader.vue";
 import SidebarPanel from "./components/page-tree/SidebarPanel.vue";
@@ -15,6 +17,7 @@ import { useDocumentSession } from "./composables/useDocumentSession";
 import { useEditorSession } from "./composables/useEditorSession";
 import { useEngineClient } from "./composables/useEngineClient";
 import { useFileDropGuard } from "./composables/useFileDropGuard";
+import { useFormatBubble } from "./composables/useFormatBubble";
 import { useOnline } from "./composables/useOnline";
 import { usePageFiles } from "./composables/usePageFiles";
 import { usePreviewJump } from "./composables/usePreviewJump";
@@ -30,7 +33,7 @@ import { exportArchive, fileStem } from "./utils/projectFiles";
 
 const mode = ref<ViewMode>("split");
 const engine = useEngineClient();
-const { status, pages, errors, source } = engine;
+const { status, pages, source } = engine;
 const workspace = useWorkspace(Boolean(benchSize));
 const templates = useTemplateState(engine.send);
 const sidebar = useSidebarVisibility();
@@ -69,8 +72,41 @@ const editorSession = useEditorSession({
   touch: (id, title) => workspace.workspace.value?.touch(id, title),
   resolveImage: pageFiles.resolve,
   addImages: pageFiles.addImages,
+  parseTypst: engine.parse,
+  onLinkRequest: () => bubble.editLink(),
+  focusToolbar: () => bubble.requestFocus(),
 });
 const { editor, slash, slashPos } = editorSession;
+const bubble = useFormatBubble(editor);
+
+/** The last compile's errors, with the block each points at (for the preview's list). */
+const located = shallowRef<LocatedDiagnostic[]>([]);
+const previewErrors = computed(() => located.value.filter((d) => d.diagnostic.severity === "error"));
+
+/** Show the compile's diagnostics on their blocks in the editor. */
+function showDiagnostics(message: Extract<FromWorker, { type: "rendered" }>) {
+  located.value = locateDiagnostics(message.diagnostics, message.spans);
+  const ed = editor.value;
+  if (!ed) return;
+  // While packages or fonts are still arriving, errors may be transient.
+  const settled = message.pending === 0;
+  setBlockDiagnostics(
+    ed,
+    settled
+      ? located.value.flatMap(({ diagnostic, path }) =>
+          path ? [{ path, severity: diagnostic.severity, message: diagnostic.message }] : [],
+        )
+      : [],
+  );
+}
+
+/** Ctrl+/ (⌘/) opens the shortcut list. */
+function onKeydown(event: KeyboardEvent) {
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key === "/") {
+    event.preventDefault();
+    dialogs.value?.openShortcuts();
+  }
+}
 
 const documentSession = useDocumentSession({
   engine,
@@ -107,6 +143,7 @@ const pageActions = computed<MenuItem[]>(() => [
       ? "Remove from starred"
       : "Add to starred",
   },
+  { id: "shortcuts", label: "Keyboard shortcuts" },
   { id: "delete", label: "Delete page", danger: true },
 ]);
 
@@ -122,6 +159,7 @@ function onPageAction(action: string) {
   else if (action === "pdf") engine.send({ type: "pdf" });
   else if (action === "typst" && editor.value)
     engine.send({ type: "typst", doc: editor.value.getJSON() as BlockDoc });
+  else if (action === "shortcuts") dialogs.value?.openShortcuts();
   else if (action === "star" && id)
     workspace.setStarred(id, !workspace.currentPage.value?.starred);
   else if (action === "delete" && id) void deletePage(id);
@@ -148,6 +186,7 @@ async function onEngineMessage(message: FromWorker) {
       break;
     case "rendered":
       if (!engine.handleRendered(message)) return;
+      showDiagnostics(message);
       benchmark.handleRendered(message);
       break;
     case "catalog":
@@ -180,11 +219,13 @@ async function onEngineMessage(message: FromWorker) {
 engine.subscribe(onEngineMessage);
 
 onMounted(async () => {
+  window.addEventListener("keydown", onKeydown);
   // Benchmarks use their own in-memory page, created when the engine is ready.
   if (!benchSize) await documentSession.start();
 });
 
 onBeforeUnmount(() => {
+  window.removeEventListener("keydown", onKeydown);
   documentSession.dispose();
   void workspace.close();
   engine.close();
@@ -242,9 +283,10 @@ onBeforeUnmount(() => {
       <PreviewPane
         ref="previewPane"
         :pages="pages"
-        :errors="errors"
+        :errors="previewErrors"
         :visible="mode !== 'edit'"
         @jump="preview.jump"
+        @reveal="preview.reveal"
       />
     </main>
   </div>
@@ -268,6 +310,7 @@ onBeforeUnmount(() => {
     :position="slashPos"
     :editor="editor"
   />
+  <FormatBubble :bubble="bubble" />
   <!-- The one live region (useAnnouncer): rendered from the start, so changes are announced. -->
   <p class="announcer sr-only" role="status">{{ announcer.message.value }}</p>
 </template>

@@ -6,27 +6,42 @@
  * desktop app with the native one (which compiles off the UI thread).
  */
 import {
+  type BlockDoc,
   type BlockSpan,
   type MycelEngine,
   UNIVERSE_INDEX_URL,
   blockAt,
   templateCatalog,
 } from "@mycel/engine";
+import { DEFAULT_ARGS_ATTR, defaultTemplateShow, defaultTemplateSource } from "./default-template";
+import type { TemplateAttr } from "@mycel/editor";
 import type { FromWorker, ToWorker } from "./protocol";
 
 /**
  * Mycel's preview wrapper around the document: real checkboxes for the
  * portable `[ ]` / `[x]` task syntax. Exported `.typ` files don't include it.
  */
-const PREVIEW_MAIN = `#let mycel-checkbox(checked) = box(
+const PREVIEW_CHECKBOXES = `#let mycel-checkbox(checked) = box(
   width: 0.75em, height: 0.75em, baseline: 0.1em, radius: 1.5pt,
   stroke: 0.6pt + luma(90), fill: if checked { luma(235) } else { none },
   align(center + horizon, if checked { text(0.65em)[✓] }),
 )
 #show "[ ]": mycel-checkbox(false)
 #show "[x]": mycel-checkbox(true)
-#include "/doc.typ"
 `;
+
+/**
+ * The main file around `/doc.typ`. A document without a template gets
+ * Mycel's default one, which looks like the editor, with its options.
+ */
+function previewMain(doc: BlockDoc): string {
+  const attrs = (doc.attrs ?? {}) as Record<string, unknown>;
+  const template =
+    attrs.template != null
+      ? ""
+      : `${defaultTemplateSource}\n${defaultTemplateShow(attrs[DEFAULT_ARGS_ATTR] as TemplateAttr["args"] | null)}\n`;
+  return `${template}${PREVIEW_CHECKBOXES}#include "/doc.typ"\n`;
+}
 
 /** Sends a message to the UI, transferring `transfer` instead of copying it where possible. */
 export type Post = (message: FromWorker, transfer?: Transferable[]) => void;
@@ -129,7 +144,7 @@ export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (mess
       // The document stays portable Typst; preview-only niceties live in the
       // wrapping main file.
       await engine.setFile("/doc.typ", new TextEncoder().encode(source));
-      await engine.setMain(PREVIEW_MAIN);
+      await engine.setMain(previewMain(message.doc));
       const started = performance.now();
       await engine.compileSettled((output) => {
         if (message.seq !== latest) return;

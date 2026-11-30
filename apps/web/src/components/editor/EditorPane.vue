@@ -6,6 +6,8 @@ const props = defineProps<{
   editor: Editor | undefined;
   source: string;
   visible: boolean;
+  /** CSS custom properties for the document (`--doc-font`, …), from its template options. */
+  documentStyle?: Record<string, string>;
 }>();
 </script>
 
@@ -15,7 +17,7 @@ const props = defineProps<{
     class="editor-pane min-h-0 overflow-auto border-e border-line bg-surface p-4 [contain:strict]"
     aria-label="Editor"
   >
-    <div class="mx-auto max-w-[46rem] document">
+    <div class="mx-auto max-w-[46rem] document" :style="props.documentStyle">
       <EditorContent v-if="props.editor" :editor="props.editor" class="editor" />
       <details class="source mt-8">
         <summary>Generated Typst</summary>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { BlockDoc } from "@mycel/engine";
-import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
 import AppDialogs from "./components/dialogs/AppDialogs.vue";
 import EditorPane from "./components/editor/EditorPane.vue";
 import SlashMenu from "./components/editor/SlashMenu.vue";
@@ -17,6 +17,8 @@ import { usePreviewJump } from "./composables/usePreviewJump";
 import { useSidebarVisibility } from "./composables/useSidebarVisibility";
 import { useTemplateState } from "./composables/useTemplateState";
 import { useWorkspace } from "./composables/useWorkspace";
+import { defaultTemplateEditorStyle } from "./default-template";
+import { loadDocumentFonts } from "./document-fonts";
 import type { FromWorker } from "./protocol";
 import type { ViewMode } from "./types";
 import { downloadPdf } from "./utils/downloadPdf";
@@ -56,8 +58,20 @@ const preview = usePreviewJump({ mode, editor, send: engine.send });
 const benchmark = useBenchmark(status, render);
 const dialogs = useTemplateRef<InstanceType<typeof AppDialogs>>("dialogs");
 
+/** Without a template, the editor follows the default template's text options. */
+const documentLook = computed(() =>
+  templates.template.value
+    ? { style: {}, fonts: [] }
+    : defaultTemplateEditorStyle(templates.optionsTemplate.value.args),
+);
+watch(
+  () => documentLook.value.fonts,
+  (fonts) => void loadDocumentFonts(fonts),
+  { immediate: true },
+);
+
 const pageActions = computed<MenuItem[]>(() => [
-  ...(templates.template.value ? [{ id: "options", label: "Template options" }] : []),
+  { id: "options", label: "Template options" },
   { id: "pdf", label: "Export PDF" },
   {
     id: "star",
@@ -180,7 +194,12 @@ onBeforeUnmount(() => {
       :class="mode === 'split' ? 'grid-rows-2 shell:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]' : ''"
       :data-mode="mode"
     >
-      <EditorPane :editor="editor" :source="source" :visible="mode !== 'preview'" />
+      <EditorPane
+        :editor="editor"
+        :source="source"
+        :visible="mode !== 'preview'"
+        :document-style="documentLook.style"
+      />
 
       <!-- Clicking a page jumps to its block; keyboard users have the editor itself. -->
       <PreviewPane
@@ -198,8 +217,8 @@ onBeforeUnmount(() => {
     :pages="workspace.pageList.value"
     :templates="templates.catalog.value"
     :catalog-error="templates.catalogError.value"
-    :template="templates.template.value"
-    :signature="templates.signature.value"
+    :template="templates.optionsTemplate.value"
+    :signature="templates.optionsSignature.value"
     @load-catalog="templates.loadCatalog"
     @choose="(spec) => void documentSession.newFromTemplate(spec)"
     @save="(args) => templates.saveArgs(args, editor)"

@@ -1,5 +1,16 @@
 @import "tailwindcss";
 
+/* The document's faces, shared with the default Typst template: Inter from
+   the font store, DejaVu Sans Mono from the default fonts (`bun run fonts`). */
+@font-face { font-family: Inter; font-weight: 400; font-style: normal; font-display: swap; src: url("/fonts/store/Inter-Regular.otf") format("opentype"); }
+@font-face { font-family: Inter; font-weight: 400; font-style: italic; font-display: swap; src: url("/fonts/store/Inter-Italic.otf") format("opentype"); }
+@font-face { font-family: Inter; font-weight: 600; font-style: normal; font-display: swap; src: url("/fonts/store/Inter-SemiBold.otf") format("opentype"); }
+@font-face { font-family: Inter; font-weight: 600; font-style: italic; font-display: swap; src: url("/fonts/store/Inter-SemiBoldItalic.otf") format("opentype"); }
+@font-face { font-family: Inter; font-weight: 700; font-style: normal; font-display: swap; src: url("/fonts/store/Inter-Bold.otf") format("opentype"); }
+@font-face { font-family: Inter; font-weight: 700; font-style: italic; font-display: swap; src: url("/fonts/store/Inter-BoldItalic.otf") format("opentype"); }
+@font-face { font-family: "DejaVu Sans Mono"; font-weight: 400; font-style: normal; font-display: swap; src: url("/fonts/DejaVuSansMono.ttf") format("truetype"); }
+@font-face { font-family: "DejaVu Sans Mono"; font-weight: 700; font-style: normal; font-display: swap; src: url("/fonts/DejaVuSansMono-Bold.ttf") format("truetype"); }
+
 :root {
   /* Raw light/dark values, combined below. */
   --bg-light: #f6f5f2;          --bg-dark: #17181b;
@@ -10,15 +21,16 @@
   --accent-light: #2f6f5e;      --accent-dark: #6cc3a8;
   --on-accent-light: #ffffff;   --on-accent-dark: #10241e;
   --danger-light: #b3261e;      --danger-dark: #ff8a80;
+  --code-light: #c4554d;        --code-dark: #ff9d8f;
 
   /* Fallback for browsers without light-dark(): pick by media query. */
   --bg: var(--bg-light); --surface: var(--surface-light); --text: var(--text-light);
   --muted: var(--muted-light); --border: var(--border-light); --accent: var(--accent-light);
-  --on-accent: var(--on-accent-light); --danger: var(--danger-light);
+  --on-accent: var(--on-accent-light); --danger: var(--danger-light); --code: var(--code-light);
   @media (prefers-color-scheme: dark) {
     --bg: var(--bg-dark); --surface: var(--surface-dark); --text: var(--text-dark);
     --muted: var(--muted-dark); --border: var(--border-dark); --accent: var(--accent-dark);
-    --on-accent: var(--on-accent-dark); --danger: var(--danger-dark);
+    --on-accent: var(--on-accent-dark); --danger: var(--danger-dark); --code: var(--code-dark);
   }
   @supports (color: light-dark(white, black)) {
     --bg: light-dark(var(--bg-light), var(--bg-dark));
@@ -29,6 +41,7 @@
     --accent: light-dark(var(--accent-light), var(--accent-dark));
     --on-accent: light-dark(var(--on-accent-light), var(--on-accent-dark));
     --danger: light-dark(var(--danger-light), var(--danger-dark));
+    --code: light-dark(var(--code-light), var(--code-dark));
   }
 
   --target-size: 24px;
@@ -125,11 +138,64 @@
   .tree-row[data-id] .tree-link { -webkit-user-select: none; user-select: none; }
   .tree-dragging, .tree-dragging * { cursor: grabbing !important; }
 
-  /* The document: a readable column; its first heading is the page's title. */
-  .editor .tiptap { outline: none; max-width: 70ch; margin-inline: auto; line-height: 1.55; }
+  /* The document mirrors the default Typst template
+     (`src/default-template.typ`, where 1rem = its `base`), so a page without
+     a template breaks its lines in the same places in the preview. Keep the
+     numbers in sync. Its first heading is the page's title. */
+  .editor .tiptap {
+    outline: none; max-width: 44rem; margin-inline: auto;
+    font: 1rem/var(--doc-line-height, 1.55) var(--doc-font, Inter), system-ui, sans-serif; color: var(--text);
+    text-align: var(--doc-align, start);
+  }
   .editor .tiptap :is(h1, h2, h3) { text-wrap: balance; }
   .editor .tiptap :is(p, li) { text-wrap: pretty; }
   .editor :where(a, code) { overflow-wrap: anywhere; }
+  .editor .tiptap > * { margin-block: 0.75rem; }
+  .editor .tiptap > :first-child { margin-block-start: 0; }
+  .editor .tiptap :is(h1, h2, h3, h4, h5, h6) {
+    font-family: var(--doc-heading-font, inherit); font-weight: 600; line-height: 1.3; text-align: start;
+  }
+  .editor .tiptap h1 { font-size: 1.875rem; font-weight: 700; margin-block-start: 2rem; }
+  .editor .tiptap h2 { font-size: 1.5rem; margin-block-start: 1.75rem; }
+  .editor .tiptap h3 { font-size: 1.25rem; margin-block-start: 1.5rem; }
+  .editor .tiptap :is(h4, h5, h6) { font-size: 1rem; margin-block-start: 1.25rem; }
+  .editor .tiptap > :is(h1, h2, h3, h4, h5, h6):first-child { margin-block-start: 0; }
+  /* Lists: bodies 1.5em in, markers drawn like Typst's (a 0.6em bullet
+     column 0.4em in; numbers right-aligned in 1em). Node views' own lists
+     (function arguments) are left alone. */
+  .editor .tiptap :is(ul, ol):not(.function-args) { list-style: none; padding-inline-start: 1.5em; }
+  .editor .tiptap li { position: relative; }
+  .editor .tiptap :is(ul, ol):not(.function-args) > li + li,
+  .editor .tiptap li > :is(ul, ol) { margin-block-start: 0.25rem; }
+  .editor .tiptap li > p { margin: 0; }
+  .editor .tiptap ul > li::before { content: "•"; position: absolute; inset-inline-start: -1.1em; }
+  .editor .tiptap :is(ul, ol) ul > li::before { content: "◦"; }
+  .editor .tiptap :is(ul, ol) :is(ul, ol) ul > li::before { content: "▪"; }
+  .editor .tiptap ol:not(.function-args) > li::before {
+    content: counter(list-item) "."; position: absolute; inset-inline-start: -1.5em;
+    inline-size: 1em; text-align: end;
+  }
+  .editor .tiptap ul[data-type="taskList"] > li::before { content: none; }
+  .editor .tiptap blockquote {
+    margin-inline: 0; padding-inline-start: 0.875rem; border-inline-start: 0.1875rem solid currentColor;
+  }
+  .editor .tiptap blockquote > * { margin-block: 0.75rem; }
+  .editor .tiptap blockquote > :first-child { margin-block-start: 0; }
+  .editor .tiptap blockquote > :last-child { margin-block-end: 0; }
+  .editor .tiptap code {
+    font-family: var(--doc-code-font, "DejaVu Sans Mono"), ui-monospace, monospace; font-size: 0.8em; color: var(--code);
+    background: rgb(135 131 120 / 0.15); border-radius: 0.25rem; padding: 0.2rem 0.4rem;
+  }
+  .editor .tiptap pre {
+    font: 0.8em/var(--doc-line-height, 1.55) var(--doc-code-font, "DejaVu Sans Mono"), ui-monospace, monospace; white-space: pre-wrap;
+    text-align: start;
+    background: rgb(135 131 120 / 0.15); border-radius: 0.25rem; padding: 1rem;
+  }
+  .editor .tiptap pre code { font-size: inherit; color: inherit; background: none; padding: 0; }
+  .editor .tiptap a {
+    color: inherit; text-decoration: underline 0.06em var(--muted); text-underline-offset: 0.15em;
+  }
+  .editor .tiptap hr { border: 0; border-block-start: 1px solid var(--border); margin-block: 1rem; }
   /* An empty first heading is the page's title-to-be. */
   .editor .tiptap > h1:first-child:has(> br.ProseMirror-trailingBreak:only-child)::before {
     content: "Untitled"; float: inline-start; block-size: 0; color: var(--muted); opacity: 0.6; pointer-events: none;
@@ -140,7 +206,7 @@
   .editor .tiptap ul[data-type="taskList"] li { display: flex; gap: 0.5rem; align-items: baseline; }
   .editor .tiptap ul[data-type="taskList"] li > label { flex: none; }
   .editor .tiptap ul[data-type="taskList"] li > div { flex: 1; min-inline-size: 0; }
-  .editor .tiptap ul[data-type="taskList"] li > div > p { margin-block: 0.25em; }
+  .editor .tiptap ul[data-type="taskList"] li > div > p { margin-block: 0; }
 
   /* Source and function node views injected by @mycel/editor. */
   .editor .source-display {

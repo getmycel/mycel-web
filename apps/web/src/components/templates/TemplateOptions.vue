@@ -97,7 +97,7 @@ defineExpose({ open });
     <form method="dialog">
       <h1 :id="`${id}-title`" class="m-0 mb-1 text-xl">Template options</h1>
       <p class="template-package m-0 mb-4 text-muted">
-        <code class="font-mono text-[0.9em]">#show: {{ template.name }}.with(..)</code> from <code class="font-mono text-[0.9em]">{{ template.package }}</code>
+        <code class="font-mono text-[0.9em]">#show: {{ template.name }}.with(..)</code> <template v-if="template.package">from <code class="font-mono text-[0.9em]">{{ template.package }}</code></template><template v-else>(Mycel's default template)</template>
       </p>
       <p v-if="!signature" role="status">Loading the template's parameters…</p>
       <p v-else-if="!params.length">This template has no named options.</p>

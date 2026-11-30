@@ -5,8 +5,9 @@
  * each family (lowercase, as Typst reports it) to its files. The engine asks
  * for a family when a document names it and no loaded font has it.
  *
- * The set is curated and freely licensed: TeX Gyre (GUST Font License) from
- * CTAN. Valid files already present are kept, so reruns only fetch what's
+ * The set is curated and freely licensed, all from CTAN: TeX Gyre (GUST Font
+ * License), and Inter (SIL OFL), the face of Mycel's default template and
+ * editor. Valid files already present are kept, so reruns only fetch what's
  * new or broken.
  *
  *     bun scripts/font-store.ts
@@ -43,6 +44,9 @@ for (const [name, file] of [
 ]) {
   add(`TeX Gyre ${name} Math`, [`tex-gyre-math/opentype/texgyre${file}-math.otf`]);
 }
+
+// Mycel's default template and the editor's document text.
+add("Inter", ["Regular", "Italic", "SemiBold", "SemiBoldItalic", "Bold", "BoldItalic"].map((style) => `inter/opentype/Inter-${style}.otf`));
 
 /**
  * Whether `data` starts like a font file (OpenType CFF, TrueType, or a

@@ -12,7 +12,8 @@ const props = defineProps<{
   pages: readonly PageMeta[];
   templates: TemplateEntry[] | undefined;
   catalogError: string | undefined;
-  template: TemplateAttr | null;
+  /** The template the options form edits (Mycel's default one without a template). */
+  template: TemplateAttr;
   signature: FunctionInfo | undefined;
 }>();
 const emit = defineEmits<{
@@ -68,7 +69,6 @@ defineExpose({ openGallery, openOptions, confirmDelete });
     @choose="(spec) => emit('choose', spec)"
   />
   <TemplateOptions
-    v-if="props.template"
     ref="optionsDialog"
     :template="props.template"
     :signature="props.signature"

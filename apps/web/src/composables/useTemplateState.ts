@@ -6,6 +6,7 @@ import { templateFunctionItem, type TemplateAttr } from "@mycel/editor";
 import type { FunctionInfo, TemplateEntry } from "@mycel/engine";
 import type { Editor } from "@tiptap/vue-3";
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from "vue";
+import { DEFAULT_ARGS_ATTR, defaultTemplateAttr, defaultTemplateSignature } from "../default-template";
 import type { FromWorker, ToWorker } from "../protocol";
 
 export interface TemplateState {
@@ -13,6 +14,12 @@ export interface TemplateState {
   template: ShallowRef<TemplateAttr | null>;
   functions: ShallowRef<FunctionInfo[]>;
   signature: ComputedRef<FunctionInfo | undefined>;
+  /**
+   * What the options form edits: the document's template, or Mycel's default
+   * template (with the page's options for it) when there is none.
+   */
+  optionsTemplate: ComputedRef<TemplateAttr>;
+  optionsSignature: ComputedRef<FunctionInfo | undefined>;
   slashItems: ComputedRef<ReturnType<typeof templateFunctionItem>[]>;
   catalog: ShallowRef<TemplateEntry[] | undefined>;
   catalogError: Ref<string | undefined>;
@@ -30,6 +37,7 @@ export function useTemplateState(
   send: (message: ToWorker) => void,
 ): TemplateState {
   const template = shallowRef<TemplateAttr | null>(null);
+  const defaultArgs = shallowRef<TemplateAttr["args"] | null>(null);
   const functions = shallowRef<FunctionInfo[]>([]);
   const catalog = shallowRef<TemplateEntry[] | undefined>(undefined);
   const catalogError = ref<string>();
@@ -37,6 +45,8 @@ export function useTemplateState(
   const signature = computed(() =>
     functions.value.find((f) => f.name === template.value?.name),
   );
+  const optionsTemplate = computed(() => template.value ?? defaultTemplateAttr(defaultArgs.value));
+  const optionsSignature = computed(() => (template.value ? signature.value : defaultTemplateSignature));
   /** Everything but the template function itself and `_private` names. */
   const slashItems = computed(() =>
     functions.value
@@ -50,6 +60,8 @@ export function useTemplateState(
         | TemplateAttr
         | null
         | undefined) ?? null;
+    defaultArgs.value =
+      (editor?.state.doc.attrs[DEFAULT_ARGS_ATTR] as TemplateAttr["args"] | null | undefined) ?? null;
     const previous = template.value?.package;
     template.value = next;
     if (next?.package === previous) return;
@@ -59,6 +71,7 @@ export function useTemplateState(
 
   function reset() {
     template.value = null;
+    defaultArgs.value = null;
     functions.value = [];
   }
 
@@ -78,13 +91,15 @@ export function useTemplateState(
   }
 
   function saveArgs(args: TemplateAttr["args"], editor: Editor | undefined) {
-    if (!template.value) return;
-    const updated: TemplateAttr = { ...template.value, args };
+    // Without a template the options belong to the default template.
+    const [key, value] = template.value
+      ? ["template", { ...template.value, args } satisfies TemplateAttr]
+      : [DEFAULT_ARGS_ATTR, args.length ? args : null];
     // `setContent` doesn't touch doc attributes, and y-tiptap won't sync them.
     editor
       ?.chain()
       .command(({ tr }) => {
-        tr.setDocAttribute("template", updated);
+        tr.setDocAttribute(key, value);
         return true;
       })
       .run();
@@ -94,6 +109,8 @@ export function useTemplateState(
     template,
     functions,
     signature,
+    optionsTemplate,
+    optionsSignature,
     slashItems,
     catalog,
     catalogError,

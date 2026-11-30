@@ -23,6 +23,9 @@ import Icon from "../ui/Icon.vue";
 import { PageTreeKey } from "./context";
 import TreeNode from "./TreeNode.vue";
 
+const appVersion = __APP_VERSION__;
+const appBuild = __APP_BUILD__;
+
 const props = defineProps<{
   pages: readonly PageMeta[];
   currentId: string | undefined;
@@ -493,13 +496,7 @@ provide(PageTreeKey, {
   <section
     class="side-section flex-1 flex-col gap-px"
     aria-labelledby="pages-heading"
-  >
-    <h2
-      class="side-heading mb-1 mt-1 px-2 text-xs font-semibold uppercase tracking-wide text-muted"
-    >
-      End of sidebar
-    </h2>
-  </section>
+  ></section>
   <section
     class="side-section flex flex-col gap-px"
     aria-labelledby="pages-heading"
@@ -507,7 +504,7 @@ provide(PageTreeKey, {
     <h2
       class="side-heading mb-1 mt-1 px-2 text-xs font-semibold uppercase tracking-wide text-muted"
     >
-      Drag marker
+      Mycel v{{ appVersion }} ({{ appBuild }})
     </h2>
   </section>
 </template>

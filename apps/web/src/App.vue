@@ -138,6 +138,7 @@ async function onEngineMessage(message: FromWorker) {
       void preview.follow(message);
       break;
     case "error":
+      documentSession.cancelTemplate();
       status.value = `Error: ${message.message}`;
       break;
   }
@@ -220,7 +221,7 @@ onBeforeUnmount(() => {
     :template="templates.optionsTemplate.value"
     :signature="templates.optionsSignature.value"
     @load-catalog="templates.loadCatalog"
-    @choose="(spec) => void documentSession.newFromTemplate(spec)"
+    @choose="documentSession.newFromTemplate"
     @save="(args) => templates.saveArgs(args, editor)"
   />
   <!-- Outside the panes: their `contain: strict` would clip a fixed popup. -->

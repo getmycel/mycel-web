@@ -37,7 +37,10 @@ export interface DocumentSession {
   renameNode(id: string, title: string): void;
   /** Delete without asking; the dialog owner confirms first. */
   deleteNode(id: string): Promise<void>;
-  newFromTemplate(spec: string): Promise<void>;
+  /** Start a page from a template; the page is made once the starter loads. */
+  newFromTemplate(spec: string): void;
+  /** The engine failed: a pending template makes no page (e.g. offline). */
+  cancelTemplate(): void;
   applyImport(doc: BlockDoc): Promise<void>;
   dispose(): void;
 }
@@ -46,6 +49,8 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
   const { engine, workspace, editor, templates, render } = options;
   let openPage: OpenPage | undefined;
   let importTarget: string | undefined;
+  /** The page title of a template starter that is loading. */
+  let pendingTemplate: string | undefined;
   /** Resolves when the pending import has been applied (first run imports one page at a time). */
   let importDone: (() => void) | undefined;
   let initPromise: Promise<void> | undefined;
@@ -137,14 +142,23 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
     else await createPage();
   }
 
-  async function newFromTemplate(spec: string) {
-    const name = /^@[^/]+\/([^:]+):/.exec(spec)?.[1];
-    importTarget = await createPage(name);
+  function newFromTemplate(spec: string) {
+    pendingTemplate = /^@[^/]+\/([^:]+):/.exec(spec)?.[1] ?? "Untitled";
     engine.status.value = `Loading ${spec}…`;
     engine.send({ type: "newFromTemplate", spec });
   }
 
+  function cancelTemplate() {
+    pendingTemplate = undefined;
+  }
+
   async function applyImport(doc: BlockDoc) {
+    // A template's page is made only now, so a failed load leaves no empty page.
+    if (pendingTemplate !== undefined) {
+      const title = pendingTemplate;
+      pendingTemplate = undefined;
+      importTarget = await createPage(title);
+    }
     const target = importTarget;
     importTarget = undefined;
     if (target && target !== workspace.currentId.value) await switchTo(target);
@@ -197,6 +211,7 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
     renameNode,
     deleteNode,
     newFromTemplate,
+    cancelTemplate,
     applyImport,
     dispose,
   };

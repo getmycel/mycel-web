@@ -12,6 +12,7 @@ const props = defineProps<{
   currentPage: PageMeta | undefined;
   /** Routine progress; announcements go through the root's live region. */
   status: string;
+  offline: boolean;
   pageActions: readonly MenuItem[];
 }>();
 const emit = defineEmits<{
@@ -71,6 +72,11 @@ const mode = defineModel<ViewMode>("mode", { required: true });
 
     <!-- Not a live region: it changes on every compile. -->
     <p class="status m-0 text-sm text-muted">{{ props.status }}</p>
+    <!-- Visual only; the root announces going offline and back. -->
+    <span
+      v-if="props.offline"
+      class="offline-badge rounded-full border border-line px-2 py-0.5 text-sm text-ink"
+    >Offline</span>
     <ViewToolbar v-model="mode" />
     <ActionMenu
       v-if="props.currentPage"

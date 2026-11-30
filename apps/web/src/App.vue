@@ -14,6 +14,7 @@ import { useBenchmark } from "./composables/useBenchmark";
 import { useDocumentSession } from "./composables/useDocumentSession";
 import { useEditorSession } from "./composables/useEditorSession";
 import { useEngineClient } from "./composables/useEngineClient";
+import { useOnline } from "./composables/useOnline";
 import { usePreviewJump } from "./composables/usePreviewJump";
 import { useSidebarVisibility } from "./composables/useSidebarVisibility";
 import { useTemplateState } from "./composables/useTemplateState";
@@ -31,12 +32,16 @@ const workspace = useWorkspace(Boolean(benchSize));
 const templates = useTemplateState(engine.send);
 const sidebar = useSidebarVisibility();
 const announcer = useAnnouncer();
+const online = useOnline();
 
 /** A message worth hearing: shown in the status line and announced. */
 function notify(text: string) {
   status.value = text;
   announcer.announce(text);
 }
+watch(online, (now) =>
+  announcer.announce(now ? "Back online." : "Offline. Edits are saved on this device."),
+);
 
 function render(delay = 120) {
   engine.scheduleRender(
@@ -173,6 +178,7 @@ onBeforeUnmount(() => {
     :path="workspace.currentPath.value"
     :current-page="workspace.currentPage.value"
     :status="status"
+    :offline="!online"
     :page-actions="pageActions"
     @toggle-sidebar="sidebar.toggle"
     @open-page="documentSession.switchTo"

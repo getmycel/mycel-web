@@ -23,6 +23,8 @@ export interface TemplateState {
   slashItems: ComputedRef<ReturnType<typeof templateFunctionItem>[]>;
   catalog: ShallowRef<TemplateEntry[] | undefined>;
   catalogError: Ref<string | undefined>;
+  /** When the shown catalog was saved, if it's the cached copy (offline). */
+  catalogSavedAt: ShallowRef<number | undefined>;
   /** Sync from the editor and request the package's functions when it changes. */
   sync(editor: Editor | undefined): void;
   reset(): void;
@@ -41,6 +43,8 @@ export function useTemplateState(
   const functions = shallowRef<FunctionInfo[]>([]);
   const catalog = shallowRef<TemplateEntry[] | undefined>(undefined);
   const catalogError = ref<string>();
+  const catalogSavedAt = shallowRef<number>();
+  let catalogLoading = false;
 
   const signature = computed(() =>
     functions.value.find((f) => f.name === template.value?.name),
@@ -81,12 +85,28 @@ export function useTemplateState(
   }
 
   function handleCatalog(message: Extract<FromWorker, { type: "catalog" }>) {
-    if (message.error) catalogError.value = message.error;
-    else catalog.value = message.templates;
+    // The cached copy while the network answers: show it if nothing is shown
+    // yet; a shown list (and its offline note) stays until the final answer.
+    if (message.refreshing) {
+      catalog.value ??= message.templates;
+      return;
+    }
+    catalogLoading = false;
+    catalogError.value = message.error;
+    if (message.error) return;
+    catalog.value = message.templates;
+    catalogSavedAt.value = message.savedAt;
   }
 
+  /**
+   * Load the catalog once; after a failure or from the offline copy, every
+   * call tries again (the gallery calls it when it opens).
+   */
   function loadCatalog() {
-    if (catalog.value || catalogError.value) return;
+    if (catalogLoading || (catalog.value && catalogSavedAt.value === undefined)) return;
+    catalogLoading = true;
+    // A failed load shows "Loading…" again; a cached copy stays on screen.
+    catalogError.value = undefined;
     send({ type: "catalog" });
   }
 
@@ -114,6 +134,7 @@ export function useTemplateState(
     slashItems,
     catalog,
     catalogError,
+    catalogSavedAt,
     sync,
     reset,
     handleFunctions,

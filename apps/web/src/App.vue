@@ -227,6 +227,7 @@ onBeforeUnmount(() => {
     :pages="workspace.pageList.value"
     :templates="templates.catalog.value"
     :catalog-error="templates.catalogError.value"
+    :catalog-saved-at="templates.catalogSavedAt.value"
     :template="templates.optionsTemplate.value"
     :signature="templates.optionsSignature.value"
     @load-catalog="templates.loadCatalog"

@@ -18,6 +18,44 @@ import { DEFAULT_ARGS_ATTR, defaultTemplateShow, defaultTemplateSource } from ".
 import type { TemplateAttr } from "@mycel/editor";
 import type { FromWorker, ToWorker } from "./protocol";
 
+const CATALOG_CACHE = "mycel-catalog-v1";
+const SAVED_AT = "x-mycel-saved-at";
+
+/**
+ * Universe's template catalog, stale-while-revalidate: the copy kept in the
+ * Cache API is posted at once (`refreshing`), then the network's, which
+ * replaces the copy. When the network fails (offline), the final message is
+ * the copy again with its `savedAt`.
+ */
+async function loadCatalog(post: Post): Promise<void> {
+  // Storage can be unavailable (private mode, quota); then there's no copy.
+  const cache = await globalThis.caches?.open(CATALOG_CACHE).catch(() => undefined);
+  const saved = await cache?.match(UNIVERSE_INDEX_URL).catch(() => undefined);
+  const copy = saved && {
+    templates: templateCatalog(await saved.json()),
+    savedAt: Number(saved.headers.get(SAVED_AT)) || undefined,
+  };
+  if (copy) post({ type: "catalog", templates: copy.templates, refreshing: true });
+  try {
+    const response = await fetch(UNIVERSE_INDEX_URL);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const body = await response.text();
+    await cache
+      ?.put(UNIVERSE_INDEX_URL, new Response(body, { headers: { "content-type": "application/json", [SAVED_AT]: String(Date.now()) } }))
+      .catch(() => {});
+    post({ type: "catalog", templates: templateCatalog(JSON.parse(body)) });
+  } catch (error) {
+    if (copy) {
+      post({ type: "catalog", templates: copy.templates, savedAt: copy.savedAt });
+      return;
+    }
+    const reason = navigator.onLine
+      ? String(error)
+      : "you're offline, and the template list hasn't been downloaded on this device yet";
+    post({ type: "catalog", templates: [], error: reason });
+  }
+}
+
 /**
  * The main file around `/doc.typ`. A document without a template gets
  * Mycel's default one, which looks like the editor, with its options.
@@ -80,13 +118,7 @@ export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (mess
         return;
       }
       if (message.type === "catalog") {
-        try {
-          const response = await fetch(UNIVERSE_INDEX_URL);
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          post({ type: "catalog", templates: templateCatalog(await response.json()) });
-        } catch (error) {
-          post({ type: "catalog", templates: [], error: String(error) });
-        }
+        await loadCatalog(post);
         return;
       }
       if (message.type === "newFromTemplate") {

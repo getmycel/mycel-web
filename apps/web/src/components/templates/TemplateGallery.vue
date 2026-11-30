@@ -4,12 +4,14 @@
  * search field. Choosing one starts a new page from its starter file.
  */
 import type { TemplateEntry } from "@mycel/engine";
-import { computed, ref, useId } from "vue";
+import { computed, reactive, ref, useId } from "vue";
 
 const props = defineProps<{
   /** `undefined` while the catalog loads. */
   templates: TemplateEntry[] | undefined;
   error: string | undefined;
+  /** When the catalog was saved, if it's the offline copy. */
+  savedAt: number | undefined;
 }>();
 const emit = defineEmits<{ open: []; choose: [spec: string] }>();
 
@@ -28,6 +30,11 @@ const matches = computed(() => {
   });
 });
 const shown = computed(() => matches.value.slice(0, LIMIT));
+const savedOn = computed(() =>
+  props.savedAt === undefined ? undefined : new Date(props.savedAt).toLocaleDateString(undefined, { dateStyle: "medium" }),
+);
+/** Templates whose thumbnail failed (e.g. offline): they get the letter placeholder. */
+const brokenThumbnails = reactive(new Set<string>());
 
 function open() {
   emit("open");
@@ -85,6 +92,10 @@ defineExpose({ open });
       </template>
       <template v-else>{{ matches.length }} templates</template>
     </p>
+    <p v-if="savedOn" class="gallery-offline m-0 text-[0.85rem] text-muted">
+      Offline: this is the template list saved on {{ savedOn }}. Templates you haven't used on this
+      device need a connection to start.
+    </p>
     <ul class="gallery-grid m-0 grid flex-1 list-none grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] content-start gap-3 overflow-auto p-1">
       <li v-for="t in shown" :key="t.spec">
         <button
@@ -94,13 +105,14 @@ defineExpose({ open });
           @click="choose(t)"
         >
           <img
-            v-if="t.thumbnailUrl"
+            v-if="t.thumbnailUrl && !brokenThumbnails.has(t.spec)"
             :src="t.thumbnailUrl"
             alt=""
             loading="lazy"
             width="200"
             height="283"
             class="aspect-[200/283] h-auto w-full rounded-sm bg-white object-cover object-top [color-scheme:only_light]"
+            @error="brokenThumbnails.add(t.spec)"
           />
           <span
             v-else

@@ -43,8 +43,13 @@ export type FromWorker =
       prefix: string | null;
     }
   | { type: "functions"; spec: string; functions: FunctionInfo[] }
-  /** Universe's templates; empty when the index couldn't be loaded. */
-  | { type: "catalog"; templates: TemplateEntry[]; error?: string }
+  /**
+   * Universe's templates; empty when the index couldn't be loaded.
+   * `refreshing`: the cached copy, sent at once; another `catalog` follows
+   * from the network. `savedAt` (ms since the epoch) on the final message
+   * means the network failed and this is the copy cached then (offline).
+   */
+  | { type: "catalog"; templates: TemplateEntry[]; error?: string; savedAt?: number; refreshing?: boolean }
   /** The PDF's bytes (transferred, not copied). */
   | { type: "pdf"; bytes: Uint8Array<ArrayBuffer> }
   | { type: "error"; message: string };

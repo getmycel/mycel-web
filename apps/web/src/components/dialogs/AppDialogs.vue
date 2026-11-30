@@ -12,6 +12,8 @@ const props = defineProps<{
   pages: readonly PageMeta[];
   templates: TemplateEntry[] | undefined;
   catalogError: string | undefined;
+  /** When the catalog was saved, if it's the offline copy. */
+  catalogSavedAt: number | undefined;
   /** The template the options form edits (Mycel's default one without a template). */
   template: TemplateAttr;
   signature: FunctionInfo | undefined;
@@ -65,6 +67,7 @@ defineExpose({ openGallery, openOptions, confirmDelete });
     ref="gallery"
     :templates="props.templates"
     :error="props.catalogError"
+    :saved-at="props.catalogSavedAt"
     @open="emit('loadCatalog')"
     @choose="(spec) => emit('choose', spec)"
   />

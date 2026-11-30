@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** View-mode toolbar with a roving tabindex where native focusgroup is absent. */
-import { onMounted, useTemplateRef } from "vue";
+import { useTemplateRef } from "vue";
+import { useRovingToolbar } from "../../composables/useRovingToolbar";
 import type { ViewMode } from "../../types";
 
 const mode = defineModel<ViewMode>({ required: true });
@@ -12,33 +13,7 @@ const modes = [
   { value: "preview", label: "Preview" },
 ] as const satisfies readonly { value: ViewMode; label: string }[];
 
-onMounted(() => {
-  const el = bar.value;
-  if (!el || "focusGroup" in HTMLElement.prototype) return;
-  const items = () => [...el.querySelectorAll<HTMLButtonElement>("button")];
-  items().forEach((b, i) => (b.tabIndex = i ? -1 : 0));
-  el.addEventListener("focusin", ({ target }) => {
-    for (const b of items()) b.tabIndex = b === target ? 0 : -1;
-  });
-  el.addEventListener("keydown", (event) => {
-    const list = items();
-    const index = list.indexOf(document.activeElement as HTMLButtonElement);
-    if (index < 0) return;
-    const rtl = getComputedStyle(el).direction === "rtl";
-    const steps: Record<string, number> = {
-      ArrowRight: rtl ? -1 : 1,
-      ArrowLeft: rtl ? 1 : -1,
-    };
-    let next: number | undefined;
-    if (event.key in steps)
-      next = (index + steps[event.key] + list.length) % list.length;
-    else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = list.length - 1;
-    if (next === undefined) return;
-    event.preventDefault();
-    list[next].focus();
-  });
-});
+useRovingToolbar(bar);
 </script>
 
 <template>

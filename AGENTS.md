@@ -97,6 +97,7 @@ bun run fixtures                                             # regenerate editor
 bun run build:wasm && bun run fonts                          # WASM engine + runtime fonts + font store
 bun run test                                                 # editor + engine (WASM) tests
 bun run dev   # then, in another terminal: bun run smoke     # web demo + headless smoke test
+bun run offline                                              # production build + service worker offline test (vite preview :4174)
 # desktop app with the native engine: self-test (report in apps/web/selftest-results.json)
 (cd apps/desktop-mobile && cargo tauri dev --release --config '{"build":{"devUrl":"http://localhost:5174/?selftest","beforeDevCommand":""}}')
 ```

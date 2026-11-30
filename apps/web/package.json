@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "typecheck": "vue-tsc --noEmit",
-    "smoke": "bun e2e/smoke.ts"
+    "smoke": "bun e2e/smoke.ts",
+    "offline": "vite build && bun e2e/offline.ts"
   },
   "dependencies": {
     "@mycel/editor": "workspace:*",

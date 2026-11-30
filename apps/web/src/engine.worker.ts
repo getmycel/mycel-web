@@ -65,6 +65,16 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
       post({ type: "imported", doc: typstToBlocks(message.source) });
       return;
     }
+    if (message.type === "functions") {
+      try {
+        post({ type: "functions", spec: message.spec, functions: await engine.packageFunctions(message.spec) });
+      } catch (error) {
+        // Without the list the slash menu and options form just offer less.
+        post({ type: "functions", spec: message.spec, functions: [] });
+        console.warn(`listing functions of ${message.spec} failed:`, error);
+      }
+      return;
+    }
     if (message.type === "jump") {
       const jump = engine.jumpFromClick(message.page, message.x, message.y);
       const path =

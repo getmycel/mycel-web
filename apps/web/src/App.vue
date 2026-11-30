@@ -3,14 +3,16 @@ import {
   RevealHighlight,
   SlashMenu,
   type SlashMenuState,
+  type TemplateAttr,
   highlightBlock,
   mycelExtensions,
   revealBlock,
   runSlashItem,
+  templateFunctionItem,
 } from "@mycel/editor";
-import type { BlockDoc, Diagnostic, Jump } from "@mycel/engine";
+import type { BlockDoc, Diagnostic, FunctionInfo, Jump } from "@mycel/engine";
 import { EditorContent, useEditor } from "@tiptap/vue-3";
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import type { FromWorker, ToWorker } from "./protocol";
 import { benchSize, runBench } from "./bench";
 import sample from "./sample.typ?raw";
@@ -41,6 +43,30 @@ function scheduleRender(delay = 120) {
   }, delay);
 }
 
+/**
+ * The document's template header and the functions its package exports.
+ * Shallow: the header goes back into the ProseMirror doc, and Vue's deep
+ * proxies would make the next render's `postMessage` fail (DataCloneError).
+ */
+const template = shallowRef<TemplateAttr | null>(null);
+const templateFunctions = shallowRef<FunctionInfo[]>([]);
+/** Template helpers for the slash menu: everything but the template function and `_private` names. */
+const templateItems = computed(() =>
+  templateFunctions.value
+    .filter((f) => f.name !== template.value?.name && !f.name.startsWith("_"))
+    .map(templateFunctionItem),
+);
+
+/** Track the template attribute; list the package's functions when it changes. */
+function syncTemplate() {
+  const next = (editor.value?.state.doc.attrs.template as TemplateAttr | null | undefined) ?? null;
+  const previous = template.value?.package;
+  template.value = next;
+  if (next?.package === previous) return;
+  templateFunctions.value = [];
+  if (next) send({ type: "functions", spec: next.package });
+}
+
 /** Slash menu popup: state from the plugin, positioned at the `/` (viewport coordinates). */
 const slash = ref<SlashMenuState>();
 const slashPos = ref({ left: 0, top: 0 });
@@ -57,6 +83,7 @@ const editor = useEditor({
     RevealHighlight,
     SlashMenu.configure({
       listboxId: "slash-menu",
+      extraItems: () => templateItems.value,
       onChange: (state) => {
         slash.value = state;
         if (state && editor.value) {
@@ -67,7 +94,10 @@ const editor = useEditor({
     }),
   ],
   content: "",
-  onUpdate: () => scheduleRender(),
+  onUpdate: () => {
+    syncTemplate();
+    scheduleRender();
+  },
 });
 
 worker.onmessage = (event: MessageEvent<FromWorker>) => {
@@ -100,6 +130,7 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
           return true;
         })
         .run();
+      syncTemplate();
       scheduleRender(0);
       break;
     }
@@ -117,6 +148,9 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
         onCompiled = undefined;
         resolve({ millis: message.millis, source: message.source });
       }
+      break;
+    case "functions":
+      if (message.spec === template.value?.package) templateFunctions.value = message.functions;
       break;
     case "jumped":
       void followJump(message.jump, message.path);

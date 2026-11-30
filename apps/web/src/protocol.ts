@@ -1,11 +1,13 @@
 /** Messages between the UI thread and the engine worker. */
-import type { BlockDoc, BlockSpan, Diagnostic, Jump } from "@mycel/engine";
+import type { BlockDoc, BlockSpan, Diagnostic, FunctionInfo, Jump } from "@mycel/engine";
 
 export type ToWorker =
   | { type: "import"; source: string }
   | { type: "render"; seq: number; doc: BlockDoc }
   /** A click on preview page `page` (zero-based) at `x`/`y` points. */
-  | { type: "jump"; page: number; x: number; y: number };
+  | { type: "jump"; page: number; x: number; y: number }
+  /** List the functions a package exports (the template's). */
+  | { type: "functions"; spec: string };
 
 export type FromWorker =
   | { type: "ready"; fonts: number }
@@ -27,4 +29,5 @@ export type FromWorker =
    * of the last successful render, when the click hit the document itself.
    */
   | { type: "jumped"; jump: Jump | null; path: number[] | null }
+  | { type: "functions"; spec: string; functions: FunctionInfo[] }
   | { type: "error"; message: string };

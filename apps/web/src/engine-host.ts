@@ -132,6 +132,16 @@ export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (mess
         post({ type: "imported", doc: await engine.typstToBlocks(message.source) });
         return;
       }
+      if (message.type === "parse") {
+        let doc: BlockDoc | null = null;
+        try {
+          doc = await engine.typstToBlocks(message.source);
+        } catch (error) {
+          console.warn("importing pasted Typst failed:", error);
+        }
+        post({ type: "parsed", id: message.id, doc });
+        return;
+      }
       if (message.type === "typst") {
         post({ type: "typst", source: (await engine.blocksToTypst(message.doc)).source });
         return;

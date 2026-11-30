@@ -17,6 +17,8 @@ export interface EngineClient {
   subscribe(handler: (message: FromWorker) => void | Promise<void>): void;
   /** Compile the document shortly after the caller stops changing it. */
   scheduleRender(getDoc: () => BlockDoc | undefined, delay?: number): void;
+  /** Import Typst source into blocks without making a page (pasted Typst). */
+  parse(source: string): Promise<BlockDoc | null>;
   /** Apply a render result unless a newer compile has superseded it. */
   handleRendered(message: RenderedMessage): boolean;
   /** Resolve the promise first-run imports and benchmarks wait for. */
@@ -50,9 +52,25 @@ export function useEngineClient(): EngineClient {
   });
 
   let handler: ((message: FromWorker) => void | Promise<void>) | undefined;
+  /** Pending "parse" replies by id; they never reach the root's handler. */
+  const parses = new Map<number, (doc: BlockDoc | null) => void>();
+  let parseId = 0;
   const connection: EngineConnection = connectEngine((message) => {
+    if (message.type === "parsed") {
+      parses.get(message.id)?.(message.doc);
+      parses.delete(message.id);
+      return;
+    }
     void handler?.(message);
   });
+
+  function parse(source: string): Promise<BlockDoc | null> {
+    const id = ++parseId;
+    return new Promise((resolve) => {
+      parses.set(id, resolve);
+      send({ type: "parse", id, source });
+    });
+  }
 
   function send(message: ToWorker) {
     connection.send(message);
@@ -90,12 +108,15 @@ export function useEngineClient(): EngineClient {
 
   function close() {
     clearTimeout(timer);
+    for (const resolve of parses.values()) resolve(null);
+    parses.clear();
     connection.close();
   }
 
   return {
     send,
     subscribe,
+    parse,
     scheduleRender,
     handleRendered,
     markReady: resolveBackend,

@@ -9,6 +9,8 @@ export interface ProjectFile {
 
 export type ToWorker =
   | { type: "import"; source: string }
+  /** Import pasted Typst source into blocks (answered with "parsed"; no page is made). */
+  | { type: "parse"; id: number; source: string }
   | { type: "render"; seq: number; doc: BlockDoc }
   /** A click on preview page `page` (zero-based) at `x`/`y` points. */
   | { type: "jump"; page: number; x: number; y: number }
@@ -34,6 +36,8 @@ export type FromWorker =
   /** `files`: a template starter's other files, to keep with the new page. */
   | { type: "imported"; doc: BlockDoc; files?: ProjectFile[] }
   | { type: "typst"; source: string }
+  /** Blocks for a "parse"; `null` when the source couldn't be imported. */
+  | { type: "parsed"; id: number; doc: BlockDoc | null }
   | {
       type: "rendered";
       seq: number;

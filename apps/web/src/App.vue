@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  DocAttrsSync,
   RevealHighlight,
   SlashMenu,
   type SlashMenuState,
@@ -9,13 +10,17 @@ import {
   revealBlock,
   runSlashItem,
   templateFunctionItem,
+  unwrapContent,
 } from "@mycel/editor";
 import type { BlockDoc, Diagnostic, FunctionInfo, Jump, TemplateEntry } from "@mycel/engine";
-import { EditorContent, useEditor } from "@tiptap/vue-3";
+import { type OpenPage, type PageMeta, Workspace, indexedDbStorage, memoryStorage } from "@mycel/store";
+import Collaboration from "@tiptap/extension-collaboration";
+import { Editor, EditorContent } from "@tiptap/vue-3";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { connectEngine } from "./connect";
 import type { FromWorker, ToWorker } from "./protocol";
 import { benchSize, runBench } from "./bench";
+import ConfirmDialog from "./ConfirmDialog.vue";
 import sample from "./sample.typ?raw";
 import TemplateGallery from "./TemplateGallery.vue";
 import TemplateOptions from "./TemplateOptions.vue";
@@ -32,6 +37,8 @@ const errors = computed(() => diagnostics.value.filter((d) => d.severity === "er
 
 const engine = connectEngine(onEngineMessage);
 const send = (message: ToWorker) => engine.send(message);
+let engineReady: (backend: "native" | "wasm") => void;
+const engineBackend = new Promise<"native" | "wasm">((resolve) => (engineReady = resolve));
 
 let seq = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -45,6 +52,170 @@ function scheduleRender(delay = 120) {
     if (editor.value) send({ type: "render", seq: ++seq, doc: editor.value.getJSON() as BlockDoc });
   }, delay);
 }
+
+// ---- Pages: the local workspace (Yjs documents in IndexedDB) -------------
+
+/** Benchmarks run in memory, so they don't leave a 5,000-block page behind. */
+const workspaceReady = Workspace.open(benchSize ? memoryStorage() : indexedDbStorage());
+const workspace = shallowRef<Workspace>();
+const pageList = shallowRef<PageMeta[]>([]);
+const currentId = ref<string>();
+const currentPage = computed(() => pageList.value.find((p) => p.id === currentId.value));
+/** The open page's documents; the editor is built on them. */
+let openPage: OpenPage | undefined;
+const editor = shallowRef<Editor>();
+
+const LAST_PAGE = "mycel:last-page";
+/** Remembering the last page is a convenience; storage may be unavailable. */
+function rememberPage(id: string) {
+  try {
+    localStorage.setItem(LAST_PAGE, id);
+  } catch {}
+}
+function lastPage(): string | null {
+  try {
+    return localStorage.getItem(LAST_PAGE);
+  } catch {
+    return null;
+  }
+}
+
+/** A title from the content: the template's `title`, else the first heading or text. */
+function autoTitle(ed: Editor): string | undefined {
+  const tpl = ed.state.doc.attrs.template as TemplateAttr | null;
+  const titleArg = tpl?.args.find((a) => a.name === "title")?.value;
+  const fromTemplate = titleArg ? unwrapContent(titleArg)?.replace(/[*_`\\]/g, "") : undefined;
+  let fromText: string | undefined;
+  ed.state.doc.descendants((node) => {
+    if (fromText) return false;
+    if (node.isTextblock && node.textContent.trim()) fromText = node.textContent.trim();
+    return !node.isTextblock;
+  });
+  return (fromTemplate || fromText)?.slice(0, 80);
+}
+
+let touchTimer: ReturnType<typeof setTimeout> | undefined;
+function scheduleTouch() {
+  clearTimeout(touchTimer);
+  const id = currentId.value;
+  touchTimer = setTimeout(() => {
+    if (id && editor.value && id === currentId.value) workspace.value?.touch(id, autoTitle(editor.value));
+  }, 500);
+}
+
+function createEditor(page: OpenPage): Editor {
+  const created: Editor = new Editor({
+    extensions: [
+      ...mycelExtensions({ history: false }),
+      Collaboration.configure({ fragment: page.fragment }),
+      DocAttrsSync.configure({ map: page.attrs }),
+      RevealHighlight,
+      SlashMenu.configure({
+        listboxId: "slash-menu",
+        extraItems: () => templateItems.value,
+        onChange: (state) => {
+          slash.value = state;
+          if (state) {
+            const at = created.view.coordsAtPos(state.from);
+            slashPos.value = { left: at.left, top: at.bottom + 4 };
+          }
+        },
+      }),
+    ],
+    onUpdate: ({ transaction }) => {
+      syncTemplate();
+      scheduleRender();
+      // Content and template changes count; Yjs-only bookkeeping doesn't.
+      if (transaction.docChanged) scheduleTouch();
+    },
+  });
+  return created;
+}
+
+/** Close the open page and open `id` in a fresh editor. */
+async function switchTo(id: string) {
+  const ws = workspace.value;
+  if (!ws || id === currentId.value) return;
+  editor.value?.destroy();
+  editor.value = undefined;
+  // Saving continues in the background until the old page has let go.
+  void openPage?.close();
+  openPage = undefined;
+  slash.value = undefined;
+  pages.value = [];
+  diagnostics.value = [];
+  source.value = "";
+  template.value = null;
+  templateFunctions.value = [];
+  currentId.value = id;
+  rememberPage(id);
+  const page = await ws.openPage(id);
+  if (currentId.value !== id) return void page.close();
+  openPage = page;
+  editor.value = createEditor(page);
+  // Document attributes arrive from Yjs right after the editor is built.
+  await nextTick();
+  syncTemplate();
+  scheduleRender(0);
+}
+
+/** Content waiting for a page: `imported` fills the page it was meant for. */
+let importTarget: string | undefined;
+
+async function createPage(title?: string): Promise<string | undefined> {
+  const ws = workspace.value;
+  if (!ws) return undefined;
+  const id = ws.create(title);
+  await switchTo(id);
+  return id;
+}
+
+async function newPage() {
+  await createPage();
+  editor.value?.commands.focus();
+}
+
+function renamePage(event: Event) {
+  const title = (event.target as HTMLInputElement).value.trim();
+  if (currentId.value && title) workspace.value?.rename(currentId.value, title);
+}
+
+const deleteDialog = ref<InstanceType<typeof ConfirmDialog>>();
+async function deletePage() {
+  const ws = workspace.value;
+  const id = currentId.value;
+  if (!ws || !id || !(await deleteDialog.value?.ask())) return;
+  editor.value?.destroy();
+  editor.value = undefined;
+  // The page's storage must let go before it can be deleted.
+  await openPage?.close();
+  openPage = undefined;
+  currentId.value = undefined;
+  await ws.remove(id);
+  const next = ws.list()[0]?.id;
+  if (next) await switchTo(next);
+  else await createPage();
+}
+
+onMounted(async () => {
+  const ws = await workspaceReady;
+  workspace.value = ws;
+  pageList.value = ws.list();
+  ws.observe(() => (pageList.value = ws.list()));
+  if (benchSize) return;
+  const remembered = lastPage();
+  const first = ws.list()[0]?.id;
+  if (remembered && ws.get(remembered)) await switchTo(remembered);
+  else if (first) await switchTo(first);
+  else {
+    // First run: a welcome page from the sample document.
+    importTarget = await createPage("Welcome");
+    await engineBackend;
+    send({ type: "import", source: sample });
+  }
+});
+
+// ---- Template ---------------------------------------------------------------
 
 /**
  * The document's template header and the functions its package exports.
@@ -79,7 +250,9 @@ function loadCatalog() {
   if (catalog.value || catalogError.value) return;
   send({ type: "catalog" });
 }
-function newFromTemplate(spec: string) {
+async function newFromTemplate(spec: string) {
+  const name = /^@[^/]+\/([^:]+):/.exec(spec)?.[1];
+  importTarget = await createPage(name);
   status.value = `Loading ${spec}…`;
   send({ type: "newFromTemplate", spec });
 }
@@ -107,34 +280,18 @@ watch(
     nextTick(() => document.getElementById(`slash-menu-${active}`)?.scrollIntoView({ block: "nearest" })),
 );
 
-const editor = useEditor({
-  extensions: [
-    ...mycelExtensions(),
-    RevealHighlight,
-    SlashMenu.configure({
-      listboxId: "slash-menu",
-      extraItems: () => templateItems.value,
-      onChange: (state) => {
-        slash.value = state;
-        if (state && editor.value) {
-          const at = editor.value.view.coordsAtPos(state.from);
-          slashPos.value = { left: at.left, top: at.bottom + 4 };
-        }
-      },
-    }),
-  ],
-  content: "",
-  onUpdate: () => {
-    syncTemplate();
-    scheduleRender();
-  },
-});
+// ---- Engine messages --------------------------------------------------------
 
-function onEngineMessage(message: FromWorker) {
+async function onEngineMessage(message: FromWorker) {
   switch (message.type) {
     case "ready":
       status.value = message.backend === "native" ? "Engine ready (native)" : `Engine ready (${message.fonts} fonts)`;
-      if (benchSize && editor.value) {
+      engineReady(message.backend);
+      if (benchSize) {
+        const ws = await workspaceReady;
+        workspace.value = ws;
+        await createPage("Benchmark");
+        if (!editor.value) break;
         const compile = () =>
           new Promise<{ millis: number; source: string }>((resolve) => {
             onCompiled = resolve;
@@ -143,17 +300,18 @@ function onEngineMessage(message: FromWorker) {
         void runBench({ editor: editor.value, backend: message.backend, compile }, benchSize).then((r) => {
           status.value = `Bench: keystroke p50 ${r.keystroke.p50} ms, p95 ${r.keystroke.p95} ms`;
         });
-        break;
       }
-      send({ type: "import", source: sample });
       break;
     case "imported": {
+      const target = importTarget;
+      importTarget = undefined;
+      if (target && target !== currentId.value) await switchTo(target);
       const template = (message.doc.attrs as { template?: unknown } | undefined)?.template ?? null;
       // `setContent` only replaces the content; document attributes (the
       // Typst template header) need their own step.
       editor.value
         ?.chain()
-        .setContent(message.doc, { emitUpdate: false })
+        .setContent(message.doc)
         .command(({ tr }) => {
           tr.setDocAttribute("template", template);
           return true;
@@ -190,7 +348,7 @@ function onEngineMessage(message: FromWorker) {
       const url = URL.createObjectURL(new Blob([message.bytes], { type: "application/pdf" }));
       const link = document.createElement("a");
       link.href = url;
-      link.download = "document.pdf";
+      link.download = `${currentPage.value?.title.replace(/[^\p{L}\p{N} _-]+/gu, "").trim() || "document"}.pdf`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
       status.value = `Exported PDF (${Math.round(message.bytes.byteLength / 1024)} KB)`;
@@ -204,6 +362,8 @@ function onEngineMessage(message: FromWorker) {
       break;
   }
 }
+
+// ---- Preview: click-to-block ------------------------------------------------
 
 /**
  * Click-to-block: a click on a preview page goes to the worker in page
@@ -264,7 +424,12 @@ async function followJump(jump: Jump | null, path: number[] | null, prefix: stri
   highlightBlock(editor.value, target.pos);
 }
 
-onBeforeUnmount(() => engine.close());
+onBeforeUnmount(() => {
+  editor.value?.destroy();
+  void openPage?.close();
+  void workspace.value?.close();
+  engine.close();
+});
 
 /**
  * Roving tabindex for the view-mode toolbar, only where the browser lacks
@@ -328,39 +493,65 @@ onMounted(() => {
     <p class="status" role="status">{{ status }}</p>
   </header>
 
-  <main id="workspace" class="workspace" :data-mode="mode">
-    <section v-show="mode !== 'preview'" class="editor-pane" aria-label="Editor">
-      <EditorContent :editor="editor" class="editor" />
-      <details class="source">
-        <summary>Generated Typst</summary>
-        <pre>{{ source }}</pre>
-      </details>
-    </section>
-
-    <!-- Clicking a page jumps to its block; keyboard users have the editor itself. -->
-    <section
-      v-show="mode !== 'edit'"
-      ref="previewPane"
-      class="preview-pane"
-      aria-label="Preview"
-      @click="onPreviewClick"
-    >
-      <ul v-if="errors.length" class="diagnostics">
-        <li v-for="(d, i) in errors" :key="i">{{ d.message }} <small v-if="d.file">({{ d.file }})</small></li>
+  <div class="shell">
+    <nav class="sidebar" aria-label="Pages">
+      <button type="button" class="bar-button new-page" @click="newPage">New page</button>
+      <ul class="page-list">
+        <li v-for="p in pageList" :key="p.id">
+          <button
+            type="button"
+            class="page-link"
+            :data-page="p.id"
+            :aria-current="p.id === currentId ? 'page' : undefined"
+            @click="switchTo(p.id)"
+          >
+            {{ p.title || "Untitled" }}
+          </button>
+        </li>
       </ul>
-      <!-- SVG produced by our own Typst engine. -->
-      <div v-for="(page, i) in pages" :key="i" class="page" v-html="page" />
-      <p v-if="!pages.length" class="empty">Rendering…</p>
-    </section>
-  </main>
-  <TemplateGallery
-    ref="gallery"
-    :templates="catalog"
-    :error="catalogError"
-    :should-confirm="() => !editor?.isEmpty"
-    @open="loadCatalog"
-    @choose="newFromTemplate"
-  />
+    </nav>
+
+    <main id="workspace" class="workspace" :data-mode="mode">
+      <section v-show="mode !== 'preview'" class="editor-pane" aria-label="Editor">
+        <div v-if="currentPage" class="page-header">
+          <label class="visually-hidden" for="page-title">Page title</label>
+          <input
+            id="page-title"
+            :key="currentPage.id"
+            class="page-title"
+            :value="currentPage.title"
+            autocomplete="off"
+            enterkeyhint="done"
+            @change="renamePage"
+            @keydown.enter="($event.target as HTMLInputElement).blur()"
+          />
+          <button type="button" class="bar-button delete-page" @click="deletePage">Delete page</button>
+        </div>
+        <EditorContent v-if="editor" :editor="editor" class="editor" />
+        <details class="source">
+          <summary>Generated Typst</summary>
+          <pre>{{ source }}</pre>
+        </details>
+      </section>
+
+      <!-- Clicking a page jumps to its block; keyboard users have the editor itself. -->
+      <section
+        v-show="mode !== 'edit'"
+        ref="previewPane"
+        class="preview-pane"
+        aria-label="Preview"
+        @click="onPreviewClick"
+      >
+        <ul v-if="errors.length" class="diagnostics">
+          <li v-for="(d, i) in errors" :key="i">{{ d.message }} <small v-if="d.file">({{ d.file }})</small></li>
+        </ul>
+        <!-- SVG produced by our own Typst engine. -->
+        <div v-for="(page, i) in pages" :key="i" class="page" v-html="page" />
+        <p v-if="!pages.length" class="empty">Rendering…</p>
+      </section>
+    </main>
+  </div>
+  <TemplateGallery ref="gallery" :templates="catalog" :error="catalogError" @open="loadCatalog" @choose="newFromTemplate" />
   <TemplateOptions
     v-if="template"
     ref="optionsDialog"
@@ -368,6 +559,11 @@ onMounted(() => {
     :signature="templateSignature"
     @save="saveTemplateArgs"
   />
+  <ConfirmDialog ref="deleteDialog" title="Delete this page?" confirm-label="Delete page" cancel-label="Keep page">
+    <p>
+      <strong>{{ currentPage?.title || "Untitled" }}</strong> and everything in it will be removed from this device.
+    </p>
+  </ConfirmDialog>
   <!-- Outside the panes: their `contain: strict` would clip a fixed popup. -->
   <ul
     v-if="slash && editor"

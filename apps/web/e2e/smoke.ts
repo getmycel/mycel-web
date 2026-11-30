@@ -7,7 +7,7 @@
  *     bun run dev   # in another terminal
  *     bun e2e/smoke.ts [url] [screenshot-dir]
  */
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,9 +32,12 @@ try {
   });
   await page.goto(url);
   const status = () => page.$eval(".status", (el) => el.textContent ?? "");
-  // Wait until every request (package + HTTP) has settled.
+  // Wait until the welcome page (the sample) has compiled with every request
+  // (package, HTTP, fonts) settled; the empty page before it compiles too.
   await page.waitForFunction(
-    () => /^Compiled in/.test(document.querySelector(".status")?.textContent ?? ""),
+    () =>
+      /^Compiled in/.test(document.querySelector(".status")?.textContent ?? "") &&
+      (document.querySelector(".source pre")?.textContent ?? "").includes("#show: ieee.with("),
     { timeout: 90_000 },
   );
   const first = await page.$$eval(".page svg", (svgs) => svgs.length);
@@ -74,11 +77,13 @@ try {
     () => /^Exported PDF/.test(document.querySelector(".status")?.textContent ?? ""),
     { timeout: 10_000 },
   );
-  const pdfPath = join(downloads, "document.pdf");
-  for (let i = 0; i < 50 && !existsSync(pdfPath); i++) await new Promise((r) => setTimeout(r, 100));
+  // Named after the page, e.g. "Mycel a Typst-native workspace.pdf".
+  const pdfName = () => readdirSync(downloads).find((f) => f.endsWith(".pdf"));
+  for (let i = 0; i < 50 && !pdfName(); i++) await new Promise((r) => setTimeout(r, 100));
+  const pdfPath = join(downloads, pdfName() ?? "missing.pdf");
   const pdfHead = readFileSync(pdfPath).subarray(0, 4).toString();
   if (pdfHead !== "%PDF") throw new Error(`downloaded file isn't a PDF: ${pdfHead}`);
-  console.log(`PDF export works (${await status()})`);
+  console.log(`PDF export works (${pdfName()}, ${await status()})`);
 
   // Template options: the form lists the template's named parameters; saving
   // rewrites `#show: ieee.with(..)`.
@@ -274,29 +279,26 @@ try {
   );
   if (universe.length) throw new Error(`reload fetched packages again: ${universe.join(", ")}`);
   console.log(`package cache works (reload: ${await status()}, no Universe requests)`);
+  // Pages are kept locally (Yjs in IndexedDB): the reload shows the edited page.
+  const kept = await page.$eval(".source pre", (e) => e.textContent ?? "");
+  if (!kept.includes("Edited live!") || !kept.includes('paper-size: "a4"')) {
+    throw new Error(`edits were lost on reload:\n${kept.slice(0, 400)}`);
+  }
+  const titles = await page.$$eval(".page-link", (links) => links.map((l) => l.textContent?.trim()));
+  if (titles.length !== 1 || !titles[0]?.startsWith("Mycel: a Typst-native workspace")) {
+    throw new Error(`unexpected pages after reload: ${titles}`);
+  }
+  console.log(`local pages work (reload kept edits and the template, page "${titles[0]}")`);
 
   // New from template: search the gallery, pick a template, its starter
-  // replaces the document and compiles (with the package's dependencies).
+  // becomes a new page and compiles (with the package's dependencies).
   await page.click(".gallery-button");
   await page.waitForSelector(".template-gallery[open] .gallery-card", { timeout: 30_000 });
   const total = await page.$$eval(".gallery-card", (cards) => cards.length);
   await page.type(".template-gallery input[type=search]", "basic-resume");
   await page.waitForFunction(() => document.querySelectorAll(".gallery-card").length < 10, { timeout: 5_000 });
   await page.screenshot({ path: `${shots}/web-gallery.png` });
-  // The document has content, so choosing asks first; Esc keeps it.
   await page.click(".gallery-card[data-spec^='@preview/basic-resume:']");
-  await page.waitForSelector(".confirm-dialog[open]", { timeout: 5_000 });
-  const safeFocused = await page.$eval(".confirm-dialog", (d) => d.querySelector("button[value=cancel]") === document.activeElement);
-  if (!safeFocused) throw new Error("confirmation doesn't focus the safe action");
-  await page.keyboard.press("Escape");
-  await page.waitForFunction(() => !document.querySelector(".confirm-dialog[open]"), { timeout: 5_000 });
-  if (!(await page.$(".template-gallery[open]"))) throw new Error("Esc on the confirmation closed the gallery");
-  if ((await page.$eval(".source pre", (e) => e.textContent ?? "")).includes("resume.with(")) {
-    throw new Error("Esc on the confirmation replaced the document");
-  }
-  await page.click(".gallery-card[data-spec^='@preview/basic-resume:']");
-  await page.waitForSelector(".confirm-dialog[open]", { timeout: 5_000 });
-  await page.click(".confirm-dialog button[value=replace]");
   const resume = String(
     await (
       await page.waitForFunction(
@@ -311,6 +313,39 @@ try {
   );
   if (!(await page.$(".page svg"))) throw new Error(`template starter didn't render:\n${resume.slice(0, 300)}`);
   console.log(`template gallery works (${total} cards shown, basic-resume starter compiled)`);
+
+  // The starter is a second page; the first is untouched.
+  const pageCount = () => page.$$eval(".page-link", (links) => links.length);
+  if ((await pageCount()) !== 2) throw new Error(`expected 2 pages, got ${await pageCount()}`);
+  const current = () => page.$eval(".page-link[aria-current=page]", (l) => l.textContent?.trim());
+  await page.click(".page-link:not([aria-current])");
+  await page.waitForFunction(() => document.querySelector(".source pre")?.textContent?.includes("Edited live!"), {
+    timeout: 10_000,
+  });
+  // Rename it; renamed titles stop following the content.
+  await page.click("#page-title", { count: 3 });
+  await page.keyboard.type("Renamed page");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(
+    () => document.querySelector(".page-link[aria-current=page]")?.textContent?.trim() === "Renamed page",
+    { timeout: 5_000 },
+  );
+  // Delete asks first; Esc keeps the page, confirming removes it.
+  await page.click(".delete-page");
+  await page.waitForSelector(".confirm-dialog[open]", { timeout: 5_000 });
+  const safeFocused = await page.$eval(".confirm-dialog[open]", (d) => d.querySelector("button[value=cancel]") === document.activeElement);
+  if (!safeFocused) throw new Error("delete confirmation doesn't focus the safe action");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector(".confirm-dialog[open]"), { timeout: 5_000 });
+  if ((await pageCount()) !== 2) throw new Error("Esc on the delete confirmation deleted the page");
+  await page.click(".delete-page");
+  await page.waitForSelector(".confirm-dialog[open]", { timeout: 5_000 });
+  await page.click(".confirm-dialog[open] button[value=confirm]");
+  await page.waitForFunction(
+    () => document.querySelectorAll(".page-link").length === 1 && document.querySelector(".page-link[aria-current=page]"),
+    { timeout: 10_000 },
+  );
+  console.log(`page list works (switch, rename, delete; left with "${await current()}")`);
 
   const errors = logs.filter((l) => l.startsWith("error") || l.startsWith("pageerror"));
   if (first < 1 || errors.length) {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * New from template: a modal gallery of Typst Universe templates with a
- * search field. Choosing one replaces the document with its starter file.
+ * search field. Choosing one starts a new page from its starter file.
  */
 import type { TemplateEntry } from "@mycel/engine";
 import { computed, ref, useId } from "vue";
@@ -10,8 +10,6 @@ const props = defineProps<{
   /** `undefined` while the catalog loads. */
   templates: TemplateEntry[] | undefined;
   error: string | undefined;
-  /** Whether choosing a template must be confirmed (the document has content). */
-  shouldConfirm: () => boolean;
 }>();
 const emit = defineEmits<{ open: []; choose: [spec: string] }>();
 
@@ -21,9 +19,6 @@ const LIMIT = 120;
 const id = useId();
 const dialog = ref<HTMLDialogElement>();
 const query = ref("");
-/** The confirmation step: replacing the document loses what is in the editor. */
-const confirmDialog = ref<HTMLDialogElement>();
-const pending = ref<TemplateEntry>();
 
 const matches = computed(() => {
   const words = query.value.toLowerCase().split(/\s+/).filter(Boolean);
@@ -40,25 +35,8 @@ function open() {
 }
 
 function choose(template: TemplateEntry) {
-  if (!props.shouldConfirm()) return replaceWith(template.spec);
-  pending.value = template;
-  confirmDialog.value?.showModal();
-}
-
-function replaceWith(spec: string) {
   dialog.value?.close();
-  emit("choose", spec);
-}
-
-function onConfirmClose() {
-  const el = confirmDialog.value;
-  if (!el) return;
-  const choice = el.returnValue;
-  // Esc sets no value; browsers differ on clearing the previous one.
-  el.returnValue = "";
-  // Cancel or Esc goes back to the gallery, which is still open underneath.
-  if (choice === "replace" && pending.value) replaceWith(pending.value.spec);
-  pending.value = undefined;
+  emit("choose", template.spec);
 }
 
 defineExpose({ open });
@@ -70,7 +48,7 @@ defineExpose({ open });
       <h1 :id="`${id}-title`">New from template</h1>
       <button type="button" class="gallery-close" aria-label="Close" @click="dialog?.close()">✕</button>
     </header>
-    <p class="hint">Templates from Typst Universe. Choosing one replaces the current document with its starter.</p>
+    <p class="hint">Templates from Typst Universe. Choosing one starts a new page from its starter.</p>
     <search>
       <label :for="`${id}-search`">Search templates</label>
       <input
@@ -103,16 +81,5 @@ defineExpose({ open });
         </button>
       </li>
     </ul>
-  </dialog>
-  <dialog ref="confirmDialog" class="confirm-dialog" :aria-labelledby="`${id}-confirm-title`" @close="onConfirmClose">
-    <h1 :id="`${id}-confirm-title`">Replace the current document?</h1>
-    <p>
-      Starting from <strong>{{ pending?.name }}</strong> replaces everything in the editor with the template's
-      starter.
-    </p>
-    <form method="dialog" class="dialog-actions">
-      <button value="replace">Replace document</button>
-      <button value="cancel" class="primary" autofocus>Keep current document</button>
-    </form>
   </dialog>
 </template>

@@ -11,6 +11,12 @@ export type EngineBackend = "native" | "wasm";
 
 export type RenderedMessage = Extract<FromWorker, { type: "rendered" }>;
 
+/** A preview page: its SVG and a key that changes with its content. */
+export interface PreviewPage {
+  key: string;
+  svg: string;
+}
+
 export interface EngineClient {
   send(message: ToWorker): void;
   /** Register the root's message handler; later registrations replace earlier ones. */
@@ -25,7 +31,7 @@ export interface EngineClient {
   markReady(backend: EngineBackend): void;
   close(): void;
   status: Ref<string>;
-  pages: Ref<string[]>;
+  pages: Ref<PreviewPage[]>;
   diagnostics: Ref<Diagnostic[]>;
   source: Ref<string>;
   pending: Ref<number>;
@@ -37,7 +43,12 @@ export interface EngineClient {
 /** Create the engine client and start the connection. */
 export function useEngineClient(): EngineClient {
   const status = shallowRef("Loading engine…");
-  const pages = shallowRef<string[]>([]);
+  const pages = shallowRef<PreviewPage[]>([]);
+  /**
+   * The last successful render's pages by key, from every such message, even
+   * superseded ones: the host leaves out pages whose key it sent last time.
+   */
+  let pageCache = new Map<string, string>();
   const diagnostics = shallowRef<Diagnostic[]>([]);
   const source = shallowRef("");
   const pending = shallowRef(0);
@@ -92,9 +103,14 @@ export function useEngineClient(): EngineClient {
   }
 
   function handleRendered(message: RenderedMessage): boolean {
+    let next: PreviewPage[] | undefined;
+    if (message.ok) {
+      next = message.pageKeys.map((key, i) => ({ key, svg: message.pages[i] ?? pageCache.get(key) ?? "" }));
+      pageCache = new Map(next.map((page) => [page.key, page.svg]));
+    }
     if (message.seq !== seq) return false;
     // Keep the last good preview while the document has errors.
-    if (message.ok) pages.value = message.pages;
+    if (next) pages.value = next;
     diagnostics.value = message.diagnostics;
     source.value = message.source;
     pending.value = message.pending;

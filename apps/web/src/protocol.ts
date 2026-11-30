@@ -1,5 +1,5 @@
 /** Messages between the UI thread and the engine worker. */
-import type { BlockDoc, BlockSpan, Diagnostic, FunctionInfo, Jump, TemplateEntry } from "@mycel/engine";
+import type { BlockDoc, BlockSpan, Diagnostic, FunctionInfo, Jump, PagePoint, TemplateEntry } from "@mycel/engine";
 
 /** A project file next to `/doc.typ`; `path` is relative (`assets/photo.png`). */
 export interface ProjectFile {
@@ -14,6 +14,12 @@ export type ToWorker =
   | { type: "render"; seq: number; doc: BlockDoc }
   /** A click on preview page `page` (zero-based) at `x`/`y` points. */
   | { type: "jump"; page: number; x: number; y: number }
+  /**
+   * Find the editor's caret in the preview (answered with "cursorJumped"):
+   * `path` is the block it is in, down to its textblock, and `text` that
+   * textblock's text before it. `reveal` is echoed back.
+   */
+  | { type: "cursor"; path: number[]; text: string; reveal: boolean }
   /** List the functions a package exports (the template's). */
   | { type: "functions"; spec: string }
   /** Export the last successful compile as PDF. */
@@ -42,7 +48,13 @@ export type FromWorker =
       type: "rendered";
       seq: number;
       ok: boolean;
-      pages: string[];
+      /**
+       * One SVG per page, or `null` for a page the previous successful
+       * "rendered" message already carried under the same key.
+       */
+      pages: (string | null)[];
+      /** A key per page that changes with its content. */
+      pageKeys: string[];
       diagnostics: Diagnostic[];
       source: string;
       spans: BlockSpan[];
@@ -61,6 +73,8 @@ export type FromWorker =
       /** The block's Typst source up to the clicked point, to place the caret. */
       prefix: string | null;
     }
+  /** Where the caret of a "cursor" message is in the preview; empty when it isn't shown. */
+  | { type: "cursorJumped"; points: PagePoint[]; reveal: boolean }
   | { type: "functions"; spec: string; functions: FunctionInfo[] }
   /**
    * Universe's templates; empty when the index couldn't be loaded.

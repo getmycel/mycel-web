@@ -4,7 +4,9 @@ import { ref, useId } from "vue";
 
 const id = useId();
 const dialog = ref<HTMLDialogElement>();
-const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
+const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+const mod = mac ? "⌘" : "Ctrl";
+const alt = mac ? "⌥" : "Alt";
 
 interface Shortcut {
   keys: string[];
@@ -53,6 +55,10 @@ const groups: { title: string; items: Shortcut[] }[] = [
     title: "App",
     items: [
       { keys: [mod, "\\"], action: "Show or hide the sidebar" },
+      { keys: [mod, alt, "P"], action: "Show the caret's place in the preview" },
+      { keys: [mod, "+"], action: "Zoom the preview in (with the preview focused, or Ctrl + wheel)" },
+      { keys: [mod, "−"], action: "Zoom the preview out" },
+      { keys: [mod, "0"], action: "Fit the preview to its pane" },
       { keys: [mod, "/"], action: "This list" },
     ],
   },

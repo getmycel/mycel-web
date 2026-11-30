@@ -11,6 +11,7 @@ import {
   type MycelEngine,
   UNIVERSE_INDEX_URL,
   blockAt,
+  cursorOffset,
   templateCatalog,
 } from "@mycel/engine";
 import previewCheckboxes from "./preview-checkboxes.typ?raw";
@@ -101,6 +102,11 @@ export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (mess
   let shownSpans: BlockSpan[] = [];
   /** The Typst source those spans point into, as UTF-8 (span offsets are byte offsets). */
   let shownSource = new Uint8Array();
+  /**
+   * Keys of the pages the last posted successful render carried: the UI
+   * keeps those SVGs, so a page with one of these keys is sent as `null`.
+   */
+  let postedKeys = new Set<string>();
   /** The open page's project files in the engine (absolute paths). */
   let projectFiles = new Set<string>();
   /**
@@ -188,6 +194,12 @@ export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (mess
         post({ type: "jumped", jump, path: span?.path ?? null, prefix });
         return;
       }
+      if (message.type === "cursor") {
+        const offset = cursorOffset(shownSpans, shownSource, message.path, message.text);
+        const points = offset === undefined ? [] : await engine.jumpFromCursor("/doc.typ", offset);
+        post({ type: "cursorJumped", points, reveal: message.reveal });
+        return;
+      }
       latest = message.seq;
       const { source, spans } = await engine.blocksToTypst(message.doc);
       await filesSet;
@@ -199,15 +211,19 @@ export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (mess
       const started = performance.now();
       await engine.compileSettled((output) => {
         if (message.seq !== latest) return;
+        let pages: (string | null)[] = [];
         if (output.ok) {
           shownSpans = spans;
           shownSource = new TextEncoder().encode(source);
+          pages = output.pages.map((svg, i) => (postedKeys.has(output.pageKeys[i]) ? null : svg));
+          postedKeys = new Set(output.pageKeys);
         }
         post({
           type: "rendered",
           seq: message.seq,
           ok: output.ok,
-          pages: output.pages,
+          pages,
+          pageKeys: output.ok ? output.pageKeys : [],
           diagnostics: output.diagnostics,
           source,
           spans,

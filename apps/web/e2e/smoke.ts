@@ -109,6 +109,36 @@ try {
   await page.screenshot({ path: `${shots}/web-jump.png` });
   console.log(`click-to-block works (revealed: ${JSON.stringify(revealed.slice(0, 40))})`);
 
+  // Editor → preview: Ctrl+Alt+P marks the caret's place in the preview.
+  await page.keyboard.down("Control");
+  await page.keyboard.down("Alt");
+  await page.keyboard.press("KeyP");
+  await page.keyboard.up("Alt");
+  await page.keyboard.up("Control");
+  await page.waitForSelector(".page .caret-marker", { timeout: 5_000 });
+  const markerPage = await page.$eval(".page .caret-marker", (el) =>
+    [...document.querySelectorAll(".page")].indexOf(el.closest(".page") as Element),
+  );
+  await page.screenshot({ path: `${shots}/web-caret.png` });
+  console.log(`caret in the preview works (marked on page ${markerPage + 1})`);
+
+  // Zoom: the buttons step through levels, Ctrl+0 in the preview fits again.
+  const zoomLabel = () => page.$eval(".zoom-bar button:nth-child(2)", (b) => b.textContent?.trim() ?? "");
+  const pageWidth = () => page.$eval(".page", (el) => el.getBoundingClientRect().width);
+  const fitWidth = await pageWidth();
+  if ((await zoomLabel()) !== "Fit") throw new Error(`zoom starts at ${await zoomLabel()}`);
+  await page.click(".zoom-bar [aria-label='Zoom in']");
+  await page.click(".zoom-bar [aria-label='Zoom in']");
+  const zoomed = await zoomLabel();
+  const zoomedWidth = await pageWidth();
+  if (!zoomed.endsWith("%") || zoomedWidth <= fitWidth) throw new Error(`zoom in: ${zoomed}, ${fitWidth} → ${zoomedWidth} px`);
+  await page.focus(".preview-pane");
+  await page.keyboard.down("Control");
+  await page.keyboard.press("0");
+  await page.keyboard.up("Control");
+  if ((await zoomLabel()) !== "Fit" || Math.abs((await pageWidth()) - fitWidth) > 1) throw new Error("Ctrl+0 didn't fit the preview again");
+  console.log(`preview zoom works (Fit → ${zoomed}: ${Math.round(fitWidth)} → ${Math.round(zoomedWidth)} px, Ctrl+0 fits)`);
+
   // PDF export downloads the last compile.
   const downloads = await mkdtemp(join(tmpdir(), "mycel-pdf-"));
   const cdp = await page.createCDPSession();

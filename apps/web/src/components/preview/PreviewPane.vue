@@ -1,10 +1,13 @@
 <script setup lang="ts">
-/** Generated preview pages, diagnostics and click-to-block coordinates. */
-import type { LocatedDiagnostic } from "@mycel/engine";
-import { useTemplateRef } from "vue";
+/** Generated preview pages, diagnostics, zoom and the mapping between clicks and points. */
+import type { LocatedDiagnostic, PagePoint } from "@mycel/engine";
+import { computed, onBeforeUnmount, shallowRef, useTemplateRef } from "vue";
+import type { PreviewPage } from "../../composables/useEngineClient";
+import { PX_PER_PT, usePreviewZoom } from "../../composables/usePreviewZoom";
+import PreviewZoomBar from "./PreviewZoomBar.vue";
 
 const props = defineProps<{
-  pages: readonly string[];
+  pages: readonly PreviewPage[];
   /** Errors of the last compile; `path` is the block an error points at, if any. */
   errors: readonly LocatedDiagnostic[];
   visible: boolean;
@@ -15,6 +18,31 @@ const emit = defineEmits<{
 }>();
 
 const pane = useTemplateRef<HTMLElement>("pane");
+const zoom = usePreviewZoom(pane);
+
+/** A page's size in points, from its SVG's `viewBox`. */
+function pageSize(svg: string): { width: number; height: number } {
+  const match = /viewBox="[\d.-]+ [\d.-]+ ([\d.]+) ([\d.]+)"/.exec(svg.slice(0, 400));
+  return { width: Number(match?.[1] ?? 595), height: Number(match?.[2] ?? 842) };
+}
+
+/**
+ * Pages with a stable DOM key: the content key, numbered when identical pages
+ * repeat. Unchanged pages keep their element, so only changed ones are parsed
+ * and laid out again.
+ */
+const shown = computed(() => {
+  const seen = new Map<string, number>();
+  return props.pages.map((page) => {
+    const n = seen.get(page.key) ?? 0;
+    seen.set(page.key, n + 1);
+    return { ...page, id: `${page.key}:${n}`, size: pageSize(page.svg) };
+  });
+});
+
+function pageStyle(size: { width: number }) {
+  return zoom.zoom.value === null ? undefined : { width: `${size.width * PX_PER_PT * zoom.zoom.value}px` };
+}
 
 /** A click is sent to the worker in the SVG's `viewBox` points. */
 function onPreviewClick(event: MouseEvent) {
@@ -35,29 +63,82 @@ function onPreviewClick(event: MouseEvent) {
   );
 }
 
-/** Scroll a jump target into view; used by the root's "jumped" handler. */
-function scrollToPosition(page: number, y: number, behavior: ScrollBehavior) {
+/** Where a point is, in the pane's scroll coordinates; `undefined` if its page isn't shown. */
+function scrollPoint(page: number, x: number, y: number): { left: number; top: number } | undefined {
   const el = pane.value;
   const svg = el?.querySelectorAll<HTMLElement>(".page")[page]?.querySelector("svg");
-  if (!el || !svg) return;
+  if (!el || !svg) return undefined;
   const svgRect = svg.getBoundingClientRect();
+  const paneRect = el.getBoundingClientRect();
   const scale = svgRect.height / (svg.viewBox.baseVal.height || 1);
-  const top =
-    svgRect.top - el.getBoundingClientRect().top + el.scrollTop + y * scale;
-  el.scrollTo({ top: Math.max(0, top - 24), behavior });
+  return {
+    left: svgRect.left - paneRect.left + el.scrollLeft + x * scale,
+    top: svgRect.top - paneRect.top + el.scrollTop + y * scale,
+  };
 }
 
-defineExpose({ scrollToPosition });
+/** Scroll a jump target into view; used by the root's "jumped" handler. */
+function scrollToPosition(page: number, y: number, behavior: ScrollBehavior) {
+  const target = scrollPoint(page, 0, y);
+  pane.value?.scrollTo({ top: Math.max(0, (target?.top ?? 0) - 24), behavior });
+}
+
+/** The point `showPoint` marks, until the marker's animation ends. */
+const marker = shallowRef<(PagePoint & { id: number }) | null>(null);
+let markerId = 0;
+let markerTimer: ReturnType<typeof setTimeout> | undefined;
+onBeforeUnmount(() => clearTimeout(markerTimer));
+
+/**
+ * Bring a point of the document (the editor's caret) into view. With
+ * `reveal` it is centred and marked briefly; otherwise the pane only
+ * scrolls when the point is out of view, so following the caret doesn't
+ * fight the reader.
+ */
+function showPoint(point: PagePoint, reveal: boolean, behavior: ScrollBehavior) {
+  const el = pane.value;
+  const target = scrollPoint(point.page, point.x, point.y);
+  if (!el || !target) return;
+  // Room for a line of text above the baseline and the sticky zoom bar.
+  const margin = 48;
+  const visible =
+    target.top - margin >= el.scrollTop &&
+    target.top + margin <= el.scrollTop + el.clientHeight &&
+    target.left >= el.scrollLeft &&
+    target.left <= el.scrollLeft + el.clientWidth;
+  if (reveal || !visible) {
+    el.scrollTo({
+      top: Math.max(0, target.top - el.clientHeight / 3),
+      left: Math.max(0, target.left - el.clientWidth / 2),
+      behavior,
+    });
+  }
+  if (!reveal) return;
+  marker.value = { ...point, id: ++markerId };
+  clearTimeout(markerTimer);
+  markerTimer = setTimeout(() => (marker.value = null), 1600);
+}
+
+function markerStyle(size: { width: number; height: number }) {
+  const m = marker.value;
+  if (!m) return undefined;
+  return { left: `${(m.x / size.width) * 100}%`, top: `${(m.y / size.height) * 100}%` };
+}
+
+defineExpose({ scrollToPosition, showPoint });
 </script>
 
 <template>
+  <!-- Focusable so keyboard users can scroll it and use the zoom keys. -->
   <section
     ref="pane"
     v-show="props.visible"
-    class="preview-pane flex min-h-0 flex-col items-center gap-4 overflow-auto p-4 [contain:strict]"
+    tabindex="0"
+    class="preview-pane flex min-h-0 flex-col items-center-safe gap-4 overflow-auto p-4 [contain:strict] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
     aria-label="Preview"
     @click="onPreviewClick"
   >
+    <PreviewZoomBar v-if="props.pages.length" :zoom="zoom" />
     <ul v-if="props.errors.length" class="diagnostics self-stretch text-danger">
       <li v-for="({ diagnostic: d, path }, i) in props.errors" :key="i">
         {{ d.message }}
@@ -72,13 +153,23 @@ defineExpose({ scrollToPosition });
         <small v-else-if="d.file">({{ d.file }})</small>
       </li>
     </ul>
-    <!-- SVG produced by our own Typst engine. -->
     <div
-      v-for="(page, i) in props.pages"
-      :key="i"
-      class="page w-full max-w-[720px] bg-white text-black shadow-[0_1px_4px_rgb(0_0_0_/_0.25)] [color-scheme:only_light] [&_svg]:block [&_svg]:h-auto [&_svg]:w-full"
-      v-html="page"
-    />
+      v-for="(page, i) in shown"
+      :key="page.id"
+      class="page relative flex-none bg-white text-black shadow-[0_1px_4px_rgb(0_0_0_/_0.25)] [color-scheme:only_light] [&_svg]:block [&_svg]:h-auto [&_svg]:w-full"
+      :class="zoom.zoom.value === null ? 'w-full max-w-[720px]' : ''"
+      :style="pageStyle(page.size)"
+    >
+      <!-- SVG produced by our own Typst engine. -->
+      <div v-html="page.svg" />
+      <span
+        v-if="marker?.page === i"
+        :key="marker.id"
+        class="caret-marker pointer-events-none absolute"
+        :style="markerStyle(page.size)"
+        aria-hidden="true"
+      />
+    </div>
     <p v-if="!props.pages.length" class="empty text-muted">Rendering…</p>
   </section>
 </template>

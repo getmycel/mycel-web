@@ -100,11 +100,15 @@ function showDiagnostics(message: Extract<FromWorker, { type: "rendered" }>) {
   );
 }
 
-/** Ctrl+/ (⌘/) opens the shortcut list. */
+/** Ctrl+/ (⌘/) opens the shortcut list; Ctrl+Alt+P (⌘⌥P) shows the caret in the preview. */
 function onKeydown(event: KeyboardEvent) {
-  if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key === "/") {
+  const mod = event.ctrlKey || event.metaKey;
+  if (mod && !event.altKey && event.key === "/") {
     event.preventDefault();
     dialogs.value?.openShortcuts();
+  } else if (mod && event.altKey && !event.shiftKey && event.code === "KeyP") {
+    event.preventDefault();
+    preview.showCaret();
   }
 }
 
@@ -117,7 +121,7 @@ const documentSession = useDocumentSession({
   render,
   notify,
 });
-const preview = usePreviewJump({ mode, editor, send: engine.send });
+const preview = usePreviewJump({ mode, editor, send: engine.send, notify });
 const benchmark = useBenchmark(status, render);
 const dialogs = useTemplateRef<InstanceType<typeof AppDialogs>>("dialogs");
 
@@ -209,6 +213,9 @@ async function onEngineMessage(message: FromWorker) {
     }
     case "jumped":
       void preview.follow(message);
+      break;
+    case "cursorJumped":
+      void preview.caretFound(message);
       break;
     case "error":
       documentSession.cancelTemplate();

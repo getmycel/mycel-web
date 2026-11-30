@@ -42,6 +42,7 @@ export function nativeCore(): EngineCore {
     setToday: (year, month, day) => invoke("engine_set_today", { year, month, day }),
     compile: () => invoke("engine_compile"),
     jumpFromClick: (page, x, y) => invoke("engine_jump_from_click", { page, x, y }),
+    jumpFromCursor: (path, offset) => invoke("engine_jump_from_cursor", { path, offset }),
     packageFunctions: (spec) => invoke("engine_package_functions", { spec }),
     templateStarter: (spec) => invoke("engine_template_starter", { spec }),
     templateFile: (spec, path) =>

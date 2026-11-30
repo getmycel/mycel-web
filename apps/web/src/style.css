@@ -288,6 +288,23 @@
     to { background-color: transparent; }
   }
 
+  /* The editor caret's place in the preview (PreviewPane.showPoint): a ring
+     around the start of the text at that point, just above its baseline. */
+  .caret-marker {
+    inline-size: 1.5rem; block-size: 1.5rem;
+    translate: -50% -75%;
+    border: 2px solid var(--accent); border-radius: 50%;
+    animation: mycel-caret-marker 1.6s ease-out forwards;
+  }
+  @keyframes mycel-caret-marker {
+    from { scale: 1.6; opacity: 1; }
+    30% { scale: 1; opacity: 1; }
+    to { scale: 1; opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .caret-marker { animation: none; }
+  }
+
   /* Compile diagnostics on the block they point at (BlockDiagnostics). */
   .editor .mycel-diagnostic { box-shadow: inset 3px 0 0 var(--diag); padding-inline-start: 0.6rem; }
   .editor .mycel-diagnostic-error { --diag: var(--danger); }

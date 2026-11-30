@@ -67,6 +67,8 @@ export async function runSelftest(): Promise<void> {
   let backend = "?";
   let doc: BlockDoc | undefined;
   let pages = 0;
+  /** The block the "jump from click" step hit. */
+  let clicked: { path: number[]; text: string } | undefined;
   await step("ready", async () => {
     const m = await reply(undefined, (m) => (m.type === "ready" ? m : undefined));
     backend = m.backend;
@@ -91,10 +93,29 @@ export async function runSelftest(): Promise<void> {
     for (let y = 100; y < 800; y += 20) {
       for (let x = 60; x < 560; x += 40) {
         const m = await reply({ type: "jump", page: 0, x, y }, (m) => (m.type === "jumped" ? m : undefined));
-        if (m.path) return `(${x}, ${y}) → block ${m.path.join(".")}, prefix ${JSON.stringify(m.prefix?.slice(-20))}`;
+        if (m.path) {
+          clicked = { path: m.path, text: m.prefix ?? "" };
+          return `(${x}, ${y}) → block ${m.path.join(".")}, prefix ${JSON.stringify(m.prefix?.slice(-20))}`;
+        }
       }
     }
     throw new Error("no click hit a block");
+  });
+  await step("jump from cursor", async () => {
+    if (!clicked) throw new Error("no clicked block");
+    const m = await reply({ type: "cursor", path: clicked.path, text: "", reveal: true }, (m) =>
+      m.type === "cursorJumped" ? m : undefined,
+    );
+    if (!m.points.length) throw new Error(`block ${clicked.path.join(".")} not found in the preview`);
+    const { page, x, y } = m.points[0];
+    return `block ${clicked.path.join(".")} → page ${page + 1} (${Math.round(x)}, ${Math.round(y)})`;
+  });
+  await step("unchanged pages are not resent", async () => {
+    if (!doc) throw new Error("no document");
+    const m = await render(doc);
+    const sent = m.pages.filter((svg) => svg !== null).length;
+    if (sent) throw new Error(`${sent} of ${m.pages.length} unchanged page(s) resent`);
+    return `${m.pages.length} page(s) reused, ${m.millis} ms`;
   });
   await step("template functions", async () => {
     const spec = (doc?.attrs as { template?: { package: string } } | undefined)?.template?.package ?? "";

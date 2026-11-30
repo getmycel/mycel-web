@@ -1,5 +1,7 @@
-import { appendFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { execSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import vue from "@vitejs/plugin-vue";
 import { type Plugin, defineConfig } from "vite";
@@ -35,12 +37,55 @@ const benchSink = (): Plugin => ({
   },
 });
 
+/**
+ * Build only: emits `src/sw.ts` as `/sw.js` and fills in its precache list:
+ * every built file plus `index.html`, the default fonts, the font store's
+ * index and Inter (the UI and default-template font). Other font-store
+ * files are cached when first used.
+ */
+const serviceWorker = (): Plugin => {
+  const publicDir = fileURLToPath(new URL("public/", import.meta.url));
+  const publicFiles = (): string[] => {
+    const fonts = readdirSync(`${publicDir}fonts`).filter((f) => /\.(otf|ttf|json)$/.test(f));
+    const store = readdirSync(`${publicDir}fonts/store`).filter((f) => f === "index.json" || f.startsWith("Inter-"));
+    return [...fonts.map((f) => `/fonts/${f}`), ...store.map((f) => `/fonts/store/${encodeURIComponent(f)}`)];
+  };
+  return {
+    name: "mycel-service-worker",
+    apply: "build",
+    buildStart() {
+      this.emitFile({ type: "chunk", id: fileURLToPath(new URL("src/sw.ts", import.meta.url)), fileName: "sw.js" });
+    },
+    generateBundle(_options, bundle) {
+      const sw = bundle["sw.js"];
+      if (sw?.type !== "chunk") throw new Error("mycel-service-worker: sw.js wasn't built");
+      const built = Object.keys(bundle).filter((f) => f !== "sw.js" && !f.endsWith(".map") && f !== "index.html");
+      const precache = [...new Set(["/index.html", ...built.map((f) => `/${f}`), ...publicFiles()])].sort();
+      // Built names carry content hashes; public files don't, so hash their bytes.
+      const version = createHash("sha256");
+      for (const path of precache) {
+        version.update(path);
+        if (!built.includes(path.slice(1)) && path !== "/index.html")
+          version.update(readFileSync(`${publicDir}${decodeURIComponent(path.slice(1))}`));
+      }
+      // `src/sw.ts` declares these as free identifiers; swap in the values.
+      const replace = (code: string, name: string, value: unknown): string => {
+        const pattern = new RegExp(`\\b${name}\\b`, "g");
+        if (!pattern.test(code)) throw new Error(`mycel-service-worker: ${name} placeholder missing`);
+        return code.replace(pattern, () => JSON.stringify(value));
+      };
+      sw.code = replace(sw.code, "__MYCEL_PRECACHE__", precache);
+      sw.code = replace(sw.code, "__MYCEL_VERSION__", version.digest("hex").slice(0, 16));
+    },
+  };
+};
+
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __APP_BUILD__: JSON.stringify(appBuild()),
   },
-  plugins: [vue(), benchSink(), tailwindcss()],
+  plugins: [vue(), benchSink(), tailwindcss(), serviceWorker()],
   worker: { format: "es" },
   // Fixed: the Tauri shell (`devUrl`) and the e2e scripts expect this port.
   server: {

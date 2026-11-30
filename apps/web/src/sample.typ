@@ -1,14 +1,15 @@
-#import "@preview/charged-ieee:0.1.4": ieee
-#show: ieee.with(
-  title: [Mycel: a Typst-native workspace],
-  authors: ((name: "Mycel", organization: [getmycel]),),
-  abstract: [Edit this document as blocks on the left. It is serialized to Typst and compiled by the WebAssembly engine in a worker on every change.],
-)
+= Welcome to Mycel
 
-= Introduction <intro>
-Mycel keeps documents as *blocks* and renders them with _Typst_. Inline math like $a^2 + b^2 = c^2$ works, and so does display math:
+Mycel keeps documents as *blocks* and renders them with _Typst_. Edit on the left; the preview on the right is compiled on every change. This page uses Mycel's default template, which looks like the editor: change its fonts and paper under ⋯ → Template options, or start a page from a Typst Universe template with "From template".
+
+== Writing <writing>
+Type `/` for blocks, `= ` for a heading, `- ` for a list and `[ ] ` for a task. Inline math like $a^2 + b^2 = c^2$ works, and so does display math:
 
 $ sum_(i=1)^n i = (n (n + 1)) / 2 $
+
+#quote(block: true)[
+  Click anything in the preview to jump to its block.
+]
 
 == Tasks
 - [x] Typst engine in WebAssembly

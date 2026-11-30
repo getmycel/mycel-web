@@ -12,7 +12,7 @@
 import type { BlockDoc } from "@mycel/engine";
 import { connectEngine } from "./connect";
 import type { FromWorker, ToWorker } from "./protocol";
-import sample from "./sample.typ?raw";
+import sample from "./sample-ieee.typ?raw";
 
 export const selftestRequested = new URLSearchParams(location.search).has("selftest");
 

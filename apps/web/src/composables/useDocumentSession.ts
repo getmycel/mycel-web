@@ -6,6 +6,7 @@
 import type { BlockDoc } from "@mycel/engine";
 import type { OpenPage } from "@mycel/store";
 import { nextTick } from "vue";
+import ieeeSample from "../sample-ieee.typ?raw";
 import sample from "../sample.typ?raw";
 import type { EngineClient } from "./useEngineClient";
 import type { EditorSession } from "./useEditorSession";
@@ -24,7 +25,10 @@ export interface DocumentSessionOptions {
 export interface DocumentSession {
   /** Open the workspace and start observing its page list. */
   init(): Promise<void>;
-  /** Open the first remembered page, or create a welcome page on first run. */
+  /**
+   * Open the first remembered page, or on first run create the sample pages:
+   * a welcome page with Mycel's default template, and an IEEE paper.
+   */
   start(): Promise<void>;
   switchTo(id: string): Promise<void>;
   createPage(title?: string, parentId?: string | null): Promise<string | undefined>;
@@ -42,6 +46,8 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
   const { engine, workspace, editor, templates, render } = options;
   let openPage: OpenPage | undefined;
   let importTarget: string | undefined;
+  /** Resolves when the pending import has been applied (first run imports one page at a time). */
+  let importDone: (() => void) | undefined;
   let initPromise: Promise<void> | undefined;
 
   function init(): Promise<void> {
@@ -146,6 +152,16 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
     editor.applyImport(doc, template);
     templates.sync(editor.editor.value);
     render(0);
+    importDone?.();
+    importDone = undefined;
+  }
+
+  /** Import Typst `source` into page `id` and wait until it is applied. */
+  function importInto(id: string, source: string): Promise<void> {
+    importTarget = id;
+    const done = new Promise<void>((resolve) => (importDone = resolve));
+    engine.send({ type: "import", source });
+    return done;
   }
 
   async function start() {
@@ -155,9 +171,14 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
     if (remembered && workspace.get(remembered)) await switchTo(remembered);
     else if (first) await switchTo(first);
     else {
-      importTarget = await createPage("Welcome");
+      // Titles follow the content; these only show until the imports land.
+      const welcome = workspace.create("Welcome");
+      const ieee = workspace.create("IEEE paper");
+      if (!welcome || !ieee) return;
       await engine.backend;
-      engine.send({ type: "import", source: sample });
+      await importInto(ieee, ieeeSample);
+      // The welcome page is imported last, so it is the one left open.
+      await importInto(welcome, sample);
     }
   }
 

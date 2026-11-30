@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 /**
- * Smoke test for the web demo: open it in headless Chromium, wait for the
- * WebAssembly engine to compile the sample (template from Typst Universe +
+ * Smoke test for the web demo: open it in headless Chromium, check the
+ * welcome page (Mycel's default template), then wait for the WebAssembly
+ * engine to compile the IEEE sample (template from Typst Universe +
  * a live `@mycel/sdk` request), edit a block, check the preview updates.
  *
  *     bun run dev   # in another terminal
@@ -38,12 +39,40 @@ try {
     await page.waitForSelector(`.action-menu:popover-open [data-action=${action}]`, { timeout: 5_000 });
     await page.click(`.action-menu:popover-open [data-action=${action}]`);
   };
-  // Wait until the welcome page (the sample) has compiled with every request
-  // (package, HTTP, fonts) settled; the empty page before it compiles too.
+  // First run makes two sample pages and leaves the welcome page open. It
+  // has no template, so the preview uses Mycel's default one (Inter, from
+  // the font store).
   await page.waitForFunction(
     () =>
       /^Compiled in/.test(document.querySelector(".status")?.textContent ?? "") &&
-      (document.querySelector(".source pre")?.textContent ?? "").includes("#show: ieee.with("),
+      (document.querySelector(".source pre")?.textContent ?? "").startsWith("= Welcome to Mycel") &&
+      document.querySelectorAll(".page-link").length === 2,
+    { timeout: 90_000 },
+  );
+  if ((await page.$eval(".source pre", (e) => e.textContent ?? "")).includes("#show:")) throw new Error("the welcome page has a template");
+  if (!storeFonts.some((f) => f.startsWith("Inter-"))) throw new Error(`no Inter from the font store: ${storeFonts}`);
+  // Its options are the default template's; paper "a5" makes the page A5.
+  await pageAction("options");
+  await page.waitForSelector(".template-options[open] [name='paper']", { timeout: 10_000 });
+  const defaults = await page.$$eval(".template-options [name]", (els) => els.map((e) => e.getAttribute("name")));
+  for (const name of ["paper", "text-size", "font", "justify"]) {
+    if (!defaults.includes(name)) throw new Error(`default template options lack ${name}: ${defaults}`);
+  }
+  await page.type(".template-options [name='paper']", '"a5"');
+  await page.click(".template-options button[value='save']");
+  await page.waitForFunction(() => document.querySelector(".page svg")?.getAttribute("viewBox")?.includes("419.5"), { timeout: 10_000 });
+  console.log(`welcome page works (default template, Inter from the store, ${defaults.length} options, A5 applied)`);
+  // Delete it: the IEEE sample opens, and the rest of the test runs on that.
+  await pageAction("delete");
+  await page.waitForSelector(".confirm-dialog[open]", { timeout: 5_000 });
+  await page.click(".confirm-dialog[open] button[value=confirm]");
+  // Wait until the IEEE sample has compiled with every request (package,
+  // HTTP, fonts) settled.
+  await page.waitForFunction(
+    () =>
+      /^Compiled in/.test(document.querySelector(".status")?.textContent ?? "") &&
+      (document.querySelector(".source pre")?.textContent ?? "").includes("#show: ieee.with(") &&
+      document.querySelectorAll(".page svg").length > 0,
     { timeout: 90_000 },
   );
   const first = await page.$$eval(".page svg", (svgs) => svgs.length);

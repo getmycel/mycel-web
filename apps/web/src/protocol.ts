@@ -34,7 +34,13 @@ export type FromWorker =
    * Where a preview click leads. `path` is the clicked block in the document
    * of the last successful render, when the click hit the document itself.
    */
-  | { type: "jumped"; jump: Jump | null; path: number[] | null }
+  | {
+      type: "jumped";
+      jump: Jump | null;
+      path: number[] | null;
+      /** The block's Typst source up to the clicked point, to place the caret. */
+      prefix: string | null;
+    }
   | { type: "functions"; spec: string; functions: FunctionInfo[] }
   /** Universe's templates; empty when the index couldn't be loaded. */
   | { type: "catalog"; templates: TemplateEntry[]; error?: string }

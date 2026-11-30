@@ -197,7 +197,7 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
       break;
     }
     case "jumped":
-      void followJump(message.jump, message.path);
+      void followJump(message.jump, message.path, message.prefix);
       break;
     case "error":
       status.value = `Error: ${message.message}`;
@@ -232,7 +232,7 @@ const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 /** Newest jump; a superseded smooth scroll must not highlight. */
 let jumpSeq = 0;
 
-async function followJump(jump: Jump | null, path: number[] | null) {
+async function followJump(jump: Jump | null, path: number[] | null, prefix: string | null) {
   const behavior: ScrollBehavior = reducedMotion.matches ? "instant" : "smooth";
   const id = ++jumpSeq;
   if (jump?.type === "url") {
@@ -255,7 +255,7 @@ async function followJump(jump: Jump | null, path: number[] | null) {
     mode.value = "split";
     await nextTick();
   }
-  const target = revealBlock(editor.value, path);
+  const target = revealBlock(editor.value, path, prefix ?? undefined);
   if (!target) return;
   // Highlight once the block is in view (resolves at once where scroll
   // promises aren't supported, which is fine for a highlight).

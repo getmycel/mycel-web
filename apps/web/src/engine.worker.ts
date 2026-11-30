@@ -62,6 +62,8 @@ let latest = 0;
  * that document, which is also the one the preview shows.
  */
 let shownSpans: BlockSpan[] = [];
+/** The Typst source those spans point into, as UTF-8 (span offsets are byte offsets). */
+let shownSource = new Uint8Array();
 /** Project files copied from the last template starter, removed when the document is replaced. */
 let starterFiles: string[] = [];
 
@@ -117,9 +119,11 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
     }
     if (message.type === "jump") {
       const jump = engine.jumpFromClick(message.page, message.x, message.y);
-      const path =
-        jump?.type === "file" && jump.file === "/doc.typ" ? (blockAt(shownSpans, jump.offset)?.path ?? null) : null;
-      post({ type: "jumped", jump, path });
+      const span = jump?.type === "file" && jump.file === "/doc.typ" ? blockAt(shownSpans, jump.offset) : undefined;
+      // Offsets are UTF-8 byte offsets (from Rust), not UTF-16 string indices.
+      const prefix =
+        span && jump?.type === "file" ? new TextDecoder().decode(shownSource.subarray(span.start, jump.offset)) : null;
+      post({ type: "jumped", jump, path: span?.path ?? null, prefix });
       return;
     }
     latest = message.seq;
@@ -131,7 +135,10 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
     const started = performance.now();
     await engine.compileSettled((output) => {
       if (message.seq !== latest) return;
-      if (output.ok) shownSpans = spans;
+      if (output.ok) {
+        shownSpans = spans;
+        shownSource = new TextEncoder().encode(source);
+      }
       post({
         type: "rendered",
         seq: message.seq,

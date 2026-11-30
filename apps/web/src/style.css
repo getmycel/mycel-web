@@ -137,6 +137,17 @@ body { margin: 0; background: var(--bg); color: var(--text); overflow-wrap: brea
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
 }
 .page svg { display: block; width: 100%; height: auto; }
+
+/* Click-to-block: the block a preview click landed on fades from a tint.
+   A colour change, not motion, so it also runs with reduced motion. */
+.editor .mycel-revealed {
+  border-radius: 4px;
+  animation: mycel-reveal 1.6s ease-out;
+}
+@keyframes mycel-reveal {
+  from { background-color: color-mix(in srgb, var(--accent) 28%, transparent); }
+  to { background-color: transparent; }
+}
 .diagnostics { color: var(--danger); align-self: stretch; }
 .empty { color: var(--muted); }
 

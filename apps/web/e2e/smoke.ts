@@ -33,6 +33,27 @@ try {
   console.log(`status: ${await status()} — ${first} page(s)`);
   await page.screenshot({ path: `${shots}/web-split.png` });
 
+  // Click-to-block: clicking text in the preview selects and highlights its
+  // block. Glyphs are `<use>` elements; the title comes from the template
+  // package (no block), so try glyphs down the page until one hits a block.
+  const glyphs = await page.$$(".page svg use");
+  let revealed: string | undefined;
+  for (let i = 0; i < glyphs.length && !revealed; i += Math.max(1, Math.floor(glyphs.length / 40))) {
+    await glyphs[i].click();
+    revealed = await page
+      .waitForSelector(".editor .mycel-revealed", { timeout: 1_500 })
+      .then((el) => el?.evaluate((e) => e.textContent ?? ""))
+      .catch(() => undefined);
+  }
+  if (!revealed) throw new Error("clicking the preview never revealed a block");
+  const caretInBlock = await page.$eval(".editor .mycel-revealed", (el) => {
+    const anchor = document.getSelection()?.anchorNode;
+    return !!anchor && (el === anchor || el.contains(anchor)) && el.closest(".tiptap") === document.activeElement;
+  });
+  if (!caretInBlock) throw new Error("the revealed block doesn't hold the focused selection");
+  await page.screenshot({ path: `${shots}/web-jump.png` });
+  console.log(`click-to-block works (revealed: ${JSON.stringify(revealed.slice(0, 40))})`);
+
   // Type into the first paragraph and expect a recompile.
   await page.click(".editor .tiptap p");
   await page.keyboard.press("End");

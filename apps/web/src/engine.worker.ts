@@ -4,7 +4,16 @@
  * blocks typing. Receives block documents, serializes them to Typst,
  * compiles, fetches requested packages/resources and streams results back.
  */
-import { type Fetcher, MycelEngine, blocksToTypst, directFetcher, initEngine, typstToBlocks } from "@mycel/engine";
+import {
+  type BlockSpan,
+  type Fetcher,
+  MycelEngine,
+  blockAt,
+  blocksToTypst,
+  directFetcher,
+  initEngine,
+  typstToBlocks,
+} from "@mycel/engine";
 import wasmUrl from "@mycel/engine/pkg/mycel_engine_wasm_bg.wasm?url";
 import type { FromWorker, ToWorker } from "./protocol";
 
@@ -42,6 +51,11 @@ const PREVIEW_MAIN = `#let mycel-checkbox(checked) = box(
 
 /** Only the newest render request matters; older ones are skipped. */
 let latest = 0;
+/**
+ * Block spans of the last successful compile: the engine resolves clicks on
+ * that document, which is also the one the preview shows.
+ */
+let shownSpans: BlockSpan[] = [];
 
 self.onmessage = async (event: MessageEvent<ToWorker>) => {
   const message = event.data;
@@ -49,6 +63,13 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
     const engine = await ready;
     if (message.type === "import") {
       post({ type: "imported", doc: typstToBlocks(message.source) });
+      return;
+    }
+    if (message.type === "jump") {
+      const jump = engine.jumpFromClick(message.page, message.x, message.y);
+      const path =
+        jump?.type === "file" && jump.file === "/doc.typ" ? (blockAt(shownSpans, jump.offset)?.path ?? null) : null;
+      post({ type: "jumped", jump, path });
       return;
     }
     latest = message.seq;
@@ -60,6 +81,7 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
     const started = performance.now();
     await engine.compileSettled((output) => {
       if (message.seq !== latest) return;
+      if (output.ok) shownSpans = spans;
       post({
         type: "rendered",
         seq: message.seq,

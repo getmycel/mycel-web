@@ -1,6 +1,14 @@
 <script setup lang="ts">
-import { SlashMenu, type SlashMenuState, mycelExtensions, runSlashItem } from "@mycel/editor";
-import type { BlockDoc, Diagnostic } from "@mycel/engine";
+import {
+  RevealHighlight,
+  SlashMenu,
+  type SlashMenuState,
+  highlightBlock,
+  mycelExtensions,
+  revealBlock,
+  runSlashItem,
+} from "@mycel/editor";
+import type { BlockDoc, Diagnostic, Jump } from "@mycel/engine";
 import { EditorContent, useEditor } from "@tiptap/vue-3";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { FromWorker, ToWorker } from "./protocol";
@@ -46,6 +54,7 @@ watch(
 const editor = useEditor({
   extensions: [
     ...mycelExtensions(),
+    RevealHighlight,
     SlashMenu.configure({
       listboxId: "slash-menu",
       onChange: (state) => {
@@ -109,11 +118,73 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
         resolve({ millis: message.millis, source: message.source });
       }
       break;
+    case "jumped":
+      void followJump(message.jump, message.path);
+      break;
     case "error":
       status.value = `Error: ${message.message}`;
       break;
   }
 };
+
+/**
+ * Click-to-block: a click on a preview page goes to the worker in page
+ * points (the SVG's `viewBox` units); the answer comes back as "jumped".
+ */
+const previewPane = ref<HTMLElement>();
+function onPreviewClick(event: MouseEvent) {
+  // Leave text selection in the preview alone.
+  if (!document.getSelection()?.isCollapsed) return;
+  const pageEl = (event.target as Element).closest<HTMLElement>(".page");
+  const svg = pageEl?.querySelector("svg");
+  if (!pageEl || !svg) return;
+  const page = [...(previewPane.value?.querySelectorAll(".page") ?? [])].indexOf(pageEl);
+  const box = svg.viewBox.baseVal;
+  const rect = svg.getBoundingClientRect();
+  if (page < 0 || !box.width || !rect.width) return;
+  send({
+    type: "jump",
+    page,
+    x: ((event.clientX - rect.left) / rect.width) * box.width,
+    y: ((event.clientY - rect.top) / rect.height) * box.height,
+  });
+}
+
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+/** Newest jump; a superseded smooth scroll must not highlight. */
+let jumpSeq = 0;
+
+async function followJump(jump: Jump | null, path: number[] | null) {
+  const behavior: ScrollBehavior = reducedMotion.matches ? "instant" : "smooth";
+  const id = ++jumpSeq;
+  if (jump?.type === "url") {
+    window.open(jump.url, "_blank", "noopener");
+    return;
+  }
+  if (jump?.type === "position") {
+    const pageEl = previewPane.value?.querySelectorAll<HTMLElement>(".page")[jump.page];
+    const svg = pageEl?.querySelector("svg");
+    if (!pageEl || !svg || !previewPane.value) return;
+    const pane = previewPane.value;
+    const svgRect = svg.getBoundingClientRect();
+    const scale = svgRect.height / (svg.viewBox.baseVal.height || 1);
+    const top = svgRect.top - pane.getBoundingClientRect().top + pane.scrollTop + jump.y * scale;
+    pane.scrollTo({ top: Math.max(0, top - 24), behavior });
+    return;
+  }
+  if (!path || !editor.value) return;
+  if (mode.value === "preview") {
+    mode.value = "split";
+    await nextTick();
+  }
+  const target = revealBlock(editor.value, path);
+  if (!target) return;
+  // Highlight once the block is in view (resolves at once where scroll
+  // promises aren't supported, which is fine for a highlight).
+  await target.dom.scrollIntoView({ block: "center", behavior });
+  if (id !== jumpSeq || !editor.value) return;
+  highlightBlock(editor.value, target.pos);
+}
 
 onBeforeUnmount(() => worker.terminate());
 
@@ -181,7 +252,14 @@ onMounted(() => {
       </details>
     </section>
 
-    <section v-show="mode !== 'edit'" class="preview-pane" aria-label="Preview">
+    <!-- Clicking a page jumps to its block; keyboard users have the editor itself. -->
+    <section
+      v-show="mode !== 'edit'"
+      ref="previewPane"
+      class="preview-pane"
+      aria-label="Preview"
+      @click="onPreviewClick"
+    >
       <ul v-if="errors.length" class="diagnostics">
         <li v-for="(d, i) in errors" :key="i">{{ d.message }} <small v-if="d.file">({{ d.file }})</small></li>
       </ul>

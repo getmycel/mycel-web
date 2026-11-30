@@ -1,9 +1,11 @@
 /** Messages between the UI thread and the engine worker. */
-import type { BlockDoc, BlockSpan, Diagnostic } from "@mycel/engine";
+import type { BlockDoc, BlockSpan, Diagnostic, Jump } from "@mycel/engine";
 
 export type ToWorker =
   | { type: "import"; source: string }
-  | { type: "render"; seq: number; doc: BlockDoc };
+  | { type: "render"; seq: number; doc: BlockDoc }
+  /** A click on preview page `page` (zero-based) at `x`/`y` points. */
+  | { type: "jump"; page: number; x: number; y: number };
 
 export type FromWorker =
   | { type: "ready"; fonts: number }
@@ -20,4 +22,9 @@ export type FromWorker =
       pending: number;
       millis: number;
     }
+  /**
+   * Where a preview click leads. `path` is the clicked block in the document
+   * of the last successful render, when the click hit the document itself.
+   */
+  | { type: "jumped"; jump: Jump | null; path: number[] | null }
   | { type: "error"; message: string };

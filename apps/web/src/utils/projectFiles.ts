@@ -1,0 +1,143 @@
+/**
+ * Importing `.typ` files, folders and zips, and exporting a page back as
+ * `.typ` (or a `.zip` with its files). Pure helpers; the document session
+ * does the storing and importing.
+ */
+import { isProjectPath } from "@mycel/store";
+import { strToU8, unzipSync, zipSync } from "fflate";
+import type { ProjectFile } from "../protocol";
+
+/** Files bigger than this aren't kept with a page (a stray video in a folder). */
+export const MAX_FILE_BYTES = 25 * 1024 * 1024;
+/** An import stops unpacking a zip beyond this many bytes in all (zip bombs). */
+export const MAX_IMPORT_BYTES = 200 * 1024 * 1024;
+
+/** Folders that are never project files. */
+const SKIPPED_DIRS = new Set([".git", "node_modules", ".DS_Store", "__MACOSX"]);
+
+/**
+ * One file to import, from a file chooser, a folder, a zip or a drop.
+ * `path` is relative to what was imported, with `/` separators; a folder's
+ * files start with the folder's name (`thesis/main.typ`).
+ */
+export interface ImportEntry {
+  path: string;
+  size: number;
+  read(): Promise<Uint8Array<ArrayBuffer>>;
+}
+
+/** Entries for files from a chooser (folders give `webkitRelativePath`). */
+export function entriesFromFiles(files: readonly File[]): ImportEntry[] {
+  return files.map((file) => ({
+    path: file.webkitRelativePath || file.name,
+    size: file.size,
+    read: async () => new Uint8Array(await file.arrayBuffer()),
+  }));
+}
+
+/**
+ * Unpack `.zip` entries into their files. A zip whose files don't all sit
+ * in one top folder gets its own name as that folder, so the page is named
+ * after the zip either way. Entries past the size limits are left out.
+ */
+export async function expandZips(entries: readonly ImportEntry[]): Promise<ImportEntry[]> {
+  const out: ImportEntry[] = [];
+  let total = 0;
+  for (const entry of entries) {
+    if (!entry.path.toLowerCase().endsWith(".zip")) {
+      out.push(entry);
+      continue;
+    }
+    const unpacked = unzipSync(await entry.read(), {
+      filter: (file) => {
+        const skipped = file.name.split("/").some((part) => SKIPPED_DIRS.has(part));
+        if (skipped || file.name.endsWith("/") || file.originalSize > MAX_FILE_BYTES) return false;
+        total += file.originalSize;
+        return total <= MAX_IMPORT_BYTES;
+      },
+    });
+    const names = Object.keys(unpacked);
+    const tops = new Set(names.map((name) => (name.includes("/") ? name.slice(0, name.indexOf("/")) : "")));
+    const prefix = tops.size === 1 && !tops.has("") ? "" : `${stem(basename(entry.path))}/`;
+    for (const name of names) {
+      const data = unpacked[name] as Uint8Array<ArrayBuffer>;
+      out.push({ path: `${prefix}${name}`, size: data.byteLength, read: async () => data });
+    }
+  }
+  return out;
+}
+
+/** What importing some files means: the main document and the files next to it. */
+export interface ImportPlan {
+  main: ImportEntry;
+  /** The page title: the top folder's name, else the main file's. */
+  title: string;
+  /** Other files, with paths relative to the main file's directory. */
+  files: { path: string; entry: ImportEntry }[];
+  /** Files left out: outside the main file's directory, hidden, or too big. */
+  skipped: number;
+}
+
+const stem = (name: string) => name.replace(/\.[^.]*$/, "");
+
+/**
+ * Decide which file is the document: `main.typ` nearest the top, else the
+ * only `.typ` file at the top, else the shallowest `.typ` file
+ * (alphabetically). `undefined` when there is no `.typ` file at all.
+ */
+export function planImport(picked: readonly ImportEntry[]): ImportPlan | undefined {
+  const entries = picked.filter(({ path }) => !path.split("/").some((part) => SKIPPED_DIRS.has(part)));
+  const typ = entries
+    .filter(({ path }) => path.toLowerCase().endsWith(".typ"))
+    .sort((a, b) => depth(a.path) - depth(b.path) || a.path.localeCompare(b.path));
+  if (!typ.length) return undefined;
+  const top = depth(typ[0].path);
+  const atTop = typ.filter(({ path }) => depth(path) === top);
+  const main =
+    typ.find(({ path }) => basename(path).toLowerCase() === "main.typ") ??
+    (atTop.length === 1 ? atTop[0] : typ[0]);
+  const dir = main.path.includes("/") ? main.path.slice(0, main.path.lastIndexOf("/") + 1) : "";
+  const title = main.path.includes("/") ? main.path.slice(0, main.path.indexOf("/")) : stem(main.path);
+  let skipped = picked.length - entries.length;
+  const files: ImportPlan["files"] = [];
+  for (const entry of entries) {
+    if (entry === main) continue;
+    const path = entry.path.startsWith(dir) ? entry.path.slice(dir.length) : "";
+    if (!isProjectPath(path) || basename(path).startsWith(".") || entry.size > MAX_FILE_BYTES) skipped++;
+    else files.push({ path, entry });
+  }
+  return { main, title, files, skipped };
+}
+
+function depth(path: string): number {
+  return path.split("/").length;
+}
+
+function basename(path: string): string {
+  return path.slice(path.lastIndexOf("/") + 1);
+}
+
+/** A file name for `title`: letters, digits, spaces, `_` and `-`. */
+export function fileStem(title: string | undefined, fallback = "document"): string {
+  return title?.replace(/[^\p{L}\p{N} _-]+/gu, "").trim() || fallback;
+}
+
+/**
+ * The export of a page: its Typst source alone as `<title>.typ`, or, when
+ * it has files, a `<title>.zip` holding `<title>/main.typ` and the files at
+ * their paths, so `typst compile main.typ` works after unpacking.
+ */
+export function exportArchive(
+  title: string | undefined,
+  source: string,
+  files: readonly ProjectFile[],
+): { name: string; type: string; bytes: Uint8Array<ArrayBuffer> } {
+  const name = fileStem(title);
+  const text = strToU8(source) as Uint8Array<ArrayBuffer>;
+  if (!files.length) return { name: `${name}.typ`, type: "text/plain", bytes: text };
+  const entries: Record<string, Uint8Array> = { [`${name}/main.typ`]: text };
+  // A file named main.typ would replace the document; it can't be one of
+  // the page's files (it is the document), but don't trust that blindly.
+  for (const file of files) if (file.path !== "main.typ") entries[`${name}/${file.path}`] = file.data;
+  return { name: `${name}.zip`, type: "application/zip", bytes: zipSync(entries) as Uint8Array<ArrayBuffer> };
+}

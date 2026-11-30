@@ -23,7 +23,10 @@ const props = defineProps<{
   items: readonly MenuItem[];
   /** Visible trigger text; without it the trigger shows "⋯". */
   text?: string;
+  /** Classes for a labelled trigger that should look like its neighbours (with `text` or the `trigger` slot). */
+  triggerClass?: string;
 }>();
+defineSlots<{ trigger?(): unknown }>();
 const emit = defineEmits<{ select: [id: string] }>();
 
 const id = useId();
@@ -108,18 +111,22 @@ onMounted(() => {
     type="button"
     class="menu-trigger inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-ink [font:inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-expanded:bg-[color-mix(in_srgb,var(--text)_10%,transparent)] aria-expanded:text-ink"
     :class="
-      props.text
+      props.triggerClass
+        ? props.triggerClass
+        : props.text
         ? 'min-h-target px-3 py-1'
         : 'icon-button size-7 p-0 text-muted hover:bg-[color-mix(in_srgb,var(--text)_10%,transparent)] hover:text-ink focus-visible:-outline-offset-2'
     "
     aria-haspopup="menu"
     :aria-expanded="expanded"
-    :aria-label="props.text ? undefined : props.label"
+    :aria-label="props.text || $slots.trigger ? undefined : props.label"
     v-bind="invokers ? { commandfor: `${id}-menu`, command: 'toggle-popover' } : { popovertarget: `${id}-menu` }"
     @keydown="onTriggerKeydown"
   >
-    <template v-if="props.text">{{ props.text }}</template>
-    <Icon v-else name="more" />
+    <slot name="trigger">
+      <template v-if="props.text">{{ props.text }}</template>
+      <Icon v-else name="more" />
+    </slot>
   </button>
   <div
     :id="`${id}-menu`"

@@ -132,6 +132,10 @@ export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (mess
         post({ type: "imported", doc: await engine.typstToBlocks(message.source) });
         return;
       }
+      if (message.type === "typst") {
+        post({ type: "typst", source: (await engine.blocksToTypst(message.doc)).source });
+        return;
+      }
       if (message.type === "catalog") {
         await loadCatalog(post);
         return;

@@ -14,6 +14,7 @@ import { useBenchmark } from "./composables/useBenchmark";
 import { useDocumentSession } from "./composables/useDocumentSession";
 import { useEditorSession } from "./composables/useEditorSession";
 import { useEngineClient } from "./composables/useEngineClient";
+import { useFileDropGuard } from "./composables/useFileDropGuard";
 import { useOnline } from "./composables/useOnline";
 import { usePageFiles } from "./composables/usePageFiles";
 import { usePreviewJump } from "./composables/usePreviewJump";
@@ -24,7 +25,8 @@ import { defaultTemplateEditorStyle } from "./default-template";
 import { loadDocumentFonts } from "./document-fonts";
 import type { FromWorker } from "./protocol";
 import type { ViewMode } from "./types";
-import { downloadPdf } from "./utils/downloadPdf";
+import { downloadFile } from "./utils/download";
+import { exportArchive, fileStem } from "./utils/projectFiles";
 
 const mode = ref<ViewMode>("split");
 const engine = useEngineClient();
@@ -34,6 +36,7 @@ const templates = useTemplateState(engine.send);
 const sidebar = useSidebarVisibility();
 const announcer = useAnnouncer();
 const online = useOnline();
+useFileDropGuard();
 
 /** A message worth hearing: shown in the status line and announced. */
 function notify(text: string) {
@@ -97,6 +100,7 @@ watch(
 const pageActions = computed<MenuItem[]>(() => [
   { id: "options", label: "Template options" },
   { id: "pdf", label: "Export PDF" },
+  { id: "typst", label: "Export .typ" },
   {
     id: "star",
     label: workspace.currentPage.value?.starred
@@ -116,6 +120,8 @@ function onPageAction(action: string) {
   const id = workspace.currentId.value;
   if (action === "options") dialogs.value?.openOptions();
   else if (action === "pdf") engine.send({ type: "pdf" });
+  else if (action === "typst" && editor.value)
+    engine.send({ type: "typst", doc: editor.value.getJSON() as BlockDoc });
   else if (action === "star" && id)
     workspace.setStarred(id, !workspace.currentPage.value?.starred);
   else if (action === "delete" && id) void deletePage(id);
@@ -150,11 +156,15 @@ async function onEngineMessage(message: FromWorker) {
     case "functions":
       templates.handleFunctions(message);
       break;
+    case "typst": {
+      const file = exportArchive(workspace.currentPage.value?.title, message.source, await pageFiles.list());
+      downloadFile(file.bytes, file.name, file.type);
+      notify(`Exported ${file.name}`);
+      break;
+    }
     case "pdf": {
-      const title = workspace.currentPage.value?.title
-        .replace(/[^\p{L}\p{N} _-]+/gu, "")
-        .trim();
-      downloadPdf(message.bytes, `${title || "document"}.pdf`);
+      const title = fileStem(workspace.currentPage.value?.title);
+      downloadFile(message.bytes, `${title}.pdf`, "application/pdf");
       notify(`Exported PDF (${Math.round(message.bytes.byteLength / 1024)} KB)`);
       break;
     }
@@ -208,6 +218,7 @@ onBeforeUnmount(() => {
       @open="documentSession.switchTo"
       @add="documentSession.addNode"
       @from-template="dialogs?.openGallery()"
+      @import="documentSession.importEntries"
       @rename="documentSession.renameNode"
       @star="(id, starred) => workspace.setStarred(id, starred)"
       @remove="deletePage"

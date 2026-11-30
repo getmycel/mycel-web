@@ -9,6 +9,7 @@ import { nextTick } from "vue";
 import ieeeSample from "../sample-ieee.typ?raw";
 import sample from "../sample.typ?raw";
 import type { ProjectFile } from "../protocol";
+import { type ImportEntry, expandZips, planImport } from "../utils/projectFiles";
 import type { EngineClient } from "./useEngineClient";
 import type { EditorSession } from "./useEditorSession";
 import type { PageFiles } from "./usePageFiles";
@@ -48,6 +49,11 @@ export interface DocumentSession {
   cancelTemplate(): void;
   /** Apply an "imported" document; `files` (a template starter's) are kept with the page. */
   applyImport(doc: BlockDoc, files?: readonly ProjectFile[]): Promise<void>;
+  /**
+   * Import files as a new page: a `.typ` file, several files, a folder or a
+   * `.zip`. The main `.typ` becomes the document; the other files stay with it.
+   */
+  importEntries(entries: readonly ImportEntry[]): Promise<void>;
   dispose(): void;
 }
 
@@ -190,6 +196,32 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
     return done;
   }
 
+  async function importEntries(picked: readonly ImportEntry[]) {
+    if (!picked.length) return;
+    let plan;
+    try {
+      plan = planImport(await expandZips(picked));
+    } catch (error) {
+      notify(`Couldn't read that zip: ${error instanceof Error ? error.message : String(error)}`);
+      return;
+    }
+    if (!plan) {
+      notify("Nothing to import: no .typ file there");
+      return;
+    }
+    const source = new TextDecoder().decode(await plan.main.read());
+    const files = await Promise.all(plan.files.map(async ({ path, entry }) => ({ path, data: await entry.read() })));
+    // Always a new page: an import never replaces what is open.
+    const id = await createPage(plan.title);
+    if (!id || workspace.currentId.value !== id) return;
+    // Files first, so the first compile of the imported document finds them.
+    await pageFiles.addFiles(files);
+    await importInto(id, source);
+    const kept = files.length ? ` with ${files.length} file${files.length === 1 ? "" : "s"}` : "";
+    const left = plan.skipped ? ` (${plan.skipped} left out)` : "";
+    notify(`Imported ${plan.title}${kept}${left}`);
+  }
+
   async function start() {
     await init();
     const remembered = workspace.lastPage();
@@ -226,6 +258,7 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
     newFromTemplate,
     cancelTemplate,
     applyImport,
+    importEntries,
     dispose,
   };
 }

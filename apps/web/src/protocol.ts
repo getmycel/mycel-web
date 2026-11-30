@@ -24,13 +24,16 @@ export type ToWorker =
    * The open page's other project files (images, bibliographies, chapters),
    * replacing the previous page's. Later renders compile with them.
    */
-  | { type: "files"; files: ProjectFile[] };
+  | { type: "files"; files: ProjectFile[] }
+  /** The document as portable Typst, for "Export .typ" (answered with "typst"). */
+  | { type: "typst"; doc: BlockDoc };
 
 export type FromWorker =
   /** The engine is ready: `native` (Tauri desktop) or `wasm` (worker). */
   | { type: "ready"; fonts: number; backend: "native" | "wasm" }
   /** `files`: a template starter's other files, to keep with the new page. */
   | { type: "imported"; doc: BlockDoc; files?: ProjectFile[] }
+  | { type: "typst"; source: string }
   | {
       type: "rendered";
       seq: number;

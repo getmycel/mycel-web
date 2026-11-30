@@ -137,6 +137,11 @@
   }
   .tree-row[data-id] .tree-link { -webkit-user-select: none; user-select: none; }
   .tree-dragging, .tree-dragging * { cursor: grabbing !important; }
+  /* Files dragged from the desktop over the sidebar: dropping imports them. */
+  .sidebar[data-file-drop] {
+    box-shadow: inset 0 0 0 2px var(--accent);
+    background: color-mix(in srgb, var(--accent) 8%, var(--canvas, transparent));
+  }
 
   /* The document mirrors the default Typst template
      (`src/default-template.typ`, where 1rem = its `base`), so a page without
@@ -291,4 +296,5 @@
 @media (forced-colors: active) {
   .modes button[aria-pressed="true"] { background: Highlight; color: HighlightText; }
   .tree { --drop-marker-color: Highlight; }
+  .sidebar[data-file-drop] { outline: 2px solid Highlight; outline-offset: -2px; }
 }

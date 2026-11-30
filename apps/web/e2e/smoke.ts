@@ -8,11 +8,17 @@
  *     bun run dev   # in another terminal
  *     bun e2e/smoke.ts [url] [screenshot-dir]
  */
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { unzipSync } from "fflate";
 import puppeteer from "puppeteer-core";
+
+/** 1×1 PNGs in three colours (distinct bytes, so distinct assets). */
+const PNG_RED = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+const PNG_GREEN = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNg+M8AAAICAQB7CYF4AAAAAElFTkSuQmCC";
+const PNG_BLUE = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC";
 
 const url = process.argv[2] ?? "http://localhost:5174/";
 const shots = process.argv[3] ?? ".";
@@ -482,6 +488,146 @@ try {
   await page.keyboard.press("Backslash");
   await page.keyboard.up("Control");
   console.log(`page tree works (folder, child page under "${parentTitle}", breadcrumbs, Ctrl+\\ toggles the sidebar)`);
+
+  // Files and images. Import a folder: its main.typ becomes a new page, and
+  // the image and chapter next to it stay with the page.
+  const project = await mkdtemp(join(tmpdir(), "mycel-open-"));
+  const folder = join(project, "Field notes");
+  mkdirSync(folder);
+  writeFileSync(join(folder, "main.typ"), '= Field notes\n\n#image("fig.png", width: 2cm)\n\n#include "chapter.typ"\n');
+  writeFileSync(join(folder, "chapter.typ"), "Chapter text from the folder.\n");
+  writeFileSync(join(folder, "fig.png"), Buffer.from(PNG_RED, "base64"));
+  /** Run an item of the sidebar's "Import…" menu. */
+  const importAction = async (action: string) => {
+    await page.click(".import-button");
+    await page.waitForSelector(`.action-menu:popover-open [data-action=${action}]`, { timeout: 5_000 });
+    await page.click(`.action-menu:popover-open [data-action=${action}]`);
+  };
+  const [folderChooser] = await Promise.all([page.waitForFileChooser(), importAction("folder")]);
+  await folderChooser.accept([folder]);
+  /** Wait for a successful compile whose source passes `check`; returns the source. */
+  const compiled = async (check: string, what: string) => {
+    try {
+      return String(
+        await (
+          await page.waitForFunction(
+            (needle) => {
+              const src = document.querySelector(".source pre")?.textContent ?? "";
+              const ok = /^Compiled in/.test(document.querySelector(".status")?.textContent ?? "") && !document.querySelector(".diagnostics");
+              return ok && src.includes(needle) ? src : false;
+            },
+            { timeout: 20_000 },
+            check,
+          )
+        ).jsonValue(),
+      );
+    } catch (error) {
+      const diagnostics = await page.$eval(".diagnostics", (e) => e.textContent).catch(() => "none");
+      throw new Error(`${what}: ${error} (status: ${await status()}; diagnostics: ${diagnostics})`);
+    }
+  };
+  await compiled('#image("fig.png", width: 2cm)', "opened folder");
+  const opened = await page.$eval("[aria-current=page]", (e) => e.textContent?.trim());
+  if (opened !== "Field notes") throw new Error(`opened folder page is "${opened}"`);
+  const shownImage = () => page.$$eval(".editor div[data-image-view] > img", (imgs) => imgs.map((i) => (i as HTMLImageElement).src.slice(0, 5)));
+  await page.waitForFunction(() => (document.querySelector(".editor div[data-image-view] > img") as HTMLImageElement | null)?.complete, { timeout: 5_000 });
+  if ((await shownImage()).join() !== "blob:") throw new Error(`folder image not shown: ${await shownImage()}`);
+  await page.waitForFunction(() => document.querySelector(".announcer")?.textContent === "Imported Field notes with 2 files", { timeout: 5_000 });
+  console.log("importing a folder works (main.typ + image + chapter, announced)");
+
+  // Paste an image file, then drop one: both are stored with the page.
+  const putImage = (type: "paste" | "drop", base64: string, name: string) =>
+    page.$eval(
+      ".editor .tiptap",
+      (el, type, base64, name) => {
+        const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+        const data = new DataTransfer();
+        data.items.add(new File([bytes], name, { type: "image/png" }));
+        const box = el.lastElementChild?.getBoundingClientRect() ?? el.getBoundingClientRect();
+        const event =
+          type === "paste"
+            ? new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })
+            : new DragEvent("drop", { dataTransfer: data, clientX: box.left + 5, clientY: box.bottom - 2, bubbles: true, cancelable: true });
+        el.dispatchEvent(event);
+      },
+      type,
+      base64,
+      name,
+    );
+  await page.click(".editor .tiptap h1");
+  await page.keyboard.press("End");
+  await putImage("paste", PNG_BLUE, "image.png");
+  await compiled('#image("assets/image.png")', "pasted image");
+  await putImage("drop", PNG_GREEN, "dropped photo.png");
+  await compiled('#image("assets/dropped-photo.png")', "dropped image");
+
+  // The slash menu's Image item opens the file chooser.
+  await page.click(".editor .tiptap h1");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/image");
+  await page.waitForSelector("#slash-menu [role=option]", { timeout: 5_000 });
+  const pickedPath = join(project, "picked.png");
+  writeFileSync(pickedPath, Buffer.from(PNG_RED, "base64"));
+  const [imageChooser] = await Promise.all([page.waitForFileChooser(), page.keyboard.press("Enter")]);
+  await imageChooser.accept([pickedPath]);
+  // Same bytes as the folder's fig.png, but that isn't under assets/: a new path.
+  const withImages = await compiled('#image("assets/picked.png")', "picked image");
+  const images = (await shownImage()).length;
+  if (images !== 4) throw new Error(`expected 4 images in the editor, found ${images}:\n${withImages}`);
+  await page.screenshot({ path: `${shots}/web-images.png` });
+  console.log("images work (paste, drop, slash Image item; stored and compiled)");
+
+  // Export .typ: a page with files downloads as a zip of main.typ and the files.
+  await pageAction("typst");
+  await page.waitForFunction(() => /^Exported Field notes\.zip/.test(document.querySelector(".status")?.textContent ?? ""), { timeout: 10_000 });
+  const zipPath = join(downloads, "Field notes.zip");
+  for (let i = 0; i < 50 && !existsSync(zipPath); i++) await new Promise((r) => setTimeout(r, 100));
+  const entries = Object.keys(unzipSync(readFileSync(zipPath))).sort();
+  const expected = ["assets/dropped-photo.png", "assets/image.png", "assets/picked.png", "chapter.typ", "fig.png", "main.typ"].map((f) => `Field notes/${f}`);
+  if (entries.join() !== expected.join()) throw new Error(`unexpected zip entries: ${entries}`);
+  console.log(`export works (${entries.length} files in Field notes.zip)`);
+
+  // The files survive a reload (assets in IndexedDB, paths in the page).
+  await page.reload();
+  await compiled('#image("assets/picked.png")', "reloaded page with files");
+  await page.waitForFunction(() => document.querySelectorAll(".editor div[data-image-view] > img").length === 4, { timeout: 10_000 });
+  console.log("page files survive a reload");
+
+  // Import the exported zip: a second "Field notes" page with all the files.
+  const pagesBefore = await page.$$eval(".page-link", (links) => links.length);
+  const [zipChooser] = await Promise.all([page.waitForFileChooser(), importAction("files")]);
+  await zipChooser.accept([zipPath]);
+  await page.waitForFunction(() => document.querySelector(".announcer")?.textContent === "Imported Field notes with 5 files", { timeout: 10_000 });
+  await compiled('#image("assets/picked.png")', "imported zip");
+  await page.waitForFunction(() => document.querySelectorAll(".editor div[data-image-view] > img").length === 4, { timeout: 10_000 });
+  const pagesAfter = await page.$$eval(".page-link", (links) => links.length);
+  if (pagesAfter !== pagesBefore + 1) throw new Error(`the zip import didn't make one new page (${pagesBefore} → ${pagesAfter})`);
+  console.log("importing the exported zip works (round trip)");
+
+  // Drop a .typ file and its image on the sidebar: another new page.
+  await page.$eval(
+    "#sidebar",
+    (el, png) => {
+      const data = new DataTransfer();
+      data.items.add(new File(['= Dropped\n\n#image("pic.png")\n'], "dropped.typ", { type: "" }));
+      data.items.add(new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], "pic.png", { type: "image/png" }));
+      const options = { dataTransfer: data, bubbles: true, cancelable: true };
+      el.dispatchEvent(new DragEvent("dragenter", options));
+      el.dispatchEvent(new DragEvent("dragover", options));
+      (window as unknown as { dropOptions: DragEventInit }).dropOptions = options;
+    },
+    PNG_GREEN,
+  );
+  // Vue applies the highlight on its next render.
+  await page.waitForSelector("#sidebar[data-file-drop]", { timeout: 2_000 });
+  await page.$eval("#sidebar", (el) =>
+    el.dispatchEvent(new DragEvent("drop", (window as unknown as { dropOptions: DragEventInit }).dropOptions)),
+  );
+  await page.waitForFunction(() => document.querySelector(".announcer")?.textContent === "Imported dropped with 1 file", { timeout: 10_000 });
+  await compiled('#image("pic.png")', "dropped .typ");
+  if (await page.$("#sidebar[data-file-drop]")) throw new Error("the drop highlight stayed on");
+  console.log("dropping files on the sidebar imports them");
 
   const errors = logs.filter((l) => l.startsWith("error") || l.startsWith("pageerror"));
   if (first < 1 || errors.length) {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The sidebar: new page / folder / from template, then Starred, Recent and
+ * The sidebar: new page / folder / from template / import, then Starred, Recent and
  * the page tree. Expanded tree nodes are remembered per viewer; the
  * containers of the open page are always expanded.
  *
@@ -19,12 +19,28 @@ import {
   useTemplateRef,
   watch,
 } from "vue";
+import { pickFiles } from "../../utils/pickFiles";
+import { type ImportEntry, entriesFromFiles } from "../../utils/projectFiles";
+import ActionMenu, { type MenuItem } from "../ui/ActionMenu.vue";
 import Icon from "../ui/Icon.vue";
 import { PageTreeKey } from "./context";
 import TreeNode from "./TreeNode.vue";
 
 const appVersion = __APP_VERSION__;
 const appBuild = __APP_BUILD__;
+
+const importItems: MenuItem[] = [
+  { id: "files", label: "Typst file, .zip or files…" },
+  { id: "folder", label: "Folder…" },
+];
+/** Files a document may use, offered next to `.typ` and `.zip` in the chooser. */
+const IMPORT_ACCEPT = ".typ,.zip,.bib,.yml,.yaml,.csv,.json,.toml,.txt,.xml,.svg,image/*";
+
+/** The chooser opens within the menu click (browsers require a user action). */
+async function onImport(kind: string) {
+  const files = await pickFiles(kind === "folder" ? { directory: true } : { accept: IMPORT_ACCEPT, multiple: true });
+  if (files.length) emit("import", entriesFromFiles(files));
+}
 
 const props = defineProps<{
   pages: readonly PageMeta[];
@@ -36,6 +52,8 @@ const emit = defineEmits<{
   open: [id: string];
   add: [parentId: string | null, kind: "page" | "folder"];
   fromTemplate: [];
+  /** Files chosen with "Import…", to import as a new page. */
+  import: [entries: ImportEntry[]];
   rename: [id: string, title: string];
   star: [id: string, starred: boolean];
   remove: [id: string];
@@ -415,6 +433,14 @@ provide(PageTreeKey, {
     >
       <Icon name="template" /> From template
     </button>
+    <ActionMenu
+      label="Import"
+      :items="importItems"
+      trigger-class="side-button import-button flex min-h-8 w-full min-w-0 justify-start gap-2 rounded-md px-2 py-1 text-start text-muted"
+      @select="onImport"
+    >
+      <template #trigger><Icon name="open" /> Import…</template>
+    </ActionMenu>
   </div>
 
   <section

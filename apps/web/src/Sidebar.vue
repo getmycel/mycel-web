@@ -101,12 +101,7 @@ function onAdd(parentId: string | null, kind: "page" | "folder") {
     <h2 id="starred-heading" class="side-heading">Starred</h2>
     <ul class="flat-list">
       <li v-for="p in starred" :key="p.id">
-        <button
-          type="button"
-          class="tree-link"
-          :aria-current="p.id === currentId ? 'page' : undefined"
-          @click="emit('open', p.id)"
-        >
+        <button type="button" class="tree-link" @click="emit('open', p.id)">
           <Icon :name="p.kind === 'folder' ? 'folder' : 'page'" />
           <span class="tree-title">{{ p.title || "Untitled" }}</span>
         </button>
@@ -118,12 +113,7 @@ function onAdd(parentId: string | null, kind: "page" | "folder") {
     <h2 id="recent-heading" class="side-heading">Recent</h2>
     <ul class="flat-list">
       <li v-for="p in recent" :key="p.id">
-        <button
-          type="button"
-          class="tree-link recent-link"
-          :aria-current="p.id === currentId ? 'page' : undefined"
-          @click="emit('open', p.id)"
-        >
+        <button type="button" class="tree-link recent-link" @click="emit('open', p.id)">
           <Icon name="page" />
           <span class="tree-title">{{ p.title || "Untitled" }}</span>
         </button>

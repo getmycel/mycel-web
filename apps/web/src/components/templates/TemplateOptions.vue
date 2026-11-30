@@ -9,6 +9,7 @@
 import { type TemplateAttr, unwrapContent, wrapContent } from "@mycel/editor";
 import type { FunctionInfo } from "@mycel/engine";
 import { computed, ref, useId } from "vue";
+import type { OptionParam } from "../../default-template";
 
 const props = defineProps<{
   template: TemplateAttr;
@@ -25,6 +26,10 @@ interface Field {
   multiline: boolean;
   /** The default as shown to the user (without brackets for text fields). */
   shownDefault: string | null;
+  /** One line on what it does, when the template says. */
+  docs?: string;
+  /** Typical values, offered while typing. */
+  suggestions?: readonly string[];
 }
 
 const id = useId();
@@ -39,7 +44,7 @@ const fields = ref<Field[]>([]);
 
 const params = computed(() =>
   (props.signature?.params ?? []).filter(
-    (p): p is typeof p & { name: string } => p.kind === "named" && p.name !== null,
+    (p: OptionParam): p is OptionParam & { name: string } => p.kind === "named" && p.name !== null,
   ),
 );
 
@@ -59,6 +64,8 @@ function open() {
       mode: text ? "text" : "code",
       multiline: display.length > 60 || display.includes("\n"),
       shownDefault: text && defaultText !== undefined ? defaultText : p.default,
+      docs: p.docs,
+      suggestions: p.suggestions,
     } satisfies Field;
   });
   values.value = shown;
@@ -96,14 +103,28 @@ defineExpose({ open });
   >
     <form method="dialog">
       <h1 :id="`${id}-title`" class="m-0 mb-1 text-xl">Template options</h1>
-      <p class="template-package m-0 mb-4 text-muted">
+      <p class="template-package m-0 mb-2 text-muted">
         <code class="font-mono text-[0.9em]">#show: {{ template.name }}.with(..)</code> <template v-if="template.package">from <code class="font-mono text-[0.9em]">{{ template.package }}</code></template><template v-else>(Mycel's default template)</template>
       </p>
       <p v-if="!signature" role="status">Loading the template's parameters…</p>
       <p v-else-if="!params.length">This template has no named options.</p>
       <p v-if="signature?.docs" class="template-docs m-0 mb-4 text-muted">{{ signature.docs.split("\n")[0] }}</p>
-      <div v-for="(f, i) in fields" :key="f.name" class="field mb-4 flex flex-col gap-1" :data-mode="f.mode">
-        <label :for="`${id}-${i}`" class="font-semibold">{{ f.name }}</label>
+      <!-- One row per option: name and help on the left, the value on the
+           right, as wide as its value. Prose (content) options get a full row. -->
+      <div
+        v-for="(f, i) in fields"
+        :key="f.name"
+        class="field grid items-center gap-x-4 gap-y-1 border-t border-line py-2.5"
+        :class="f.mode === 'text' || f.multiline ? '' : 'grid-cols-[minmax(0,1fr)_auto]'"
+        :data-mode="f.mode"
+      >
+        <div class="min-w-0">
+          <label :for="`${id}-${i}`" class="block font-semibold">{{ f.name }}</label>
+          <small :id="`${id}-${i}-hint`" class="hint block text-[0.85rem] text-muted">
+            {{ f.docs ?? (f.mode === "text" ? "Text with Typst markup (*bold*, _emphasis_)." : "") }}
+            <template v-if="f.shownDefault">Default: <code class="font-mono text-[0.9em]">{{ f.shownDefault }}</code></template>
+          </small>
+        </div>
         <!-- Text fields hold prose, so keep the browser's text correction. -->
         <textarea
           v-if="f.multiline"
@@ -125,15 +146,21 @@ defineExpose({ open });
           type="text"
           enterkeyhint="done"
           :autofocus="i === 0"
+          :placeholder="f.mode === 'code' ? (f.shownDefault ?? undefined) : undefined"
+          :list="f.suggestions ? `${id}-${i}-list` : undefined"
+          :size="f.mode === 'code' ? 10 : undefined"
           v-bind="f.mode === 'code' ? { autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' } : {}"
           :aria-describedby="`${id}-${i}-hint`"
-          class="min-h-target rounded-md border border-muted bg-canvas px-2 py-1.5 text-[max(1rem,1em)] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          :class="f.mode === 'text' ? '[font-family:inherit]' : 'font-mono'"
+          class="min-h-target rounded-md border border-muted bg-canvas px-2 py-1.5 text-[max(1rem,1em)] text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          :class="
+            f.mode === 'text'
+              ? '[font-family:inherit]'
+              : 'min-w-[8ch] max-w-[min(18rem,60vw)] justify-self-end font-mono [field-sizing:content]'
+          "
         />
-        <small :id="`${id}-${i}-hint`" class="hint text-[0.85rem] text-muted">
-          {{ f.mode === "text" ? "Text with Typst markup (*bold*, _emphasis_)." : "Typst code." }}
-          <template v-if="f.shownDefault">Default: <code class="font-mono text-[0.9em]">{{ f.shownDefault }}</code></template>
-        </small>
+        <datalist v-if="f.suggestions" :id="`${id}-${i}-list`">
+          <option v-for="s in f.suggestions" :key="s" :value="s" />
+        </datalist>
       </div>
       <p class="hint text-[0.85rem] text-muted">Leave a field empty for the template's default.</p>
       <div class="dialog-actions mt-4 flex justify-end gap-2">

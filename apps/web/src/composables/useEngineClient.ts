@@ -1,0 +1,112 @@
+/**
+ * The UI connection to the compile engine. Owns the render debounce, the
+ * sequence numbers that discard stale compiles, and the last compile's state.
+ */
+import type { BlockDoc, Diagnostic } from "@mycel/engine";
+import { computed, shallowRef, type ComputedRef, type Ref } from "vue";
+import { connectEngine, type EngineConnection } from "../connect";
+import type { FromWorker, ToWorker } from "../protocol";
+
+export type EngineBackend = "native" | "wasm";
+
+export type RenderedMessage = Extract<FromWorker, { type: "rendered" }>;
+
+export interface EngineClient {
+  send(message: ToWorker): void;
+  /** Register the root's message handler; later registrations replace earlier ones. */
+  subscribe(handler: (message: FromWorker) => void | Promise<void>): void;
+  /** Compile the document shortly after the caller stops changing it. */
+  scheduleRender(getDoc: () => BlockDoc | undefined, delay?: number): void;
+  /** Apply a render result unless a newer compile has superseded it. */
+  handleRendered(message: RenderedMessage): boolean;
+  /** Resolve the promise first-run imports and benchmarks wait for. */
+  markReady(backend: EngineBackend): void;
+  close(): void;
+  status: Ref<string>;
+  pages: Ref<string[]>;
+  diagnostics: Ref<Diagnostic[]>;
+  source: Ref<string>;
+  pending: Ref<number>;
+  millis: Ref<number>;
+  errors: ComputedRef<Diagnostic[]>;
+  backend: Promise<EngineBackend>;
+}
+
+/** Create the engine client and start the connection. */
+export function useEngineClient(): EngineClient {
+  const status = shallowRef("Loading engine…");
+  const pages = shallowRef<string[]>([]);
+  const diagnostics = shallowRef<Diagnostic[]>([]);
+  const source = shallowRef("");
+  const pending = shallowRef(0);
+  const millis = shallowRef(0);
+  const errors = computed(() =>
+    diagnostics.value.filter((d) => d.severity === "error"),
+  );
+
+  let resolveBackend!: (backend: EngineBackend) => void;
+  const backend = new Promise<EngineBackend>((resolve) => {
+    resolveBackend = resolve;
+  });
+
+  let handler: ((message: FromWorker) => void | Promise<void>) | undefined;
+  const connection: EngineConnection = connectEngine((message) => {
+    void handler?.(message);
+  });
+
+  function send(message: ToWorker) {
+    connection.send(message);
+  }
+
+  function subscribe(next: (message: FromWorker) => void | Promise<void>) {
+    handler = next;
+  }
+
+  let seq = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function scheduleRender(getDoc: () => BlockDoc | undefined, delay = 120) {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const doc = getDoc();
+      if (!doc) return;
+      send({ type: "render", seq: ++seq, doc });
+    }, delay);
+  }
+
+  function handleRendered(message: RenderedMessage): boolean {
+    if (message.seq !== seq) return false;
+    // Keep the last good preview while the document has errors.
+    if (message.ok) pages.value = message.pages;
+    diagnostics.value = message.diagnostics;
+    source.value = message.source;
+    pending.value = message.pending;
+    millis.value = message.millis;
+    status.value =
+      message.pending > 0
+        ? `Fetching ${message.pending}…`
+        : `Compiled in ${message.millis} ms`;
+    return true;
+  }
+
+  function close() {
+    clearTimeout(timer);
+    connection.close();
+  }
+
+  return {
+    send,
+    subscribe,
+    scheduleRender,
+    handleRendered,
+    markReady: resolveBackend,
+    close,
+    status,
+    pages,
+    diagnostics,
+    source,
+    pending,
+    millis,
+    errors,
+    backend,
+  };
+}

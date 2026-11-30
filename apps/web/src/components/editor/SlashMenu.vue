@@ -1,0 +1,46 @@
+<script setup lang="ts">
+/** Popup for the editor's slash menu; the plugin owns filtering and keys. */
+import { runSlashItem, type SlashMenuState } from "@mycel/editor";
+import type { Editor } from "@tiptap/vue-3";
+import { nextTick, watch } from "vue";
+
+const props = defineProps<{
+  state: SlashMenuState;
+  position: { left: number; top: number };
+  editor: Editor;
+}>();
+
+// Keep the highlighted item visible while arrowing through a scrolled list.
+watch(
+  () => props.state.active,
+  (active) =>
+    nextTick(() =>
+      document
+        .getElementById(`slash-menu-${active}`)
+        ?.scrollIntoView({ block: "nearest" }),
+    ),
+);
+</script>
+
+<template>
+  <ul
+    id="slash-menu"
+    class="fixed z-10 m-0 max-h-72 min-w-56 overflow-auto rounded-lg border border-line bg-surface p-1 text-ink shadow-lg"
+    role="listbox"
+    aria-label="Insert block"
+    :style="{ left: `${props.position.left}px`, top: `${props.position.top}px` }"
+  >
+    <li
+      v-for="(item, i) in props.state.items"
+      :id="`slash-menu-${i}`"
+      :key="item.id"
+      class="flex cursor-pointer items-center justify-between gap-4 rounded px-2 py-1"
+      :class="{ 'bg-accent text-canvas': i === props.state.active }"
+      role="option"
+      :aria-selected="i === props.state.active"
+      @mousedown.prevent="runSlashItem(props.editor, item)"
+    >
+      <span>{{ item.label }}</span><kbd class="font-mono text-xs opacity-75">{{ item.hint }}</kbd>
+    </li>
+  </ul>
+</template>

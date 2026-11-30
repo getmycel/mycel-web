@@ -1,4 +1,5 @@
 import { appendFileSync, writeFileSync } from "node:fs";
+import tailwindcss from "@tailwindcss/vite";
 import vue from "@vitejs/plugin-vue";
 import { type Plugin, defineConfig } from "vite";
 
@@ -11,8 +12,10 @@ const benchSink = (): Plugin => ({
       let body = "";
       req.on("data", (chunk) => (body += chunk));
       req.on("end", () => {
-        if (req.url?.includes("selftest")) writeFileSync("selftest-results.json", body);
-        else if (req.url?.includes("source")) writeFileSync("bench-source.typ", body);
+        if (req.url?.includes("selftest"))
+          writeFileSync("selftest-results.json", body);
+        else if (req.url?.includes("source"))
+          writeFileSync("bench-source.typ", body);
         else appendFileSync("bench-results.jsonl", `${body}\n`);
         res.end("ok");
       });
@@ -21,7 +24,7 @@ const benchSink = (): Plugin => ({
 });
 
 export default defineConfig({
-  plugins: [vue(), benchSink()],
+  plugins: [vue(), benchSink(), tailwindcss()],
   worker: { format: "es" },
   // Fixed: the Tauri shell (`devUrl`) and the e2e scripts expect this port.
   server: {

@@ -88,17 +88,22 @@ defineExpose({ open });
 </script>
 
 <template>
-  <dialog ref="dialog" class="template-options" :aria-labelledby="`${id}-title`" @close="onClose">
+  <dialog
+    ref="dialog"
+    class="template-options max-h-[calc(100dvh-2rem)] w-[min(36rem,calc(100vw-2rem))] overflow-auto rounded-xl border border-line bg-surface p-5 text-ink [&:modal]:[overscroll-behavior:contain] [&::backdrop]:overflow-hidden [&::backdrop]:bg-black/40 [&::backdrop]:[overscroll-behavior:contain]"
+    :aria-labelledby="`${id}-title`"
+    @close="onClose"
+  >
     <form method="dialog">
-      <h1 :id="`${id}-title`">Template options</h1>
-      <p class="template-package">
-        <code>#show: {{ template.name }}.with(..)</code> from <code>{{ template.package }}</code>
+      <h1 :id="`${id}-title`" class="m-0 mb-1 text-xl">Template options</h1>
+      <p class="template-package m-0 mb-4 text-muted">
+        <code class="font-mono text-[0.9em]">#show: {{ template.name }}.with(..)</code> from <code class="font-mono text-[0.9em]">{{ template.package }}</code>
       </p>
       <p v-if="!signature" role="status">Loading the template's parameters…</p>
       <p v-else-if="!params.length">This template has no named options.</p>
-      <p v-if="signature?.docs" class="template-docs">{{ signature.docs.split("\n")[0] }}</p>
-      <div v-for="(f, i) in fields" :key="f.name" class="field" :data-mode="f.mode">
-        <label :for="`${id}-${i}`">{{ f.name }}</label>
+      <p v-if="signature?.docs" class="template-docs m-0 mb-4 text-muted">{{ signature.docs.split("\n")[0] }}</p>
+      <div v-for="(f, i) in fields" :key="f.name" class="field mb-4 flex flex-col gap-1" :data-mode="f.mode">
+        <label :for="`${id}-${i}`" class="font-semibold">{{ f.name }}</label>
         <!-- Text fields hold prose, so keep the browser's text correction. -->
         <textarea
           v-if="f.multiline"
@@ -109,6 +114,8 @@ defineExpose({ open });
           :autofocus="i === 0"
           v-bind="f.mode === 'code' ? { autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' } : {}"
           :aria-describedby="`${id}-${i}-hint`"
+          class="min-h-target resize-y rounded-md border border-muted bg-canvas px-2 py-1.5 text-[max(1rem,1em)] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          :class="f.mode === 'text' ? '[font-family:inherit]' : 'font-mono'"
         />
         <input
           v-else
@@ -120,16 +127,31 @@ defineExpose({ open });
           :autofocus="i === 0"
           v-bind="f.mode === 'code' ? { autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' } : {}"
           :aria-describedby="`${id}-${i}-hint`"
+          class="min-h-target rounded-md border border-muted bg-canvas px-2 py-1.5 text-[max(1rem,1em)] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          :class="f.mode === 'text' ? '[font-family:inherit]' : 'font-mono'"
         />
-        <small :id="`${id}-${i}-hint`" class="hint">
+        <small :id="`${id}-${i}-hint`" class="hint text-[0.85rem] text-muted">
           {{ f.mode === "text" ? "Text with Typst markup (*bold*, _emphasis_)." : "Typst code." }}
-          <template v-if="f.shownDefault">Default: <code>{{ f.shownDefault }}</code></template>
+          <template v-if="f.shownDefault">Default: <code class="font-mono text-[0.9em]">{{ f.shownDefault }}</code></template>
         </small>
       </div>
-      <p class="hint">Leave a field empty for the template's default.</p>
-      <div class="dialog-actions">
-        <button type="submit" value="cancel" formnovalidate>Cancel</button>
-        <button type="submit" value="save" class="primary">Save options</button>
+      <p class="hint text-[0.85rem] text-muted">Leave a field empty for the template's default.</p>
+      <div class="dialog-actions mt-4 flex justify-end gap-2">
+        <button
+          type="submit"
+          value="cancel"
+          formnovalidate
+          class="min-h-target cursor-pointer rounded-md border border-line bg-transparent px-4 py-2 text-ink [font:inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          value="save"
+          class="primary min-h-target cursor-pointer rounded-md border border-accent bg-accent px-4 py-2 text-on-accent [font:inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          Save options
+        </button>
       </div>
     </form>
   </dialog>

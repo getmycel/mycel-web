@@ -1,0 +1,107 @@
+/**
+ * Template header state: the document's template, its function signature,
+ * slash-menu helpers, and the Universe gallery catalog.
+ */
+import { templateFunctionItem, type TemplateAttr } from "@mycel/editor";
+import type { FunctionInfo, TemplateEntry } from "@mycel/engine";
+import type { Editor } from "@tiptap/vue-3";
+import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from "vue";
+import type { FromWorker, ToWorker } from "../protocol";
+
+export interface TemplateState {
+  /** Opaque document attribute: shallow to avoid `postMessage` DataCloneError. */
+  template: ShallowRef<TemplateAttr | null>;
+  functions: ShallowRef<FunctionInfo[]>;
+  signature: ComputedRef<FunctionInfo | undefined>;
+  slashItems: ComputedRef<ReturnType<typeof templateFunctionItem>[]>;
+  catalog: ShallowRef<TemplateEntry[] | undefined>;
+  catalogError: Ref<string | undefined>;
+  /** Sync from the editor and request the package's functions when it changes. */
+  sync(editor: Editor | undefined): void;
+  reset(): void;
+  handleFunctions(message: Extract<FromWorker, { type: "functions" }>): void;
+  handleCatalog(message: Extract<FromWorker, { type: "catalog" }>): void;
+  loadCatalog(): void;
+  saveArgs(args: TemplateAttr["args"], editor: Editor | undefined): void;
+}
+
+/** Create template state with `send` used for function and catalog requests. */
+export function useTemplateState(
+  send: (message: ToWorker) => void,
+): TemplateState {
+  const template = shallowRef<TemplateAttr | null>(null);
+  const functions = shallowRef<FunctionInfo[]>([]);
+  const catalog = shallowRef<TemplateEntry[] | undefined>(undefined);
+  const catalogError = ref<string>();
+
+  const signature = computed(() =>
+    functions.value.find((f) => f.name === template.value?.name),
+  );
+  /** Everything but the template function itself and `_private` names. */
+  const slashItems = computed(() =>
+    functions.value
+      .filter((f) => f.name !== template.value?.name && !f.name.startsWith("_"))
+      .map(templateFunctionItem),
+  );
+
+  function sync(editor: Editor | undefined) {
+    const next =
+      (editor?.state.doc.attrs.template as
+        | TemplateAttr
+        | null
+        | undefined) ?? null;
+    const previous = template.value?.package;
+    template.value = next;
+    if (next?.package === previous) return;
+    functions.value = [];
+    if (next) send({ type: "functions", spec: next.package });
+  }
+
+  function reset() {
+    template.value = null;
+    functions.value = [];
+  }
+
+  function handleFunctions(message: Extract<FromWorker, { type: "functions" }>) {
+    if (message.spec === template.value?.package)
+      functions.value = message.functions;
+  }
+
+  function handleCatalog(message: Extract<FromWorker, { type: "catalog" }>) {
+    if (message.error) catalogError.value = message.error;
+    else catalog.value = message.templates;
+  }
+
+  function loadCatalog() {
+    if (catalog.value || catalogError.value) return;
+    send({ type: "catalog" });
+  }
+
+  function saveArgs(args: TemplateAttr["args"], editor: Editor | undefined) {
+    if (!template.value) return;
+    const updated: TemplateAttr = { ...template.value, args };
+    // `setContent` doesn't touch doc attributes, and y-tiptap won't sync them.
+    editor
+      ?.chain()
+      .command(({ tr }) => {
+        tr.setDocAttribute("template", updated);
+        return true;
+      })
+      .run();
+  }
+
+  return {
+    template,
+    functions,
+    signature,
+    slashItems,
+    catalog,
+    catalogError,
+    sync,
+    reset,
+    handleFunctions,
+    handleCatalog,
+    loadCatalog,
+    saveArgs,
+  };
+}

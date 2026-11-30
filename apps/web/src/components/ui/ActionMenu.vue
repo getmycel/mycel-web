@@ -106,8 +106,12 @@ onMounted(() => {
     :id="`${id}-trigger`"
     ref="trigger"
     type="button"
-    class="menu-trigger"
-    :class="{ 'icon-button': !props.text }"
+    class="menu-trigger inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-ink [font:inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-expanded:bg-[color-mix(in_srgb,var(--text)_10%,transparent)] aria-expanded:text-ink"
+    :class="
+      props.text
+        ? 'min-h-target px-3 py-1'
+        : 'icon-button size-7 p-0 text-muted hover:bg-[color-mix(in_srgb,var(--text)_10%,transparent)] hover:text-ink focus-visible:-outline-offset-2'
+    "
     aria-haspopup="menu"
     :aria-expanded="expanded"
     :aria-label="props.text ? undefined : props.label"
@@ -117,14 +121,27 @@ onMounted(() => {
     <template v-if="props.text">{{ props.text }}</template>
     <Icon v-else name="more" />
   </button>
-  <div :id="`${id}-menu`" ref="menu" class="action-menu" popover="auto" @toggle="onToggle">
-    <div ref="group" v-bind="{ focusgroup: 'menu nomemory' }" :aria-labelledby="`${id}-trigger`" @keydown="onMenuKeydown">
+  <div
+    :id="`${id}-menu`"
+    ref="menu"
+    class="action-menu inset-auto m-0 min-w-48 rounded-lg border border-line bg-surface p-1 text-ink shadow-[0_6px_24px_rgb(0_0_0_/_0.18)] [@supports(position-area:block-end)]:mt-1 [@supports(position-area:block-end)]:[position-area:block-end_span-inline-start] [@supports(position-area:block-end)]:[position-try-fallbacks:flip-block,flip-inline,flip-block_flip-inline] [@supports_not_(position-area:block-end)]:fixed motion-safe:opacity-0 motion-safe:[transition:opacity_0.12s,display_0.12s,overlay_0.12s] motion-safe:[transition-behavior:allow-discrete] motion-safe:[&:popover-open]:opacity-100 motion-safe:[&:popover-open]:starting:opacity-0"
+    popover="auto"
+    @toggle="onToggle"
+  >
+    <div
+      ref="group"
+      v-bind="{ focusgroup: 'menu nomemory' }"
+      class="flex flex-col"
+      :aria-labelledby="`${id}-trigger`"
+      @keydown="onMenuKeydown"
+    >
       <button
         v-for="item in props.items"
         :key="item.id"
         type="button"
         :data-action="item.id"
-        :class="{ danger: item.danger }"
+        class="flex min-h-target cursor-pointer items-center rounded-[5px] border-0 bg-transparent px-2.5 py-1.5 text-start text-ink [font:inherit] hover:bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] focus-visible:bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] focus-visible:outline-none"
+        :class="{ 'text-danger': item.danger }"
         @click="choose(item)"
         @pointermove="($event.currentTarget as HTMLButtonElement).focus({ preventScroll: true })"
       >

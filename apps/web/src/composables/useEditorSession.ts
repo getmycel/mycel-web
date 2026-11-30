@@ -1,0 +1,162 @@
+/**
+ * The Tiptap editor for the currently open page, plus the slash-menu popup
+ * state and the title/template bookkeeping tied to editor updates.
+ */
+import {
+  DocAttrsSync,
+  RevealHighlight,
+  SlashMenu,
+  type SlashItem,
+  type SlashMenuState,
+  type TemplateAttr,
+  mycelExtensions,
+  unwrapContent,
+} from "@mycel/editor";
+import type { BlockDoc } from "@mycel/engine";
+import type { OpenPage } from "@mycel/store";
+import Collaboration from "@tiptap/extension-collaboration";
+import { Editor } from "@tiptap/vue-3";
+import { ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from "vue";
+
+export interface EditorSessionOptions {
+  currentId: Ref<string | undefined>;
+  templateItems: ComputedRef<SlashItem[]>;
+  /** The synced template header, used for a page's automatic title. */
+  getTemplate(): TemplateAttr | null;
+  onTemplateSync(): void;
+  /** Queue a compile; the root supplies the render debounce. */
+  render(delay?: number): void;
+  touch(id: string, title?: string): void;
+}
+
+export interface EditorSession {
+  editor: ShallowRef<Editor | undefined>;
+  slash: Ref<SlashMenuState | undefined>;
+  slashPos: Ref<{ left: number; top: number }>;
+  /** Build an editor on the page's Yjs fragments. */
+  create(page: OpenPage): Editor;
+  destroy(): void;
+  clearSlash(): void;
+  startWithTitle(): void;
+  /** Replace content and its template attribute after an import. */
+  applyImport(doc: BlockDoc, template: unknown): void;
+  autoTitle(): string | undefined;
+}
+
+/** Create an editor session whose callbacks are owned by the root component. */
+export function useEditorSession(options: EditorSessionOptions): EditorSession {
+  const editor = shallowRef<Editor>();
+  const slash = ref<SlashMenuState>();
+  const slashPos = ref({ left: 0, top: 0 });
+  let touchTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /**
+   * The title comes from the template's `title`, else the first heading, else
+   * the first text (there is no separate title field).
+   */
+  function autoTitle(): string | undefined {
+    const ed = editor.value;
+    if (!ed) return undefined;
+    const tpl = options.getTemplate();
+    const titleArg = tpl?.args.find((a) => a.name === "title")?.value;
+    const fromTemplate = titleArg
+      ? unwrapContent(titleArg)?.replace(/[*_`\\]/g, "")
+      : undefined;
+    let heading: string | undefined;
+    let text: string | undefined;
+    ed.state.doc.descendants((node) => {
+      if (heading) return false;
+      const content = node.textContent.trim();
+      if (node.type.name === "heading" && content) heading = content;
+      else if (node.isTextblock && content) text ??= content;
+      return !node.isTextblock;
+    });
+    return (fromTemplate || heading || text)?.slice(0, 80);
+  }
+
+  function touchSoon() {
+    clearTimeout(touchTimer);
+    const id = options.currentId.value;
+    touchTimer = setTimeout(() => {
+      if (id && editor.value && id === options.currentId.value)
+        options.touch(id, autoTitle());
+    }, 500);
+  }
+
+  function create(page: OpenPage): Editor {
+    const created = new Editor({
+      extensions: [
+        ...mycelExtensions({ history: false }),
+        Collaboration.configure({ fragment: page.fragment }),
+        DocAttrsSync.configure({ map: page.attrs }),
+        RevealHighlight,
+        SlashMenu.configure({
+          listboxId: "slash-menu",
+          extraItems: () => options.templateItems.value,
+          onChange: (state) => {
+            slash.value = state;
+            if (state) {
+              const at = created.view.coordsAtPos(state.from);
+              slashPos.value = { left: at.left, top: at.bottom + 4 };
+            }
+          },
+        }),
+      ],
+      onUpdate: ({ transaction }) => {
+        options.onTemplateSync();
+        options.render();
+        // Content and template changes count; Yjs-only bookkeeping doesn't.
+        if (transaction.docChanged) touchSoon();
+      },
+    });
+    editor.value = created;
+    return created;
+  }
+
+  function destroy() {
+    clearTimeout(touchTimer);
+    editor.value?.destroy();
+    editor.value = undefined;
+    slash.value = undefined;
+  }
+
+  function clearSlash() {
+    slash.value = undefined;
+  }
+
+  /** Focus a new page's empty first heading synchronously (Tiptap's focus waits a frame). */
+  function startWithTitle() {
+    const ed = editor.value;
+    if (!ed) return;
+    ed.commands.setContent({
+      type: "doc",
+      content: [{ type: "heading", attrs: { level: 1 } }],
+    });
+    ed.view.focus();
+    ed.commands.setTextSelection(1);
+  }
+
+  function applyImport(doc: BlockDoc, template: unknown) {
+    // `setContent` only replaces the content; document attributes need a step.
+    editor.value
+      ?.chain()
+      .setContent(doc)
+      .command(({ tr }) => {
+        tr.setDocAttribute("template", template);
+        return true;
+      })
+      .run();
+  }
+
+  return {
+    editor,
+    slash,
+    slashPos,
+    create,
+    destroy,
+    clearSlash,
+    startWithTitle,
+    applyImport,
+    autoTitle,
+  };
+}

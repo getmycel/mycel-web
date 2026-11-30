@@ -1,0 +1,182 @@
+/**
+ * The open document: page CRUD, editor/page lifetime and the first-run/import
+ * flow. The root stays a coordinator; this owns the invariants that must hold
+ * when switching, deleting or replacing a page's content.
+ */
+import type { BlockDoc } from "@mycel/engine";
+import type { OpenPage } from "@mycel/store";
+import { nextTick } from "vue";
+import sample from "../sample.typ?raw";
+import type { EngineClient } from "./useEngineClient";
+import type { EditorSession } from "./useEditorSession";
+import type { TemplateState } from "./useTemplateState";
+import type { WorkspaceState } from "./useWorkspace";
+
+export interface DocumentSessionOptions {
+  engine: EngineClient;
+  workspace: WorkspaceState;
+  editor: EditorSession;
+  templates: TemplateState;
+  /** Queue a compile; the root owns the debounce wiring. */
+  render(delay?: number): void;
+}
+
+export interface DocumentSession {
+  /** Open the workspace and start observing its page list. */
+  init(): Promise<void>;
+  /** Open the first remembered page, or create a welcome page on first run. */
+  start(): Promise<void>;
+  switchTo(id: string): Promise<void>;
+  createPage(title?: string, parentId?: string | null): Promise<string | undefined>;
+  addNode(parentId: string | null, kind: "page" | "folder"): Promise<void>;
+  moveNode(id: string, parentId: string | null, beforeId?: string): void;
+  renameNode(id: string, title: string): void;
+  /** Delete without asking; the dialog owner confirms first. */
+  deleteNode(id: string): Promise<void>;
+  newFromTemplate(spec: string): Promise<void>;
+  applyImport(doc: BlockDoc): Promise<void>;
+  dispose(): void;
+}
+
+export function useDocumentSession(options: DocumentSessionOptions): DocumentSession {
+  const { engine, workspace, editor, templates, render } = options;
+  let openPage: OpenPage | undefined;
+  let importTarget: string | undefined;
+  let initPromise: Promise<void> | undefined;
+
+  function init(): Promise<void> {
+    initPromise ??= workspace.init().then(() => {});
+    return initPromise;
+  }
+
+  /** Close the open page and open `id` in a fresh editor. */
+  async function switchTo(id: string) {
+    const ws = workspace.workspace.value;
+    // Folders have no document; the sidebar expands them instead.
+    if (!ws || id === workspace.currentId.value || workspace.get(id)?.kind !== "page") return;
+    editor.destroy();
+    // Saving continues in the background until the old page has let go.
+    void openPage?.close();
+    openPage = undefined;
+    editor.clearSlash();
+    engine.pages.value = [];
+    engine.diagnostics.value = [];
+    engine.source.value = "";
+    templates.reset();
+    workspace.select(id);
+    const page = await ws.openPage(id);
+    if (workspace.currentId.value !== id) return void page.close();
+    openPage = page;
+    editor.create(page);
+    // Document attributes arrive from Yjs right after the editor is built.
+    await nextTick();
+    templates.sync(editor.editor.value);
+    render(0);
+  }
+
+  async function createPage(title?: string, parentId: string | null = null) {
+    const id = workspace.create(title, parentId);
+    if (!id) return undefined;
+    await switchTo(id);
+    return id;
+  }
+
+  /** "+" and "New …" in the sidebar: a page opens, a folder appears in the tree. */
+  async function addNode(parentId: string | null, kind: "page" | "folder") {
+    if (kind === "folder") {
+      workspace.createFolder("New folder", parentId);
+      return;
+    }
+    await createPage(undefined, parentId);
+    editor.startWithTitle();
+  }
+
+  /** Drag-and-drop and the Move commands; the status region says where it went. */
+  function moveNode(id: string, parentId: string | null, beforeId?: string) {
+    const node = workspace.get(id);
+    if (!node) return;
+    if (!workspace.move(id, parentId, beforeId)) {
+      engine.status.value = `Can't move ${node.title} into itself`;
+      return;
+    }
+    const parent = parentId ? workspace.get(parentId)?.title : undefined;
+    const siblings = workspace.children(parentId);
+    const position = siblings.findIndex((p) => p.id === id) + 1;
+    engine.status.value = `Moved ${node.title} to ${parent ? `“${parent}”` : "the top level"}, position ${position} of ${siblings.length}`;
+  }
+
+  /** An empty title makes the page title follow the editor content again. */
+  function renameNode(id: string, title: string) {
+    if (title) return workspace.rename(id, title);
+    const fromContent = id === workspace.currentId.value ? editor.autoTitle() : undefined;
+    workspace.followContent(id, fromContent);
+  }
+
+  async function deleteNode(id: string) {
+    const ws = workspace.workspace.value;
+    const target = workspace.get(id);
+    if (!ws || !target) return;
+    const closesCurrent = !!workspace.currentId.value && ws.isWithin(workspace.currentId.value, id);
+    if (closesCurrent) {
+      editor.destroy();
+      // The page's storage must let go before it can be deleted.
+      await openPage?.close();
+      openPage = undefined;
+      workspace.currentId.value = undefined;
+    }
+    await workspace.remove(id);
+    if (!closesCurrent) return;
+    const next = workspace.recent(1)[0]?.id;
+    if (next) await switchTo(next);
+    else await createPage();
+  }
+
+  async function newFromTemplate(spec: string) {
+    const name = /^@[^/]+\/([^:]+):/.exec(spec)?.[1];
+    importTarget = await createPage(name);
+    engine.status.value = `Loading ${spec}…`;
+    engine.send({ type: "newFromTemplate", spec });
+  }
+
+  async function applyImport(doc: BlockDoc) {
+    const target = importTarget;
+    importTarget = undefined;
+    if (target && target !== workspace.currentId.value) await switchTo(target);
+    const template = (doc.attrs as { template?: unknown } | undefined)?.template ?? null;
+    editor.applyImport(doc, template);
+    templates.sync(editor.editor.value);
+    render(0);
+  }
+
+  async function start() {
+    await init();
+    const remembered = workspace.lastPage();
+    const first = workspace.recent(1)[0]?.id;
+    if (remembered && workspace.get(remembered)) await switchTo(remembered);
+    else if (first) await switchTo(first);
+    else {
+      importTarget = await createPage("Welcome");
+      await engine.backend;
+      engine.send({ type: "import", source: sample });
+    }
+  }
+
+  function dispose() {
+    editor.destroy();
+    void openPage?.close();
+  }
+
+  return {
+    init,
+    start,
+    switchTo,
+    createPage,
+    addNode,
+    moveNode,
+    renameNode,
+    deleteNode,
+    newFromTemplate,
+    applyImport,
+    dispose,
+  };
+}

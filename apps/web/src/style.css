@@ -1,3 +1,5 @@
+@import "tailwindcss";
+
 :root {
   /* Raw light/dark values, combined below. */
   --bg-light: #f6f5f2;          --bg-dark: #17181b;
@@ -38,360 +40,176 @@
   font-family: system-ui, sans-serif;
 }
 
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); overflow-wrap: break-word; }
-#app { display: grid; grid-template-rows: auto 1fr; height: 100dvh; }
+@theme inline {
+  --color-canvas: var(--bg);
+  --color-surface: var(--surface);
+  --color-ink: var(--text);
+  --color-muted: var(--muted);
+  --color-line: var(--border);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger);
+  --spacing-target: var(--target-size);
+  --breakpoint-shell: 50rem;
+}
 
-.appbar {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem;
-  /* Clear notches and system bars when drawn edge to edge (mobile, Tauri). */
-  padding-block: max(0.5rem, env(safe-area-inset-top, 0px)) 0.5rem;
-  padding-inline: max(1rem, env(safe-area-inset-left, 0px)) max(1rem, env(safe-area-inset-right, 0px));
-  border-bottom: 1px solid var(--border); background: var(--surface);
+@layer base {
+  * { box-sizing: border-box; }
+  /* Tailwind's preflight uses 1.5; the original demo used the browser default. */
+  html { line-height: normal; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    overflow-wrap: break-word;
+  }
+  #app { display: grid; grid-template-rows: auto 1fr; height: 100dvh; }
 }
-.brand { color: var(--accent); }
-.modes { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 8px; }
-.modes button {
-  min-block-size: var(--target-size); min-inline-size: var(--target-size);
-  border: 1px solid transparent; border-radius: 6px; padding: 0.25rem 0.8rem;
-  background: transparent; color: inherit; font: inherit; cursor: pointer;
+
+@layer components {
+  .icon-button {
+    display: inline-grid; place-items: center; flex: none;
+    inline-size: 1.75rem; block-size: 1.75rem; padding: 0;
+    border: 0; border-radius: 5px; background: transparent;
+    color: var(--muted); cursor: pointer;
+  }
+
+  /* Quiet tree and sidebar rows: no borders, a soft hover, the open page tinted. */
+  :is(.side-button, .tree-link, .icon-button, .crumb):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  @media (hover: hover) {
+    .side-button:hover, .tree-link:hover, .tree-row:hover {
+      background: color-mix(in srgb, var(--text) 6%, transparent);
+    }
+    .icon-button:hover {
+      background: color-mix(in srgb, var(--text) 10%, transparent);
+      color: var(--text);
+    }
+  }
+  /* Only the tree marks the open page (Starred and Recent are shortcuts), across the whole row. */
+  .tree-row:has(> .tree-link[aria-current="page"]) {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+  .tree-row .tree-link:hover { background: transparent; }
+  .tree-link[aria-current="page"] { font-weight: 600; }
+
+  /* Disclosure turns when expanded; honour reduced motion. */
+  .disclosure .icon { transition: rotate 0.15s; }
+  .disclosure[aria-expanded="true"] .icon { rotate: 90deg; }
+  @media (prefers-reduced-motion: reduce) {
+    .disclosure .icon { transition: none; }
+  }
+
+  /* Row actions appear on hover and focus; touch screens always show them. */
+  .tree-actions { opacity: 0; }
+  .tree-row:is(:hover, :focus-within) .tree-actions,
+  .tree-actions:has([aria-expanded="true"]) { opacity: 1; }
+  @media (hover: none) { .tree-actions { opacity: 1; } }
+
+  /* Dragging tree items: the source dims in place, a fixed line marks the gap
+     it will go into (or an outline the row it will go inside). */
+  .tree {
+    --drop-marker-color: var(--accent);
+    &[data-drop="line"]::before {
+      content: ""; position: fixed; pointer-events: none; z-index: 1;
+      left: var(--drop-x); top: calc(var(--drop-y) - 1px); inline-size: var(--drop-w); block-size: 2px;
+      border-radius: 1px; background: var(--drop-marker-color);
+    }
+  }
+  .tree-row.drag-source { opacity: 0.45; }
+  .tree-row.drop-inside {
+    box-shadow: inset 0 0 0 2px var(--drop-marker-color, var(--accent));
+  }
+  .tree-row[data-id] .tree-link { -webkit-user-select: none; user-select: none; }
+  .tree-dragging, .tree-dragging * { cursor: grabbing !important; }
+
+  /* The document: a readable column; its first heading is the page's title. */
+  .editor .tiptap { outline: none; max-width: 70ch; margin-inline: auto; line-height: 1.55; }
+  .editor .tiptap :is(h1, h2, h3) { text-wrap: balance; }
+  .editor .tiptap :is(p, li) { text-wrap: pretty; }
+  .editor :where(a, code) { overflow-wrap: anywhere; }
+  /* An empty first heading is the page's title-to-be. */
+  .editor .tiptap > h1:first-child:has(> br.ProseMirror-trailingBreak:only-child)::before {
+    content: "Untitled"; float: inline-start; block-size: 0; color: var(--muted); opacity: 0.6; pointer-events: none;
+  }
+  .editor .tiptap ul[data-type="taskList"] { list-style: none; padding-inline-start: 0.25rem; }
+  /* Baseline alignment keeps the checkbox on the text's first line, whatever
+     the paragraph's margin. */
+  .editor .tiptap ul[data-type="taskList"] li { display: flex; gap: 0.5rem; align-items: baseline; }
+  .editor .tiptap ul[data-type="taskList"] li > label { flex: none; }
+  .editor .tiptap ul[data-type="taskList"] li > div { flex: 1; min-inline-size: 0; }
+  .editor .tiptap ul[data-type="taskList"] li > div > p { margin-block: 0.25em; }
+
+  /* Source and function node views injected by @mycel/editor. */
+  .editor .source-display {
+    font: 0.95em/1.4 ui-monospace, monospace; color: var(--accent);
+    background: none; border: 0; padding: 0 0.15em; border-radius: 4px; cursor: text; text-align: inherit;
+  }
+  .editor .source-display:hover,
+  .editor .ProseMirror-selectednode > .source-display {
+    background: var(--surface-2, rgb(127 127 127 / 0.15));
+  }
+  .editor .source-display:focus-visible { outline: 2px solid var(--accent); }
+  .editor .source-display.is-empty { color: var(--muted); font-style: italic; }
+  .editor div[data-source-view] { margin-block: 0.75rem; }
+  .editor div[data-source-view] > .source-display { display: block; inline-size: 100%; white-space: pre-wrap; }
+  .editor div[data-source-view="mathBlock"] > .source-display { text-align: center; padding: 0.5rem; }
+  .editor div[data-source-view="rawTypst"] > .source-display {
+    font-size: 0.8rem; color: var(--muted); border-inline-start: 3px solid var(--border);
+    border-radius: 0; padding-inline-start: 0.75rem;
+  }
+  /* Auto-growing source editor (field-sizing is a progressive enhancement). */
+  .editor .source-field {
+    field-sizing: content; height: auto; resize: none;
+    font: 0.95em/1.4 ui-monospace, monospace; color: inherit; background: var(--surface);
+    border: 1px solid var(--accent); border-radius: 4px; padding: 0.2em 0.4em;
+  }
+  .editor span[data-source-view] > .source-field {
+    width: auto; min-inline-size: 6ch; max-inline-size: 100%; vertical-align: baseline;
+  }
+  .editor div[data-source-view] > .source-field {
+    display: block; width: 100%; min-block-size: 2lh; max-block-size: 20lh;
+  }
+  .editor section[data-function-block] {
+    border: 1px dashed var(--border); border-radius: 6px; padding: 0.25rem 0.75rem; margin-block: 0.75rem;
+  }
+  .editor .function-call {
+    font: 0.75rem ui-monospace, monospace; color: var(--muted); background: none; border: 0; padding: 0.1rem 0;
+    cursor: pointer; text-align: start; overflow-wrap: anywhere;
+  }
+  .editor .function-call:hover { color: var(--accent); }
+  .editor .function-call:focus-visible { outline: 2px solid var(--accent); }
+  .editor .function-form { display: grid; gap: 0.4rem; padding-block: 0.4rem; font-size: 0.85rem; }
+  .editor .function-form input {
+    font: 0.85rem ui-monospace, monospace; color: inherit; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 4px; padding: 0.2rem 0.4rem; min-inline-size: 0;
+  }
+  .editor .function-form input:user-invalid { border-color: var(--danger); }
+  .editor .function-args { display: grid; gap: 0.3rem; margin: 0; padding: 0; list-style: none; }
+  .editor .function-args li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; gap: 0.3rem; }
+  .editor .function-actions { display: flex; gap: 0.4rem; justify-content: flex-end; }
+
+  /* Click-to-block: the block a preview click landed on fades from a tint.
+     A colour change, not motion, so it also runs with reduced motion. */
+  .editor .mycel-revealed { border-radius: 4px; animation: mycel-reveal 1.6s ease-out; }
+  @keyframes mycel-reveal {
+    from { background-color: color-mix(in srgb, var(--accent) 28%, transparent); }
+    to { background-color: transparent; }
+  }
+
 }
-@media (hover: hover) {
-  .modes button:hover:not([aria-pressed="true"]) { border-color: var(--border); }
+
+/* ProseMirror injects an unlayered `.ProseMirror-hideselection *` rule, and
+   unlayered CSS wins over Tailwind's layers. Keep these overrides unlayered so
+   a focused node-view field still shows its caret and selection. */
+.ProseMirror-hideselection :is(input, textarea) { caret-color: auto; }
+.ProseMirror-hideselection :is(input, textarea)::selection {
+  background: Highlight; color: HighlightText;
 }
-/* Style from the ARIA state so visual and accessible state can't diverge. */
-.modes button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
-.modes button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 @media (forced-colors: active) {
   .modes button[aria-pressed="true"] { background: Highlight; color: HighlightText; }
-}
-.status { margin: 0; margin-inline-start: auto; color: var(--muted); font-size: 0.85rem; }
-
-/* Shell: a collapsible sidebar next to the workspace (Ctrl+\\). On narrow
-   screens the sidebar stacks above the workspace. */
-.shell { display: grid; grid-template-columns: 16rem minmax(0, 1fr); min-height: 0; }
-.shell[data-sidebar="closed"] { grid-template-columns: minmax(0, 1fr); }
-@media (width < 800px) {
-  .shell, .shell[data-sidebar="closed"] { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
-  .sidebar { max-block-size: 40dvh; border-inline-end: none; border-block-end: 1px solid var(--border); }
-}
-.sidebar {
-  display: flex; flex-direction: column; gap: 0.75rem; min-height: 0; overflow: auto;
-  padding: 0.75rem 0.5rem; background: var(--bg); border-inline-end: 1px solid var(--border);
-}
-.sidebar .brand { padding-inline: 0.5rem; font-size: 1.05rem; }
-.sidebar-actions { display: flex; flex-direction: column; gap: 1px; }
-.side-section { display: flex; flex-direction: column; gap: 1px; }
-.side-heading {
-  margin: 0.25rem 0 0.15rem; padding-inline: 0.5rem;
-  font-size: 0.75rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted);
-}
-.flat-list, .tree, .tree-children { list-style: none; margin: 0; padding: 0; }
-
-/* Quiet rows: no borders, a soft hover, the open page tinted. */
-.side-button, .tree-link {
-  display: flex; align-items: center; gap: 0.5rem; inline-size: 100%; min-inline-size: 0;
-  min-block-size: 2rem; padding: 0.25rem 0.5rem; border: 0; border-radius: 6px;
-  background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer;
-}
-.side-button { color: var(--muted); }
-.tree-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.icon { flex: none; }
-@media (hover: hover) {
-  .side-button:hover, .tree-link:hover, .tree-row:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
-}
-/* Only the tree marks the open page (Starred and Recent are shortcuts), across the whole row. */
-.tree-row:has(> .tree-link[aria-current="page"]) { background: color-mix(in srgb, var(--accent) 16%, transparent); }
-.tree-link[aria-current="page"] { font-weight: 600; }
-:is(.side-button, .tree-link, .icon-button, .crumb):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-
-/* Tree rows: indent per level; the disclosure turns when expanded. */
-.tree-row {
-  display: flex; align-items: center; gap: 2px; border-radius: 6px;
-  padding-inline-start: calc(var(--level, 0) * 0.9rem);
-}
-.tree-row .tree-link { flex: 1; padding-inline-start: 0.25rem; }
-.tree-row .tree-link:hover { background: transparent; }
-.icon-button {
-  display: inline-grid; place-items: center; flex: none;
-  inline-size: 1.75rem; block-size: 1.75rem; padding: 0; border: 0; border-radius: 5px;
-  background: transparent; color: var(--muted); cursor: pointer;
-}
-@media (hover: hover) { .icon-button:hover { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); } }
-.disclosure .icon { transition: rotate 0.15s; }
-.disclosure[aria-expanded="true"] .icon { rotate: 90deg; }
-@media (prefers-reduced-motion: reduce) { .disclosure .icon { transition: none; } }
-.disclosure-spacer { inline-size: 1.75rem; flex: none; }
-/* Row actions appear on hover and focus; touch screens always show them. */
-.tree-actions { display: flex; gap: 1px; opacity: 0; }
-.tree-row:is(:hover, :focus-within) .tree-actions, .tree-actions:has([aria-expanded="true"]) { opacity: 1; }
-@media (hover: none) { .tree-actions { opacity: 1; } }
-/* Dragging tree items: the source dims in place, a fixed line marks the gap
-   it will go into (or an outline the row it will go inside). */
-.tree {
-  --drop-marker-color: var(--accent);
-  &[data-drop="line"]::before {
-    content: ""; position: fixed; pointer-events: none; z-index: 1;
-    left: var(--drop-x); top: calc(var(--drop-y) - 1px); inline-size: var(--drop-w); block-size: 2px;
-    border-radius: 1px; background: var(--drop-marker-color);
-  }
-}
-.tree-row.drag-source { opacity: 0.45; }
-.tree-row.drop-inside { box-shadow: inset 0 0 0 2px var(--drop-marker-color, var(--accent)); }
-.tree-row[data-id] .tree-link { -webkit-user-select: none; user-select: none; }
-.tree-dragging, .tree-dragging * { cursor: grabbing !important; }
-@media (forced-colors: active) {
   .tree { --drop-marker-color: Highlight; }
 }
-.tree-rename {
-  flex: 1; min-inline-size: 0; font: inherit; padding: 0.2rem 0.4rem;
-  border: 1px solid var(--accent); border-radius: 5px; background: var(--surface); color: var(--text);
-}
-
-/* Header: sidebar toggle, breadcrumbs, status, view modes, page menu. */
-.breadcrumbs { flex: 1; min-inline-size: 0; }
-.breadcrumbs ol { display: flex; align-items: center; gap: 0.25rem; margin: 0; padding: 0; list-style: none; overflow: hidden; }
-.breadcrumbs li { display: flex; align-items: center; gap: 0.25rem; min-inline-size: 0; }
-.breadcrumbs li + li::before { content: "/"; color: var(--muted); }
-.crumb {
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0.15rem 0.35rem;
-  border: 0; border-radius: 5px; background: transparent; color: var(--muted); font: inherit;
-}
-button.crumb { cursor: pointer; }
-.crumb[aria-current="page"] { color: var(--text); font-weight: 600; }
-.appbar .status { margin-inline-start: 0; }
-
-/* Popup menus, anchored to their trigger (script places them without anchor positioning). */
-.action-menu {
-  margin: 0; padding: 0.25rem; min-inline-size: 12rem;
-  border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text);
-  box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
-}
-@supports (position-area: block-end) {
-  .action-menu { position-area: block-end span-inline-start; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; inset: auto; margin-block-start: 4px; }
-}
-@supports not (position-area: block-end) {
-  .action-menu { position: fixed; inset: auto; }
-}
-.action-menu [focusgroup] { display: flex; flex-direction: column; }
-.action-menu button {
-  display: flex; align-items: center; min-block-size: 2rem; padding: 0.3rem 0.6rem;
-  border: 0; border-radius: 5px; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer;
-}
-.action-menu button:hover, .action-menu button:focus-visible { background: color-mix(in srgb, var(--accent) 14%, transparent); outline: none; }
-.action-menu button.danger { color: var(--danger); }
-.menu-trigger[aria-expanded="true"] { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
-@media (prefers-reduced-motion: no-preference) {
-  .action-menu { opacity: 0; transition: opacity 0.12s, display 0.12s, overlay 0.12s; transition-behavior: allow-discrete; }
-  .action-menu:popover-open { opacity: 1; @starting-style { opacity: 0; } }
-}
-
-/* The document: a readable column; its first heading is the page's title. */
-.document { max-inline-size: 46rem; margin-inline: auto; }
-/* An empty first heading is the page's title-to-be. */
-.editor .tiptap > h1:first-child:has(> br.ProseMirror-trailingBreak:only-child)::before {
-  content: "Untitled"; float: inline-start; block-size: 0; color: var(--muted); opacity: 0.6; pointer-events: none;
-}
-
-.visually-hidden {
-  position: absolute; clip-path: inset(50%); overflow: hidden; width: 1px; height: 1px;
-  margin: -1px; padding: 0; border: 0; white-space: nowrap;
-}
-
-.workspace { display: grid; min-height: 0; }
-.workspace[data-mode="split"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-@media (width < 800px) {
-  .workspace[data-mode="split"] { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
-}
-/* `contain: strict` keeps a keystroke from re-laying out the other pane (5,000-block
-   doc in Chromium: p50 78 → 23 ms, see docs/PROGRESS.md spike (d)). */
-.editor-pane, .preview-pane { overflow: auto; min-height: 0; padding: 1rem; contain: strict; }
-.editor-pane { background: var(--surface); border-inline-end: 1px solid var(--border); }
-
-/* Editor content */
-.editor .tiptap { outline: none; max-width: 70ch; margin-inline: auto; line-height: 1.55; }
-.editor .tiptap :is(h1, h2, h3) { text-wrap: balance; }
-.editor .tiptap :is(p, li) { text-wrap: pretty; }
-.editor :where(a, code) { overflow-wrap: anywhere; }
-.editor .tiptap ul[data-type="taskList"] { list-style: none; padding-inline-start: 0.25rem; }
-/* Baseline alignment keeps the checkbox on the text's first line, whatever
-   the paragraph's margin. */
-.editor .tiptap ul[data-type="taskList"] li { display: flex; gap: 0.5rem; align-items: baseline; }
-.editor .tiptap ul[data-type="taskList"] li > label { flex: none; }
-.editor .tiptap ul[data-type="taskList"] li > div { flex: 1; min-inline-size: 0; }
-.editor .tiptap ul[data-type="taskList"] li > div > p { margin-block: 0.25em; }
-.editor .source-display {
-  font: 0.95em/1.4 ui-monospace, monospace; color: var(--accent);
-  background: none; border: 0; padding: 0 0.15em; border-radius: 4px; cursor: text; text-align: inherit;
-}
-.editor .source-display:hover, .editor .ProseMirror-selectednode > .source-display { background: var(--surface-2, rgb(127 127 127 / 0.15)); }
-/* ProseMirror makes the caret and text selection transparent while a node is
-   selected (.ProseMirror-hideselection). The fields of node views (source and
-   function editors) are focused exactly then, so give theirs back. */
-.ProseMirror-hideselection :is(input, textarea) { caret-color: auto; }
-.ProseMirror-hideselection :is(input, textarea)::selection { background: Highlight; color: HighlightText; }
-.editor .source-display:focus-visible { outline: 2px solid var(--accent); }
-.editor .source-display.is-empty { color: var(--muted); font-style: italic; }
-.editor div[data-source-view] { margin-block: 0.75rem; }
-.editor div[data-source-view] > .source-display { display: block; inline-size: 100%; white-space: pre-wrap; }
-.editor div[data-source-view="mathBlock"] > .source-display { text-align: center; padding: 0.5rem; }
-.editor div[data-source-view="rawTypst"] > .source-display {
-  font-size: 0.8rem; color: var(--muted); border-inline-start: 3px solid var(--border);
-  border-radius: 0; padding-inline-start: 0.75rem;
-}
-/* Auto-growing source editor (field-sizing is a progressive enhancement). */
-.editor .source-field {
-  field-sizing: content; height: auto; resize: none;
-  font: 0.95em/1.4 ui-monospace, monospace; color: inherit; background: var(--surface);
-  border: 1px solid var(--accent); border-radius: 4px; padding: 0.2em 0.4em;
-}
-.editor span[data-source-view] > .source-field { width: auto; min-inline-size: 6ch; max-inline-size: 100%; vertical-align: baseline; }
-.editor div[data-source-view] > .source-field { display: block; width: 100%; min-block-size: 2lh; max-block-size: 20lh; }
-.editor section[data-function-block] {
-  border: 1px dashed var(--border); border-radius: 6px; padding: 0.25rem 0.75rem; margin-block: 0.75rem;
-}
-.editor .function-call {
-  font: 0.75rem ui-monospace, monospace; color: var(--muted); background: none; border: 0; padding: 0.1rem 0;
-  cursor: pointer; text-align: start; overflow-wrap: anywhere;
-}
-.editor .function-call:hover { color: var(--accent); }
-.editor .function-call:focus-visible { outline: 2px solid var(--accent); }
-.editor .function-form { display: grid; gap: 0.4rem; padding-block: 0.4rem; font-size: 0.85rem; }
-.editor .function-form input {
-  font: 0.85rem ui-monospace, monospace; color: inherit; background: var(--surface);
-  border: 1px solid var(--border); border-radius: 4px; padding: 0.2rem 0.4rem; min-inline-size: 0;
-}
-.editor .function-form input:user-invalid { border-color: var(--danger); }
-.editor .function-args { display: grid; gap: 0.3rem; margin: 0; padding: 0; list-style: none; }
-.editor .function-args li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; gap: 0.3rem; }
-.editor .function-actions { display: flex; gap: 0.4rem; justify-content: flex-end; }
-
-.source { margin-top: 2rem; }
-.source pre { font-size: 0.75rem; white-space: pre-wrap; color: var(--muted); }
-
-/* Preview: pages are paper, always light. */
-.preview-pane { display: flex; flex-direction: column; align-items: center; gap: 1rem; }
-.page {
-  /* Pages are paper: always light, whatever the app's color scheme. */
-  color-scheme: only light;
-  width: min(100%, 720px); background: white; color: black;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
-}
-.page svg { display: block; width: 100%; height: auto; }
-
-/* Click-to-block: the block a preview click landed on fades from a tint.
-   A colour change, not motion, so it also runs with reduced motion. */
-.editor .mycel-revealed {
-  border-radius: 4px;
-  animation: mycel-reveal 1.6s ease-out;
-}
-@keyframes mycel-reveal {
-  from { background-color: color-mix(in srgb, var(--accent) 28%, transparent); }
-  to { background-color: transparent; }
-}
-.diagnostics { color: var(--danger); align-self: stretch; }
-.empty { color: var(--muted); }
-
-/* Slash menu (popup at the caret; position comes from the editor). */
-.slash-menu {
-  position: fixed; z-index: 10; margin: 0; padding: 0.25rem; list-style: none;
-  min-inline-size: 14rem; max-block-size: 18rem; overflow: auto;
-  background: var(--surface); color: var(--text);
-  border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
-}
-.slash-menu li {
-  display: flex; justify-content: space-between; gap: 1rem; align-items: center;
-  padding: 0.35rem 0.6rem; border-radius: 5px; cursor: pointer;
-}
-.slash-menu li[aria-selected="true"] { background: var(--accent); color: var(--bg); }
-.slash-menu kbd { font: 0.8em ui-monospace, monospace; opacity: 0.75; }
-
-/* App bar actions; template options is a native modal dialog with a single-column form. */
-.bar-button {
-  min-block-size: var(--target-size);
-  border: 1px solid var(--border); border-radius: 8px; padding: 0.25rem 0.8rem;
-  background: transparent; color: inherit; font: inherit; cursor: pointer;
-}
-.bar-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.bar-button:disabled { opacity: 0.5; cursor: default; }
-.template-options {
-  inline-size: min(36rem, calc(100vw - 2rem)); max-block-size: calc(100dvh - 2rem);
-  border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem;
-  background: var(--surface); color: var(--text);
-}
-/* Without both rules, scrolling the dialog or its backdrop scrolls the page. */
-.template-options:modal { overscroll-behavior: contain; }
-.template-options::backdrop { background: rgb(0 0 0 / 0.4); overflow: hidden; overscroll-behavior: contain; }
-.template-options h1 { margin: 0 0 0.25rem; font-size: 1.25rem; }
-.template-options code { font-family: ui-monospace, monospace; font-size: 0.9em; }
-.template-package, .template-docs { margin: 0 0 1rem; color: var(--muted); }
-.template-options .field { display: flex; flex-direction: column; gap: 0.25rem; margin-block-end: 1rem; }
-.template-options label { font-weight: 600; }
-.template-options input, .template-options textarea {
-  font: inherit; font-family: ui-monospace, monospace; font-size: max(1rem, 1em);
-  min-block-size: var(--target-size); padding: 0.4rem 0.6rem;
-  border: 1px solid var(--muted); border-radius: 6px; background: var(--bg); color: var(--text);
-}
-.template-options textarea { resize: vertical; }
-/* Text options hold prose; only code options use the code font. */
-.template-options [data-mode="text"] :is(input, textarea) { font-family: inherit; }
-.template-options :is(input, textarea, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.template-options .hint { color: var(--muted); font-size: 0.85rem; }
-.dialog-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-block-start: 1rem; }
-.dialog-actions button {
-  min-block-size: var(--target-size); padding: 0.4rem 1rem; border-radius: 6px;
-  border: 1px solid var(--border); background: transparent; color: inherit; font: inherit; cursor: pointer;
-}
-.dialog-actions .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-
-/* Template gallery: a searchable grid of Universe templates in a modal dialog. */
-.template-gallery {
-  inline-size: min(64rem, calc(100vw - 2rem)); block-size: min(48rem, calc(100dvh - 2rem));
-  border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem;
-  background: var(--surface); color: var(--text);
-}
-.template-gallery[open] { display: flex; flex-direction: column; gap: 0.5rem; }
-.template-gallery:modal { overscroll-behavior: contain; }
-.template-gallery::backdrop { background: rgb(0 0 0 / 0.4); overflow: hidden; overscroll-behavior: contain; }
-.gallery-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-.gallery-header h1 { margin: 0; font-size: 1.25rem; }
-.gallery-close {
-  min-block-size: var(--target-size); min-inline-size: var(--target-size);
-  border: 1px solid var(--border); border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer;
-}
-.template-gallery .hint { margin: 0; color: var(--muted); font-size: 0.85rem; }
-.template-gallery search { display: flex; flex-direction: column; gap: 0.25rem; }
-.template-gallery label { font-weight: 600; }
-.template-gallery input[type="search"] {
-  font: inherit; font-size: max(1rem, 1em); min-block-size: var(--target-size); padding: 0.4rem 0.6rem;
-  border: 1px solid var(--muted); border-radius: 6px; background: var(--bg); color: var(--text);
-}
-.gallery-grid {
-  list-style: none; margin: 0; padding: 0.25rem; overflow: auto; flex: 1;
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); align-content: start; gap: 0.75rem;
-}
-.gallery-card {
-  inline-size: 100%; block-size: 100%; display: flex; flex-direction: column; align-items: start; gap: 0.25rem;
-  padding: 0.5rem; text-align: start; border: 1px solid var(--border); border-radius: 8px;
-  background: var(--bg); color: inherit; font: inherit; cursor: pointer;
-}
-@media (hover: hover) { .gallery-card:hover { border-color: var(--accent); } }
-.gallery-card img, .gallery-placeholder {
-  inline-size: 100%; block-size: auto; aspect-ratio: 200 / 283; object-fit: cover; object-position: top;
-  border-radius: 4px; background: white; color-scheme: only light;
-}
-.gallery-placeholder { display: grid; place-items: center; font-size: 2rem; color: #888; }
-.gallery-card small { color: var(--muted); }
-.gallery-description { font-size: 0.85rem; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.template-gallery :is(input, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-
-/* Confirmation dialogs: short, with the safe action focused first. */
-.confirm-dialog {
-  inline-size: min(28rem, calc(100vw - 2rem));
-  border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem;
-  background: var(--surface); color: var(--text);
-}
-.confirm-dialog:modal { overscroll-behavior: contain; }
-.confirm-dialog::backdrop { background: rgb(0 0 0 / 0.4); overflow: hidden; overscroll-behavior: contain; }
-.confirm-dialog h1 { margin: 0 0 0.5rem; font-size: 1.15rem; }
-.confirm-dialog button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

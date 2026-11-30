@@ -10,8 +10,17 @@
  * list scrolls near its edges.
  */
 import type { PageMeta } from "@mycel/store";
-import { computed, onBeforeUnmount, ref, watch } from "vue";
-import Icon from "./Icon.vue";
+import {
+  computed,
+  onBeforeUnmount,
+  provide,
+  ref,
+  toRef,
+  useTemplateRef,
+  watch,
+} from "vue";
+import Icon from "../ui/Icon.vue";
+import { PageTreeKey } from "./context";
 import TreeNode from "./TreeNode.vue";
 
 const props = defineProps<{
@@ -71,17 +80,18 @@ const byParent = computed(() => {
     list.push(p);
     map.set(p.parentId, list);
   }
-  for (const list of map.values()) list.sort((a, b) => a.order - b.order || a.createdAt - b.createdAt);
+  for (const list of map.values())
+    list.sort((a, b) => a.order - b.order || a.createdAt - b.createdAt);
   return map;
 });
 const children = (id: string | null) => byParent.value.get(id) ?? [];
 const starred = computed(() =>
-  props.pages.filter((p) => p.starred).sort((a, b) => a.title.localeCompare(b.title)),
+  props.pages
+    .filter((p) => p.starred)
+    .sort((a, b) => a.title.localeCompare(b.title)),
 );
 const recent = computed(() =>
-  props.pages
-    .filter((p) => p.kind === "page")
-    .slice(0, 5),
+  props.pages.filter((p) => p.kind === "page").slice(0, 5),
 );
 
 // ---- Moving ----------------------------------------------------------------
@@ -109,22 +119,33 @@ function moveStep(id: string, step: "up" | "down" | "out") {
   if (!node) return;
   const list = children(node.parentId);
   const index = list.findIndex((p) => p.id === id);
-  if (step === "up" && index > 0) emit("move", id, node.parentId, list[index - 1].id);
-  if (step === "down" && index < list.length - 1) emit("move", id, node.parentId, list[index + 2]?.id);
+  if (step === "up" && index > 0)
+    emit("move", id, node.parentId, list[index - 1].id);
+  if (step === "down" && index < list.length - 1)
+    emit("move", id, node.parentId, list[index + 2]?.id);
   if (step === "out" && node.parentId) {
     const parent = byId.value.get(node.parentId);
     emit("move", id, parent?.parentId ?? null, nextSibling(node.parentId, id));
   }
 }
 
-type Spot = { target: string; where: "before" | "after" | "inside" } | { target: null; where: "end" };
-const tree = ref<HTMLElement>();
-const pagesHeading = ref<HTMLElement>();
+type Spot =
+  | { target: string; where: "before" | "after" | "inside" }
+  | { target: null; where: "end" };
+const tree = useTemplateRef<HTMLElement>("tree");
+const pagesHeading = useTemplateRef<HTMLElement>("pagesHeading");
 /** The item being dragged, while a drag is on. */
 const dragging = ref<string>();
 const spot = ref<Spot>();
 let pending:
-  | { id: string; pointerId: number; x: number; y: number; row: HTMLElement; cancelled?: boolean }
+  | {
+      id: string;
+      pointerId: number;
+      x: number;
+      y: number;
+      row: HTMLElement;
+      cancelled?: boolean;
+    }
   | undefined;
 let lastY = 0;
 let scrollFrame = 0;
@@ -142,23 +163,37 @@ function swallowNextClick() {
 function onPointerDown(event: PointerEvent) {
   // Mouse and pen only: on touch a drag would fight scrolling (touch users
   // have the Move commands). Primary button, one pointer at a time.
-  if (event.pointerType === "touch" || event.button !== 0 || pending || dragging.value) return;
+  if (
+    event.pointerType === "touch" ||
+    event.button !== 0 ||
+    pending ||
+    dragging.value
+  )
+    return;
   const target = event.target as HTMLElement;
   if (target.closest(".tree-actions, .disclosure, .tree-rename")) return;
   const row = target.closest<HTMLElement>(".tree-row[data-id]");
   if (!row?.dataset.id) return;
-  pending = { id: row.dataset.id, pointerId: event.pointerId, x: event.clientX, y: event.clientY, row };
+  pending = {
+    id: row.dataset.id,
+    pointerId: event.pointerId,
+    x: event.clientX,
+    y: event.clientY,
+    row,
+  };
   document.addEventListener("pointermove", onPointerMove);
   document.addEventListener("pointerup", onPointerUp);
   document.addEventListener("pointercancel", cancelDrag);
 }
 
 function onPointerMove(event: PointerEvent) {
-  if (!pending || pending.cancelled || event.pointerId !== pending.pointerId) return;
+  if (!pending || pending.cancelled || event.pointerId !== pending.pointerId)
+    return;
   lastY = event.clientY;
   if (!dragging.value) {
     // A few pixels of movement turn a press into a drag; less is a click.
-    if (Math.hypot(event.clientX - pending.x, event.clientY - pending.y) < 5) return;
+    if (Math.hypot(event.clientX - pending.x, event.clientY - pending.y) < 5)
+      return;
     dragging.value = pending.id;
     pending.row.setPointerCapture(event.pointerId);
     pending.row.classList.add("drag-source");
@@ -176,10 +211,16 @@ function findSpot(y: number): Spot | undefined {
   const moving = dragging.value;
   if (!moving || !tree.value) return undefined;
   const heading = pagesHeading.value?.getBoundingClientRect();
-  if (heading && y >= heading.top && y <= heading.bottom) return { target: null, where: "end" };
-  const rows = [...tree.value.querySelectorAll<HTMLElement>(".tree-row[data-id]")].filter((r) => r.checkVisibility());
+  if (heading && y >= heading.top && y <= heading.bottom)
+    return { target: null, where: "end" };
+  const rows = [
+    ...tree.value.querySelectorAll<HTMLElement>(".tree-row[data-id]"),
+  ].filter((r) => r.checkVisibility());
   if (!rows.length) return undefined;
-  const clampedY = Math.min(Math.max(y, rows[0].getBoundingClientRect().top), rows.at(-1)!.getBoundingClientRect().bottom - 1);
+  const clampedY = Math.min(
+    Math.max(y, rows[0].getBoundingClientRect().top),
+    rows.at(-1)!.getBoundingClientRect().bottom - 1,
+  );
   const row = rows.find((r) => {
     const rect = r.getBoundingClientRect();
     return clampedY >= rect.top && clampedY < rect.bottom;
@@ -191,7 +232,12 @@ function findSpot(y: number): Spot | undefined {
   const where = at < 0.25 ? "before" : at > 0.75 ? "after" : "inside";
   // Dropping into the slot the item already has is no move.
   const node = byId.value.get(moving);
-  if (where === "before" && nextSibling(moving, "") === target && node?.parentId === byId.value.get(target)?.parentId) return undefined;
+  if (
+    where === "before" &&
+    nextSibling(moving, "") === target &&
+    node?.parentId === byId.value.get(target)?.parentId
+  )
+    return undefined;
   if (where === "after" && nextSibling(target, "") === moving) return undefined;
   if (where === "inside" && node?.parentId === target) return undefined;
   return { target, where };
@@ -201,7 +247,8 @@ function findSpot(y: number): Spot | undefined {
 function drawMarker() {
   const list = tree.value;
   if (!list) return;
-  for (const r of list.querySelectorAll(".drop-inside")) r.classList.remove("drop-inside");
+  for (const r of list.querySelectorAll(".drop-inside"))
+    r.classList.remove("drop-inside");
   const s = spot.value;
   if (!s) return list.removeAttribute("data-drop");
   if (s.target === null) {
@@ -209,7 +256,9 @@ function drawMarker() {
     if (heading) setLine(heading.left, heading.bottom, heading.width);
     return;
   }
-  const row = list.querySelector<HTMLElement>(`.tree-row[data-id="${s.target}"]`);
+  const row = list.querySelector<HTMLElement>(
+    `.tree-row[data-id="${s.target}"]`,
+  );
   if (!row) return;
   if (s.where === "inside") {
     list.removeAttribute("data-drop");
@@ -235,7 +284,12 @@ function autoScroll() {
   if (scroller && dragging.value) {
     const rect = scroller.getBoundingClientRect();
     const zone = Math.min(48, rect.height / 3);
-    const speed = lastY < rect.top + zone ? -(rect.top + zone - lastY) : lastY > rect.bottom - zone ? lastY - (rect.bottom - zone) : 0;
+    const speed =
+      lastY < rect.top + zone
+        ? -(rect.top + zone - lastY)
+        : lastY > rect.bottom - zone
+          ? lastY - (rect.bottom - zone)
+          : 0;
     if (speed) {
       scroller.scrollTop += Math.max(-20, Math.min(20, speed / 3));
       spot.value = findSpot(lastY);
@@ -291,7 +345,8 @@ function cancelDrag() {
 
 function endDrag() {
   pending?.row.classList.remove("drag-source");
-  if (pending?.row.hasPointerCapture(pending.pointerId)) pending.row.releasePointerCapture(pending.pointerId);
+  if (pending?.row.hasPointerCapture(pending.pointerId))
+    pending.row.releasePointerCapture(pending.pointerId);
   pending = undefined;
   dragging.value = undefined;
   spot.value = undefined;
@@ -318,50 +373,111 @@ function onAdd(parentId: string | null, kind: "page" | "folder") {
   if (parentId && !expanded.value.has(parentId)) toggle(parentId);
   emit("add", parentId, kind);
 }
+
+// Recursive rows use the context instead of forwarding every action upward.
+provide(PageTreeKey, {
+  currentId: toRef(props, "currentId"),
+  children,
+  isExpanded,
+  open: (id) => emit("open", id),
+  toggle,
+  add: onAdd,
+  rename: (id, title) => emit("rename", id, title),
+  star: (id, starred) => emit("star", id, starred),
+  remove: (id) => emit("remove", id),
+  moveStep,
+});
 </script>
 
 <template>
-  <div class="sidebar-actions">
-    <button type="button" class="side-button new-page" @click="onAdd(null, 'page')">
+  <div class="sidebar-actions flex flex-col gap-px">
+    <button
+      type="button"
+      class="side-button new-page flex min-h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-start text-muted"
+      @click="onAdd(null, 'page')"
+    >
       <Icon name="plus" /> New page
     </button>
-    <button type="button" class="side-button new-folder" @click="onAdd(null, 'folder')">
+    <button
+      type="button"
+      class="side-button new-folder flex min-h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-start text-muted"
+      @click="onAdd(null, 'folder')"
+    >
       <Icon name="folder" /> New folder
     </button>
-    <button type="button" class="side-button gallery-button" @click="emit('fromTemplate')">
+    <button
+      type="button"
+      class="side-button gallery-button flex min-h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-start text-muted"
+      @click="emit('fromTemplate')"
+    >
       <Icon name="template" /> From template
     </button>
   </div>
 
-  <section v-if="starred.length" class="side-section" aria-labelledby="starred-heading">
-    <h2 id="starred-heading" class="side-heading">Starred</h2>
-    <ul class="flat-list">
+  <section
+    v-if="starred.length"
+    class="side-section flex flex-col gap-px"
+    aria-labelledby="starred-heading"
+  >
+    <h2
+      id="starred-heading"
+      class="side-heading mb-1 mt-1 px-2 text-xs font-semibold uppercase tracking-wide text-muted"
+    >
+      Starred
+    </h2>
+    <ul class="flat-list m-0 list-none p-0">
       <li v-for="p in starred" :key="p.id">
-        <button type="button" class="tree-link" @click="emit('open', p.id)">
+        <button
+          type="button"
+          class="tree-link flex min-h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-start"
+          @click="emit('open', p.id)"
+        >
           <Icon :name="p.kind === 'folder' ? 'folder' : 'page'" />
-          <span class="tree-title">{{ p.title || "Untitled" }}</span>
+          <span class="tree-title truncate">{{ p.title || "Untitled" }}</span>
         </button>
       </li>
     </ul>
   </section>
 
-  <section v-if="recent.length > 1" class="side-section" aria-labelledby="recent-heading">
-    <h2 id="recent-heading" class="side-heading">Recent</h2>
-    <ul class="flat-list">
+  <section
+    v-if="recent.length > 1"
+    class="side-section flex flex-col gap-px"
+    aria-labelledby="recent-heading"
+  >
+    <h2
+      id="recent-heading"
+      class="side-heading mb-1 mt-1 px-2 text-xs font-semibold uppercase tracking-wide text-muted"
+    >
+      Recent
+    </h2>
+    <ul class="flat-list m-0 list-none p-0">
       <li v-for="p in recent" :key="p.id">
-        <button type="button" class="tree-link recent-link" @click="emit('open', p.id)">
+        <button
+          type="button"
+          class="tree-link recent-link flex min-h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-start"
+          @click="emit('open', p.id)"
+        >
           <Icon name="page" />
-          <span class="tree-title">{{ p.title || "Untitled" }}</span>
+          <span class="tree-title truncate">{{ p.title || "Untitled" }}</span>
         </button>
       </li>
     </ul>
   </section>
 
-  <section class="side-section" aria-labelledby="pages-heading">
-    <h2 id="pages-heading" ref="pagesHeading" class="side-heading">Pages</h2>
+  <section
+    class="side-section flex flex-col gap-px"
+    aria-labelledby="pages-heading"
+  >
+    <h2
+      id="pages-heading"
+      ref="pagesHeading"
+      class="side-heading mb-1 mt-1 px-2 text-xs font-semibold uppercase tracking-wide text-muted"
+    >
+      Pages
+    </h2>
     <ul
       ref="tree"
-      class="tree"
+      class="tree m-0 list-none p-0"
       :data-dragging="dragging"
       @pointerdown="onPointerDown"
       @click.capture="onClickCapture"
@@ -371,17 +487,27 @@ function onAdd(parentId: string | null, kind: "page" | "folder") {
         :key="node.id"
         :node="node"
         :level="0"
-        :current-id="currentId"
-        :children="children"
-        :is-expanded="isExpanded"
-        @open="(id) => emit('open', id)"
-        @toggle="toggle"
-        @add="onAdd"
-        @rename="(id, title) => emit('rename', id, title)"
-        @star="(id, starred) => emit('star', id, starred)"
-        @remove="(id) => emit('remove', id)"
-        @move="moveStep"
       />
     </ul>
+  </section>
+  <section
+    class="side-section flex-1 flex-col gap-px"
+    aria-labelledby="pages-heading"
+  >
+    <h2
+      class="side-heading mb-1 mt-1 px-2 text-xs font-semibold uppercase tracking-wide text-muted"
+    >
+      End of sidebar
+    </h2>
+  </section>
+  <section
+    class="side-section flex flex-col gap-px"
+    aria-labelledby="pages-heading"
+  >
+    <h2
+      class="side-heading mb-1 mt-1 px-2 text-xs font-semibold uppercase tracking-wide text-muted"
+    >
+      Drag marker
+    </h2>
   </section>
 </template>

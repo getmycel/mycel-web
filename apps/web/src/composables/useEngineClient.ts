@@ -25,6 +25,8 @@ export interface EngineClient {
   scheduleRender(getDoc: () => BlockDoc | undefined, delay?: number): void;
   /** Import Typst source into blocks without making a page (pasted Typst). */
   parse(source: string): Promise<BlockDoc | null>;
+  /** Serialize a block document as portable Typst (to save a linked file). */
+  serialize(doc: BlockDoc): Promise<string>;
   /** Apply a render result unless a newer compile has superseded it. */
   handleRendered(message: RenderedMessage): boolean;
   /** Resolve the promise first-run imports and benchmarks wait for. */
@@ -72,11 +74,19 @@ export function useEngineClient(): EngineClient {
   let handler: ((message: FromWorker) => void | Promise<void>) | undefined;
   /** Pending "parse" replies by id; they never reach the root's handler. */
   const parses = new Map<number, (doc: BlockDoc | null) => void>();
+  /** Pending "typst" replies by id (see `serialize`). */
+  const serializations = new Map<number, { resolve: (source: string) => void; reject: (error: Error) => void }>();
   let parseId = 0;
+  let serializeId = 0;
   const connection: EngineConnection = connectEngine((message) => {
     if (message.type === "parsed") {
       parses.get(message.id)?.(message.doc);
       parses.delete(message.id);
+      return;
+    }
+    if (message.type === "typst" && message.id !== undefined) {
+      serializations.get(message.id)?.resolve(message.source);
+      serializations.delete(message.id);
       return;
     }
     void handler?.(message);
@@ -87,6 +97,14 @@ export function useEngineClient(): EngineClient {
     return new Promise((resolve) => {
       parses.set(id, resolve);
       send({ type: "parse", id, source });
+    });
+  }
+
+  function serialize(doc: BlockDoc): Promise<string> {
+    const id = ++serializeId;
+    return new Promise((resolve, reject) => {
+      serializations.set(id, { resolve, reject });
+      send({ type: "typst", doc, id });
     });
   }
 
@@ -135,6 +153,9 @@ export function useEngineClient(): EngineClient {
     clearTimeout(timer);
     for (const resolve of parses.values()) resolve(null);
     parses.clear();
+    const closed = new Error("the engine closed before answering");
+    for (const { reject } of serializations.values()) reject(closed);
+    serializations.clear();
     connection.close();
   }
 
@@ -142,6 +163,7 @@ export function useEngineClient(): EngineClient {
     send,
     subscribe,
     parse,
+    serialize,
     scheduleRender,
     handleRendered,
     markReady: resolveBackend,

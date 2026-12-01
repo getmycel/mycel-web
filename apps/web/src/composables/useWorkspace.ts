@@ -3,14 +3,9 @@
  * shared by the root and sidebar. Editor/page lifecycle stays in the root,
  * because closing a document is a coordinated action.
  */
-import {
-  type DocStorage,
-  type PageMeta,
-  Workspace,
-  indexedDbStorage,
-  memoryStorage,
-} from "@mycel/store";
+import { type PageMeta, Workspace } from "@mycel/store";
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from "vue";
+import { localStores } from "../storage";
 
 const LAST_PAGE = "mycel:last-page";
 
@@ -40,10 +35,9 @@ export interface WorkspaceState {
   close(): Promise<void>;
 }
 
-/** Create workspace state; benchmarks pass `inMemory` to avoid IndexedDB. */
+/** Create workspace state; benchmarks pass `inMemory` to avoid stored data. */
 export function useWorkspace(inMemory = false): WorkspaceState {
-  const storage: DocStorage = inMemory ? memoryStorage() : indexedDbStorage();
-  const ready = Workspace.open(storage);
+  const ready = Workspace.open(localStores(inMemory).docs);
   const workspace = shallowRef<Workspace>();
   const pageList = shallowRef<PageMeta[]>([]);
   const currentId = ref<string>();

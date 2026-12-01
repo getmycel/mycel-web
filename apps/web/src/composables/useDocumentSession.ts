@@ -54,6 +54,8 @@ export interface DocumentSession {
    * `.zip`. The main `.typ` becomes the document; the other files stay with it.
    */
   importEntries(entries: readonly ImportEntry[]): Promise<void>;
+  /** Import Typst `source` into page `id` and wait until it is applied. */
+  importInto(id: string, source: string): Promise<void>;
   dispose(): void;
 }
 
@@ -261,6 +263,7 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
     cancelTemplate,
     applyImport,
     importEntries,
+    importInto,
     dispose,
   };
 }

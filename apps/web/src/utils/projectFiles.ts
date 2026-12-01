@@ -11,6 +11,8 @@ import type { ProjectFile } from "../protocol";
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 /** An import stops unpacking a zip beyond this many bytes in all (zip bombs). */
 export const MAX_IMPORT_BYTES = 200 * 1024 * 1024;
+/** Files a document may use, offered next to `.typ` and `.zip` in a chooser. */
+export const IMPORT_ACCEPT = ".typ,.zip,.bib,.yml,.yaml,.csv,.json,.toml,.txt,.xml,.svg,image/*";
 
 /** Folders that are never project files. */
 const SKIPPED_DIRS = new Set([".git", "node_modules", ".DS_Store", "__MACOSX"]);

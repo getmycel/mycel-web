@@ -13,6 +13,7 @@ import ActionMenu, { type MenuItem } from "./components/ui/ActionMenu.vue";
 import { benchSize } from "./bench";
 import { useAnnouncer } from "./composables/useAnnouncer";
 import { useBenchmark } from "./composables/useBenchmark";
+import { useDesktop } from "./composables/useDesktop";
 import { useDocumentSession } from "./composables/useDocumentSession";
 import { useEditorSession } from "./composables/useEditorSession";
 import { useEngineClient } from "./composables/useEngineClient";
@@ -126,6 +127,92 @@ const preview = usePreviewJump({ mode, editor, send: engine.send, notify });
 const benchmark = useBenchmark(status, render);
 const dialogs = useTemplateRef<InstanceType<typeof AppDialogs>>("dialogs");
 
+const desktop = useDesktop({
+  documents: documentSession,
+  workspace,
+  pageFiles,
+  source: engine.source,
+  serialize: async () => {
+    const ed = editor.value;
+    if (!ed) throw new Error("no page is open");
+    return engine.serialize(ed.getJSON() as BlockDoc);
+  },
+  command: onMenuCommand,
+  notify,
+});
+
+/** File/Edit/View/Page menu items, doing what the same action does in the UI. */
+async function onMenuCommand(id: string) {
+  const current = workspace.currentId.value;
+  const ed = editor.value;
+  switch (id) {
+    case "new-page":
+      await documentSession.addNode(null, "page");
+      break;
+    case "new-folder":
+      await documentSession.addNode(null, "folder");
+      break;
+    case "new-from-template":
+      dialogs.value?.openGallery();
+      break;
+    case "open":
+      await desktop.open();
+      break;
+    case "import":
+      await desktop.importCopy();
+      break;
+    case "save":
+      await desktop.save();
+      break;
+    case "save-as":
+      await desktop.saveAs();
+      break;
+    case "export-pdf":
+      engine.send({ type: "pdf" });
+      break;
+    case "export-typst":
+      if (ed) engine.send({ type: "typst", doc: ed.getJSON() as BlockDoc });
+      break;
+    case "undo":
+      ed?.chain().focus().undo().run();
+      break;
+    case "redo":
+      ed?.chain().focus().redo().run();
+      break;
+    case "view-edit":
+      mode.value = "edit";
+      break;
+    case "view-split":
+      mode.value = "split";
+      break;
+    case "view-preview":
+      mode.value = "preview";
+      break;
+    case "toggle-sidebar":
+      sidebar.toggle();
+      break;
+    case "show-caret":
+      preview.showCaret();
+      break;
+    case "template-options":
+      dialogs.value?.openOptions();
+      break;
+    case "files":
+      dialogs.value?.openFiles();
+      break;
+    case "star":
+      if (current)
+        workspace.setStarred(current, !workspace.currentPage.value?.starred);
+      break;
+    case "delete":
+      if (current) await deletePage(current);
+      break;
+    case "shortcuts":
+      dialogs.value?.openShortcuts();
+      break;
+  }
+}
+
 /** Without a template, the editor follows the default template's text options. */
 const documentLook = computed(() =>
   templates.template.value
@@ -142,6 +229,12 @@ const pageActions = computed<MenuItem[]>(() => [
   { id: "options", label: "Template options" },
   { id: "pdf", label: "Export PDF" },
   { id: "typst", label: "Export .typ" },
+  ...(desktop.active
+    ? [
+        { id: "save", label: "Save to file" },
+        { id: "save-as", label: "Save as…" },
+      ]
+    : []),
   { id: "files", label: "Files…" },
   {
     id: "star",
@@ -165,6 +258,8 @@ function onPageAction(action: string) {
   else if (action === "pdf") engine.send({ type: "pdf" });
   else if (action === "typst" && editor.value)
     engine.send({ type: "typst", doc: editor.value.getJSON() as BlockDoc });
+  else if (action === "save") void desktop.save();
+  else if (action === "save-as") void desktop.saveAs();
   else if (action === "shortcuts") dialogs.value?.openShortcuts();
   else if (action === "files") dialogs.value?.openFiles();
   else if (action === "star" && id)
@@ -227,12 +322,20 @@ async function onEngineMessage(message: FromWorker) {
       break;
     case "typst": {
       const file = exportArchive(workspace.currentPage.value?.title, message.source, await pageFiles.list());
+      if (desktop.active) {
+        if (await desktop.saveBytes(file.name, file.bytes)) notify(`Exported ${file.name}`);
+        break;
+      }
       downloadFile(file.bytes, file.name, file.type);
       notify(`Exported ${file.name}`);
       break;
     }
     case "pdf": {
       const title = fileStem(workspace.currentPage.value?.title);
+      if (desktop.active) {
+        if (await desktop.saveBytes(`${title}.pdf`, message.bytes)) notify(`Exported PDF`);
+        break;
+      }
       downloadFile(message.bytes, `${title}.pdf`, "application/pdf");
       notify(`Exported PDF (${Math.round(message.bytes.byteLength / 1024)} KB)`);
       break;
@@ -254,7 +357,11 @@ engine.subscribe(onEngineMessage);
 onMounted(async () => {
   window.addEventListener("keydown", onKeydown);
   // Benchmarks use their own in-memory page, created when the engine is ready.
-  if (!benchSize) await documentSession.start();
+  if (!benchSize) {
+    await documentSession.start();
+    // Files handed over at launch open last, so they win over the last page.
+    await desktop.openPending();
+  }
 });
 
 onBeforeUnmount(() => {

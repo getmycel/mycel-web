@@ -149,7 +149,7 @@ export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (mess
         return;
       }
       if (message.type === "typst") {
-        post({ type: "typst", source: (await engine.blocksToTypst(message.doc)).source });
+        post({ type: "typst", source: (await engine.blocksToTypst(message.doc)).source, id: message.id });
         return;
       }
       if (message.type === "catalog") {

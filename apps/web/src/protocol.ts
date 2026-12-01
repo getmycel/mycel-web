@@ -33,15 +33,19 @@ export type ToWorker =
    * replacing the previous page's. Later renders compile with them.
    */
   | { type: "files"; files: ProjectFile[] }
-  /** The document as portable Typst, for "Export .typ" (answered with "typst"). */
-  | { type: "typst"; doc: BlockDoc };
+  /**
+   * The document as portable Typst, for "Export .typ" (answered with
+   * "typst"). With `id`, the answer is a reply to a caller waiting for it
+   * (`EngineClient.serialize`); without, an export the root handles.
+   */
+  | { type: "typst"; doc: BlockDoc; id?: number };
 
 export type FromWorker =
   /** The engine is ready: `native` (Tauri desktop) or `wasm` (worker). */
   | { type: "ready"; fonts: number; backend: "native" | "wasm" }
   /** `files`: a template starter's other files, to keep with the new page. */
   | { type: "imported"; doc: BlockDoc; files?: ProjectFile[] }
-  | { type: "typst"; source: string }
+  | { type: "typst"; source: string; id?: number }
   /** Blocks for a "parse"; `null` when the source couldn't be imported. */
   | { type: "parsed"; id: number; doc: BlockDoc | null }
   | {

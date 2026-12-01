@@ -1,0 +1,94 @@
+/**
+ * The desktop app's own commands and events (`apps/desktop-mobile/src-tauri`):
+ * `.typ` files linked to pages, native save dialogs, the menu bar and the
+ * window title. Loaded only in the Tauri desktop app (see `useDesktop`).
+ */
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+
+const header = (value: string | number) => encodeURIComponent(String(value));
+
+function invokeBytes<T>(command: string, data: Uint8Array, headers: Record<string, string | number>) {
+  const encoded = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, header(v)]));
+  return invoke<T>(command, data, { headers: encoded });
+}
+
+/** A `.typ` file opened from disk (dialog, command line, file manager). */
+export interface OpenedFile {
+  /** Absolute path; the page linked to it is found by this. */
+  path: string;
+  /** The file name without `.typ`. */
+  title: string;
+  source: string;
+  /** Files next to it that the document refers to, relative to its folder. */
+  files: string[];
+}
+
+/** A page's link to a file. */
+export interface FileLink {
+  path: string;
+  /** The page's Typst source as last read from or written to the file. */
+  saved: string;
+}
+
+export type SaveOutcome = "saved" | "changed";
+
+/** Pick a `.typ` file; `null` when cancelled. */
+export const openDialog = () => invoke<OpenedFile | null>("file_open_dialog");
+
+/** Files opened from outside since the last call. */
+export const takeOpened = () => invoke<OpenedFile[]>("file_take_opened");
+
+/** A file next to opened file `path` (`rel` relative to its folder). */
+export const readOpenedFile = (path: string, rel: string) =>
+  invokeBytes<ArrayBuffer>("file_read", new Uint8Array(), { path, rel }).then((data) => new Uint8Array(data));
+
+export const getLink = (pageId: string) => invoke<FileLink | null>("link_get", { pageId });
+
+/** The page linked to opened file `path`, and whether the file changed since Mycel last read or wrote it. */
+export const findLink = (path: string) =>
+  invoke<{ pageId: string; changed: boolean } | null>("link_find", { path });
+
+/** Link a page to the opened file `path`; `saved` is its source right after the import. */
+export const linkOpened = (pageId: string, path: string, saved: string) =>
+  invoke<void>("link_opened", { pageId, path, saved });
+
+/** Write the page's source to its file; `changed` (nothing written) when the file changed on disk, unless `force`. */
+export const saveLinked = (pageId: string, source: string, force: boolean) =>
+  invokeBytes<SaveOutcome>("file_save", new TextEncoder().encode(source), { page: pageId, force: force ? 1 : 0 });
+
+/** Which of `paths` don't exist next to the page's file. */
+export const missingFiles = (pageId: string, paths: string[]) => invoke<string[]>("file_missing", { pageId, paths });
+
+/** Write a page file next to its linked file unless one exists; returns whether it wrote. */
+export const writeNewFile = (pageId: string, rel: string, data: Uint8Array) =>
+  invokeBytes<boolean>("file_write_new", data, { page: pageId, rel });
+
+/** Choose where to save a page and link it there; `null` when cancelled. */
+export const saveAsDialog = (pageId: string, name: string) =>
+  invoke<string | null>("file_save_as_dialog", { pageId, name });
+
+/** Save bytes where the user chooses; the path, or `null` when cancelled. */
+export const saveBytes = (name: string, data: Uint8Array) => invokeBytes<string | null>("file_save_bytes", data, { name });
+
+export const setWindowTitle = (title: string) => getCurrentWindow().setTitle(title);
+
+/** Ask before closing the window; resolving `false` (or rejecting) keeps it open. */
+export const requestClose = () => getCurrentWindow().close();
+
+/** Ask a yes/no question in a native dialog; `false` when cancelled. */
+export const confirm = (message: string, ok: string, title: string) =>
+  invoke<boolean>("confirm_dialog", { message, ok, title });
+
+/** Call `handler` with each chosen menu item's id; resolves to an unsubscribe function. */
+export const onMenu = (handler: (id: string) => void) => listen<string>("menu", (event) => handler(event.payload));
+
+/** Call `handler` when files are opened from outside (then `takeOpened`). */
+export const onFilesOpened = (handler: () => void) => listen("files-opened", () => handler());
+
+/** Ask `handler` before the window closes; `false` keeps it open. */
+export const onCloseRequested = (handler: () => boolean | Promise<boolean>) =>
+  getCurrentWindow().onCloseRequested(async (event) => {
+    if (!(await handler())) event.preventDefault();
+  });

@@ -10,12 +10,12 @@ import {
   type OpenPage,
   type Workspace,
   freePath,
-  indexedDbAssets,
   isProjectPath,
   memoryAssets,
 } from "@mycel/store";
 import { shallowRef, type ShallowRef } from "vue";
 import type { ProjectFile, ToWorker } from "../protocol";
+import { localStores } from "../storage";
 
 export interface PageFilesOptions {
   send(message: ToWorker): void;
@@ -79,7 +79,7 @@ const EXTENSIONS: Record<string, string> = {
 const typeOf = (path: string) => IMAGE_TYPES[path.slice(path.lastIndexOf(".") + 1).toLowerCase()] ?? "";
 
 export function usePageFiles(options: PageFilesOptions): PageFiles {
-  const assets: AssetStore = options.inMemory ? memoryAssets() : indexedDbAssets();
+  const assets: AssetStore = options.inMemory ? memoryAssets() : localStores().assets;
   const entries = shallowRef<readonly PageFileEntry[]>([]);
   /** Keys stored but not yet in a page's map: collection must keep them. */
   const storing = new Set<string>();

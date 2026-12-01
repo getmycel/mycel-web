@@ -11,9 +11,14 @@ export interface EngineConnection {
   close(): void;
 }
 
+/** Whether this runs in the Tauri app (desktop or mobile). */
+export function isTauri(): boolean {
+  return "__TAURI_INTERNALS__" in globalThis;
+}
+
 /** Whether this is the Tauri desktop app (Android and iOS keep the worker). */
 export function isTauriDesktop(): boolean {
-  return "__TAURI_INTERNALS__" in globalThis && !/Android|iPhone|iPad/i.test(navigator.userAgent);
+  return isTauri() && !/Android|iPhone|iPad/i.test(navigator.userAgent);
 }
 
 export function connectEngine(onMessage: (message: FromWorker) => void): EngineConnection {

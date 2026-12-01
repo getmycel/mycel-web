@@ -20,7 +20,7 @@ import {
   watch,
 } from "vue";
 import { pickFiles } from "../../utils/pickFiles";
-import { type ImportEntry, entriesFromFiles } from "../../utils/projectFiles";
+import { IMPORT_ACCEPT, type ImportEntry, entriesFromFiles } from "../../utils/projectFiles";
 import ActionMenu, { type MenuItem } from "../ui/ActionMenu.vue";
 import Icon from "../ui/Icon.vue";
 import { PageTreeKey } from "./context";
@@ -33,8 +33,6 @@ const importItems: MenuItem[] = [
   { id: "files", label: "Typst file, .zip or files…" },
   { id: "folder", label: "Folder…" },
 ];
-/** Files a document may use, offered next to `.typ` and `.zip` in the chooser. */
-const IMPORT_ACCEPT = ".typ,.zip,.bib,.yml,.yaml,.csv,.json,.toml,.txt,.xml,.svg,image/*";
 
 /** The chooser opens within the menu click (browsers require a user action). */
 async function onImport(kind: string) {

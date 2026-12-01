@@ -11,6 +11,12 @@ Typst-native workspace (Notion alternative) for desktop, web and mobile.
    technology options already evaluated (don't re-research them).
 3. At the end of a session (or when tokens/context run low), **update `docs/PROGRESS.md`** and add a dated `docs/DEVLOG.md` entry
    so the next session can resume without re-deriving anything.
+4. **Keep the architecture overview current.** `docs/architecture/mycel-architecture.html` explains how
+   the layers fit together, with diagrams and recipes for extending Mycel. It is published as a private
+   page at https://claude.ai/artifact/Wox8mVEA6CVz32M65p3UNH. Whenever a change alters what it
+   describes, update the file in the same session and republish it to that URL. For example: a new
+   layer, crate or package; a new engine message or capability; a change to storage or to how the
+   engine runs per platform; a new extension point.
 
 ## Token budget
 

@@ -138,12 +138,12 @@ try {
   console.log(`caret in the preview works (marked on page ${markerPage + 1})`);
 
   // Zoom: the buttons step through levels, Ctrl+0 in the preview fits again.
-  const zoomLabel = () => page.$eval(".zoom-bar button:nth-child(2)", (b) => b.textContent?.trim() ?? "");
+  const zoomLabel = () => page.$eval(".preview-pane .zoom-bar button:nth-child(2)", (b) => b.textContent?.trim() ?? "");
   const pageWidth = () => page.$eval(".page", (el) => el.getBoundingClientRect().width);
   const fitWidth = await pageWidth();
   if ((await zoomLabel()) !== "Fit") throw new Error(`zoom starts at ${await zoomLabel()}`);
-  await page.click(".zoom-bar [aria-label='Zoom in']");
-  await page.click(".zoom-bar [aria-label='Zoom in']");
+  await page.click(".preview-pane .zoom-bar [aria-label='Zoom in']");
+  await page.click(".preview-pane .zoom-bar [aria-label='Zoom in']");
   const zoomed = await zoomLabel();
   const zoomedWidth = await pageWidth();
   if (!zoomed.endsWith("%") || zoomedWidth <= fitWidth) throw new Error(`zoom in: ${zoomed}, ${fitWidth} → ${zoomedWidth} px`);
@@ -153,6 +153,52 @@ try {
   await page.keyboard.up("Control");
   if ((await zoomLabel()) !== "Fit" || Math.abs((await pageWidth()) - fitWidth) > 1) throw new Error("Ctrl+0 didn't fit the preview again");
   console.log(`preview zoom works (Fit → ${zoomed}: ${Math.round(fitWidth)} → ${Math.round(zoomedWidth)} px, Ctrl+0 fits)`);
+
+  // Editor zoom scales the document column (its text, and its width while
+  // the pane has room); a click still lands the caret on the clicked word;
+  // Ctrl+0 in the editor resets to 100%.
+  const editorZoomLabel = () => page.$eval(".editor-pane .zoom-bar button:nth-child(2)", (b) => b.textContent?.trim() ?? "");
+  const lineHeight = () =>
+    page.$eval(".doc-editor .tiptap > p", (p) => {
+      const range = document.createRange();
+      range.selectNodeContents(p);
+      return range.getClientRects()[0]?.height ?? 0;
+    });
+  if ((await editorZoomLabel()) !== "100%") throw new Error(`editor zoom starts at ${await editorZoomLabel()}`);
+  const plain = await lineHeight();
+  await page.click(".editor-pane .zoom-bar [aria-label='Zoom in']");
+  await page.click(".editor-pane .zoom-bar [aria-label='Zoom in']");
+  const editorZoomed = await editorZoomLabel();
+  const big = await lineHeight();
+  const factor = Number.parseFloat(editorZoomed) / 100;
+  if (Math.abs(big / plain - factor) > 0.08) throw new Error(`editor zoom ${editorZoomed}: line box ${plain} → ${big} px`);
+  // Click the middle of the first paragraph's third word.
+  const target = await page.$eval(".doc-editor .tiptap > p", (p) => {
+    const text = [...p.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").split(" ").length > 3);
+    if (!text?.textContent) return null;
+    const start = text.textContent.split(" ").slice(0, 2).join(" ").length + 1;
+    const word = text.textContent.slice(start).split(" ")[0] ?? "";
+    const range = document.createRange();
+    range.setStart(text, start);
+    range.setEnd(text, start + word.length);
+    const r = range.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, word };
+  });
+  if (!target) throw new Error("no plain text paragraph to click in the editor");
+  await page.mouse.click(target.x, target.y);
+  const clicked = await page.evaluate(() => {
+    const sel = document.getSelection();
+    const text = sel?.anchorNode?.textContent ?? "";
+    const at = sel?.anchorOffset ?? 0;
+    return (text.slice(0, at).split(" ").pop() ?? "") + (text.slice(at).split(" ")[0] ?? "");
+  });
+  if (clicked !== target.word) throw new Error(`editor click at ${editorZoomed} landed in "${clicked}", not "${target.word}"`);
+  await page.keyboard.down("Control");
+  await page.keyboard.press("0");
+  await page.keyboard.up("Control");
+  if ((await editorZoomLabel()) !== "100%" || Math.abs((await lineHeight()) - plain) > 0.5)
+    throw new Error("Ctrl+0 didn't reset the editor zoom");
+  console.log(`editor zoom works (100% → ${editorZoomed}, text ${Math.round(plain)} → ${Math.round(big)} px a line, click lands on "${target.word}", Ctrl+0 resets)`);
 
   // PDF export downloads the last compile.
   const downloads = await mkdtemp(join(tmpdir(), "mycel-pdf-"));

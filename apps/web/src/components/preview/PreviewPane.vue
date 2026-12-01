@@ -4,7 +4,7 @@ import type { LocatedDiagnostic, PagePoint } from "@mycel/engine";
 import { computed, onBeforeUnmount, shallowRef, useTemplateRef } from "vue";
 import type { PreviewPage } from "../../composables/useEngineClient";
 import { PX_PER_PT, usePreviewZoom } from "../../composables/usePreviewZoom";
-import PreviewZoomBar from "./PreviewZoomBar.vue";
+import ZoomBar from "../ui/ZoomBar.vue";
 
 const props = defineProps<{
   pages: readonly PreviewPage[];
@@ -138,7 +138,7 @@ defineExpose({ scrollToPosition, showPoint });
     aria-label="Preview"
     @click="onPreviewClick"
   >
-    <PreviewZoomBar v-if="props.pages.length" :zoom="zoom" />
+    <ZoomBar v-if="props.pages.length" :zoom="zoom" label="Preview zoom" />
     <ul v-if="props.errors.length" class="diagnostics self-stretch text-danger">
       <li v-for="({ diagnostic: d, path }, i) in props.errors" :key="i">
         {{ d.message }}

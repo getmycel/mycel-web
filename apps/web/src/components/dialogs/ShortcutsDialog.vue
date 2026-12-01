@@ -57,9 +57,9 @@ const groups: { title: string; items: Shortcut[] }[] = [
     items: [
       { keys: [mod, "\\"], action: "Show or hide the sidebar" },
       { keys: [mod, alt, "P"], action: "Show the caret's place in the preview" },
-      { keys: [mod, "+"], action: "Zoom the preview in (with the preview focused, or Ctrl + wheel)" },
-      { keys: [mod, "−"], action: "Zoom the preview out" },
-      { keys: [mod, "0"], action: "Fit the preview to its pane" },
+      { keys: [mod, "+"], action: "Zoom the editor or preview in (the one with focus, or Ctrl + wheel over it)" },
+      { keys: [mod, "−"], action: "Zoom it out" },
+      { keys: [mod, "0"], action: "Editor back to 100%; preview fits its pane" },
       { keys: [mod, "/"], action: "This list" },
     ],
   },

@@ -1,5 +1,11 @@
 /** Messages between the UI thread and the engine worker. */
-import type { BlockDoc, BlockSpan, Diagnostic, FunctionInfo, Jump, PagePoint, TemplateEntry } from "@mycel/engine";
+import type { BlockDoc, BlockSpan, Diagnostic, FunctionInfo, Jump, PagePoint, PageRect, TemplateEntry } from "@mycel/engine";
+
+/** Where a block's output is on the pages (one rectangle per page it reaches). */
+export interface BlockRegion {
+  path: number[];
+  rects: PageRect[];
+}
 
 /** A project file next to `/doc.typ`; `path` is relative (`assets/photo.png`). */
 export interface ProjectFile {
@@ -83,6 +89,12 @@ export type FromWorker =
       /** The block's Typst source up to the clicked point, to place the caret. */
       prefix: string | null;
     }
+  /**
+   * Where the blocks that show their rendering in the editor (math, raw Typst,
+   * calls without a body) are on the pages of a successful "rendered" pass;
+   * sent right after it. `pageKeys` are that pass's, to find the page SVGs.
+   */
+  | { type: "regions"; seq: number; pageKeys: string[]; blocks: BlockRegion[] }
   /** Where the caret of a "cursor" message is in the preview; empty when it isn't shown. */
   | { type: "cursorJumped"; points: PagePoint[]; reveal: boolean }
   | { type: "functions"; spec: string; functions: FunctionInfo[] }

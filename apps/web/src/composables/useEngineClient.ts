@@ -2,6 +2,7 @@
  * The UI connection to the compile engine. Owns the render debounce, the
  * sequence numbers that discard stale compiles, and the last compile's state.
  */
+import type { BlockRender, RenderCrop } from "@mycel/editor";
 import type { BlockDoc, Diagnostic } from "@mycel/engine";
 import { computed, shallowRef, type ComputedRef, type Ref } from "vue";
 import { connectEngine, type EngineConnection } from "../connect";
@@ -10,6 +11,14 @@ import type { FromWorker, ToWorker } from "../protocol";
 export type EngineBackend = "native" | "wasm";
 
 export type RenderedMessage = Extract<FromWorker, { type: "rendered" }>;
+type RegionsMessage = Extract<FromWorker, { type: "regions" }>;
+
+/** A page SVG's width in points, from its `viewBox`. */
+function svgWidth(svg: string): number | undefined {
+  const box = /viewBox="([^"]+)"/.exec(svg.slice(0, 500))?.[1]?.trim().split(/[\s,]+/);
+  const width = Number(box?.[2]);
+  return Number.isFinite(width) && width > 0 ? width : undefined;
+}
 
 /** A preview page: its SVG and a key that changes with its content. */
 export interface PreviewPage {
@@ -44,6 +53,11 @@ export interface EngineClient {
    * which files it uses isn't known.
    */
   filesRead: Ref<ReadonlySet<string> | null>;
+  /**
+   * The blocks the editor shows rendered, as crops of the newest successful
+   * compile's pages (see `BlockRenders` in `@mycel/editor`).
+   */
+  blockRenders: Ref<readonly BlockRender[]>;
   errors: ComputedRef<Diagnostic[]>;
   backend: Promise<EngineBackend>;
 }
@@ -62,6 +76,38 @@ export function useEngineClient(): EngineClient {
   const pending = shallowRef(0);
   const millis = shallowRef(0);
   const filesRead = shallowRef<ReadonlySet<string> | null>(null);
+  const blockRenders = shallowRef<readonly BlockRender[]>([]);
+  /** Object URLs of page SVGs used by block renders, by page key. */
+  let pageImages = new Map<string, { url: string; width: number }>();
+
+  /** The image of the page with `key`, made from the cached SVG on first use. */
+  function pageImage(key: string, images: Map<string, { url: string; width: number }>) {
+    const known = images.get(key) ?? pageImages.get(key);
+    if (known) return known;
+    const svg = pageCache.get(key);
+    const width = svg && svgWidth(svg);
+    if (!svg || !width) return undefined;
+    return { url: URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })), width };
+  }
+
+  function handleRegions(message: RegionsMessage) {
+    if (message.seq !== seq) return;
+    const images = new Map<string, { url: string; width: number }>();
+    blockRenders.value = message.blocks.map(({ path, rects }) => {
+      const crops: RenderCrop[] = [];
+      for (const rect of rects) {
+        const key = message.pageKeys[rect.page];
+        const image = key === undefined ? undefined : pageImage(key, images);
+        if (!key || !image) continue;
+        images.set(key, image);
+        crops.push({ url: image.url, pageWidth: image.width, x: rect.x, y: rect.y, width: rect.width, height: rect.height });
+      }
+      return { path, crops };
+    });
+    // Pages no render uses any more.
+    for (const [key, { url }] of pageImages) if (!images.has(key)) URL.revokeObjectURL(url);
+    pageImages = images;
+  }
   const errors = computed(() =>
     diagnostics.value.filter((d) => d.severity === "error"),
   );
@@ -82,6 +128,10 @@ export function useEngineClient(): EngineClient {
     if (message.type === "parsed") {
       parses.get(message.id)?.(message.doc);
       parses.delete(message.id);
+      return;
+    }
+    if (message.type === "regions") {
+      handleRegions(message);
       return;
     }
     if (message.type === "typst" && message.id !== undefined) {
@@ -151,6 +201,8 @@ export function useEngineClient(): EngineClient {
 
   function close() {
     clearTimeout(timer);
+    for (const { url } of pageImages.values()) URL.revokeObjectURL(url);
+    pageImages.clear();
     for (const resolve of parses.values()) resolve(null);
     parses.clear();
     const closed = new Error("the engine closed before answering");
@@ -175,6 +227,7 @@ export function useEngineClient(): EngineClient {
     pending,
     millis,
     filesRead,
+    blockRenders,
     errors,
     backend,
   };

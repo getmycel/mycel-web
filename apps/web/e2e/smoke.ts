@@ -68,6 +68,20 @@ try {
   await page.click(".template-options button[value='save']");
   await page.waitForFunction(() => document.querySelector(".page svg")?.getAttribute("viewBox")?.includes("419.5"), { timeout: 10_000 });
   console.log(`welcome page works (default template, Inter from the store, ${defaults.length} options, A5 applied)`);
+  // The live plugin and display math show their part of the page render in the editor.
+  await page.waitForSelector('.editor [data-function-block="when-ready"] .block-render-crop img', { timeout: 15_000 });
+  await page.waitForSelector('.editor div[data-source-view="mathBlock"] .block-render-crop img', { timeout: 15_000 });
+  const pluginCrop = await page.$eval('.editor [data-function-block="when-ready"] .block-render-crop', (el) => {
+    const r = el.getBoundingClientRect();
+    return { width: Math.round(r.width), height: Math.round(r.height) };
+  });
+  if (pluginCrop.height < 20 || pluginCrop.width < 200) throw new Error(`plugin render has an odd size: ${JSON.stringify(pluginCrop)}`);
+  await page.screenshot({ path: `${shots}/block-renders.png` });
+  // Clicking a rendered block still opens its source.
+  await page.click('.editor div[data-source-view="mathBlock"] .source-display');
+  await page.waitForSelector('.editor div[data-source-view="mathBlock"] .source-field', { timeout: 5_000 });
+  await page.keyboard.press("Escape");
+  console.log(`block renders work (live plugin ${pluginCrop.width}×${pluginCrop.height}, display math; click opens the source)`);
   // Delete it: the IEEE sample opens, and the rest of the test runs on that.
   await pageAction("delete");
   await page.waitForSelector(".confirm-dialog[open]", { timeout: 5_000 });
@@ -402,7 +416,7 @@ try {
       )
     ).jsonValue(),
   );
-  const header = await page.$eval(".editor .function-call", (b) => b.textContent);
+  const header = await page.$eval(".editor .function-call", (b) => b.getAttribute("title") || b.textContent);
   if (header !== "#rect(width: 50%)") throw new Error(`function header shows ${header}:\n${fnSource}`);
   console.log("function block editing works (slash insert, name + named arg)");
 
@@ -419,9 +433,9 @@ try {
   if (await page.$("#slash-menu")) throw new Error("# menu stayed open after (");
   await page.keyboard.press("Enter");
   const calls = () =>
-    page.$$eval(".editor .function-call", (els) => els.map((el) => el.textContent));
+    page.$$eval(".editor .function-call", (els) => els.map((el) => el.getAttribute("title") || el.textContent));
   await page.waitForFunction(
-    () => [...document.querySelectorAll(".editor .function-call")].some((el) => el.textContent === "#line(length: 30%)"),
+    () => [...document.querySelectorAll(".editor .function-call")].some((el) => (el.getAttribute("title") || el.textContent) === "#line(length: 30%)"),
     { timeout: 10_000 },
   );
   const hashSource = String(
@@ -450,7 +464,7 @@ try {
   await page.keyboard.up("Shift");
   await page.keyboard.up("Control");
   await page.waitForFunction(
-    () => [...document.querySelectorAll(".editor .function-call")].some((el) => el.textContent === "#line(length: 30%)"),
+    () => [...document.querySelectorAll(".editor .function-call")].some((el) => (el.getAttribute("title") || el.textContent) === "#line(length: 30%)"),
     { timeout: 5_000 },
   );
   console.log(`# menu and typed calls work (${(await calls()).join(", ")}; undo restores the text)`);

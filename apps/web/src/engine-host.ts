@@ -91,6 +91,38 @@ export async function prepareEngine(engine: MycelEngine, post: Post): Promise<My
   return engine;
 }
 
+/** Points of page kept above and below a block's own output when it is shown in the editor. */
+const REGION_PAD = 3;
+
+/** Block types the editor shows rendered (see `BlockRenders` in `@mycel/editor`). */
+const RENDERED_TYPES = new Set(["mathBlock", "rawTypst", "functionBlock"]);
+
+/** The parts of a block document's JSON this file reads. */
+interface JsonNode {
+  type?: string;
+  attrs?: Record<string, unknown>;
+  content?: JsonNode[];
+}
+
+/** The node at `path` (child indices from the root) of a block document. */
+function nodeAtPath(doc: BlockDoc, path: readonly number[]): JsonNode | undefined {
+  let node: JsonNode | undefined = doc as JsonNode;
+  for (const index of path) node = node?.content?.[index];
+  return node;
+}
+
+/**
+ * The spans of blocks the editor shows rendered: math, raw Typst, and calls
+ * without a content body (a body is edited in place, so it isn't replaced).
+ */
+function renderedBlocks(doc: BlockDoc, spans: readonly BlockSpan[]): BlockSpan[] {
+  return spans.filter((span) => {
+    const node = nodeAtPath(doc, span.path);
+    if (!node?.type || !RENDERED_TYPES.has(node.type)) return false;
+    return node.type !== "functionBlock" || !node.attrs?.hasBody;
+  });
+}
+
 /** A message handler for `ready`, the engine once it is prepared. */
 export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (message: ToWorker) => Promise<void> {
   /** Only the newest render request matters; older ones are skipped. */
@@ -217,6 +249,21 @@ export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (mess
           shownSource = new TextEncoder().encode(source);
           pages = output.pages.map((svg, i) => (postedKeys.has(output.pageKeys[i]) ? null : svg));
           postedKeys = new Set(output.pageKeys);
+        }
+        if (output.ok) {
+          const blocks = renderedBlocks(message.doc, spans);
+          const pageKeys = output.pageKeys;
+          void engine
+            .regions("/doc.typ", blocks.map((b) => [b.start, b.end] as const), REGION_PAD)
+            .then((rects) =>
+              post({
+                type: "regions",
+                seq: message.seq,
+                pageKeys,
+                blocks: blocks.map((b, i) => ({ path: b.path, rects: rects[i] ?? [] })),
+              }),
+            )
+            .catch(() => {});
         }
         post({
           type: "rendered",

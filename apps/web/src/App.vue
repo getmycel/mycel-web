@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { setBlockDiagnostics } from "@mycel/editor";
+import { setBlockDiagnostics, setBlockRenders } from "@mycel/editor";
 import { type BlockDoc, type LocatedDiagnostic, locateDiagnostics } from "@mycel/engine";
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 import AppDialogs from "./components/dialogs/AppDialogs.vue";
@@ -101,6 +101,11 @@ function showDiagnostics(message: Extract<FromWorker, { type: "rendered" }>) {
       : [],
   );
 }
+
+// Math, raw Typst and body-less calls show their part of the page render.
+watch([engine.blockRenders, editor], ([renders, ed]) => {
+  if (ed) setBlockRenders(ed, renders);
+});
 
 /** Ctrl+/ (⌘/) opens the shortcut list; Ctrl+Alt+P (⌘⌥P) shows the caret in the preview. */
 function onKeydown(event: KeyboardEvent) {

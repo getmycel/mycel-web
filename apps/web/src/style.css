@@ -237,6 +237,31 @@
     font-size: 0.8rem; color: var(--muted); border-inline-start: 3px solid var(--border);
     border-radius: 0; padding-inline-start: 0.75rem;
   }
+  /* Blocks shown as they render (`BlockRenders`): a strip of the real page,
+     scaled to the column and blended into the editor so it reads as part of
+     the text rather than a pasted page. Light: multiply drops the paper
+     white and keeps the ink. Dark: invert (hue turned back, so red stays
+     red) makes the paper black and the ink light, and screen drops the
+     black. The preview keeps the true paper colours. */
+  .editor .block-render { display: grid; gap: 2px; inline-size: 100%; }
+  .editor .block-render-crop {
+    display: block; overflow: hidden; inline-size: 100%; max-inline-size: 100%; border-radius: 4px;
+  }
+  .editor .block-render-crop > img {
+    display: block; max-inline-size: none; block-size: auto; mix-blend-mode: multiply;
+  }
+  @media (prefers-color-scheme: dark) {
+    .editor .block-render-crop > img { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; }
+  }
+  .editor .source-display.has-render,
+  .editor div[data-source-view="mathBlock"] > .source-display.has-render,
+  .editor div[data-source-view="rawTypst"] > .source-display.has-render {
+    padding: 0; border: 0; border-radius: 4px; cursor: pointer;
+  }
+  .editor .has-render:hover .block-render-crop,
+  .editor .ProseMirror-selectednode > .has-render .block-render-crop { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .editor .function-call.has-render { display: block; inline-size: 100%; padding: 0.25rem 0; }
+  .editor section[data-function-block]:has(> .function-header .has-render) { border-style: solid; border-color: transparent; padding-inline: 0; }
   /* Auto-growing source editor (field-sizing is a progressive enhancement). */
   .editor .source-field {
     field-sizing: content; height: auto; resize: none;

@@ -2,8 +2,8 @@
  * The UI connection to the compile engine. Owns the render debounce, the
  * sequence numbers that discard stale compiles, and the last compile's state.
  */
-import type { BlockRender, RenderCrop } from "@mycel/editor";
-import type { BlockDoc, Diagnostic } from "@mycel/engine";
+import type { BlockRender, HeadingLooks, RenderCrop, RenderedReference } from "@mycel/editor";
+import type { BlockDoc, Diagnostic, TextStyle } from "@mycel/engine";
 import { computed, shallowRef, type ComputedRef, type Ref } from "vue";
 import { connectEngine, type EngineConnection } from "../connect";
 import type { FromWorker, ToWorker } from "../protocol";
@@ -58,6 +58,12 @@ export interface EngineClient {
    * compile's pages (see `BlockRenders` in `@mycel/editor`).
    */
   blockRenders: Ref<readonly BlockRender[]>;
+  /** How Typst set each heading in the newest successful compile (see `HeadingLookExtension`). */
+  headingLooks: Ref<HeadingLooks>;
+  /** Each `@reference` as Typst printed it in the newest successful compile. */
+  renderedReferences: Ref<readonly RenderedReference[]>;
+  /** How the newest successful compile set body text (its first paragraph). */
+  bodyStyle: Ref<TextStyle | null>;
   errors: ComputedRef<Diagnostic[]>;
   backend: Promise<EngineBackend>;
 }
@@ -77,6 +83,9 @@ export function useEngineClient(): EngineClient {
   const millis = shallowRef(0);
   const filesRead = shallowRef<ReadonlySet<string> | null>(null);
   const blockRenders = shallowRef<readonly BlockRender[]>([]);
+  const headingLooks = shallowRef<HeadingLooks>({ headings: [], bodySize: null });
+  const renderedReferences = shallowRef<readonly RenderedReference[]>([]);
+  const bodyStyle = shallowRef<TextStyle | null>(null);
   /** Object URLs of page SVGs used by block renders, by page key. */
   let pageImages = new Map<string, { url: string; width: number }>();
 
@@ -92,6 +101,9 @@ export function useEngineClient(): EngineClient {
 
   function handleRegions(message: RegionsMessage) {
     if (message.seq !== seq) return;
+    headingLooks.value = { headings: message.headings, bodySize: message.body?.size ?? null };
+    if (message.body?.family !== bodyStyle.value?.family) bodyStyle.value = message.body;
+    renderedReferences.value = message.references;
     const images = new Map<string, { url: string; width: number }>();
     blockRenders.value = message.blocks.map(({ path, rects }) => {
       const crops: RenderCrop[] = [];
@@ -228,6 +240,9 @@ export function useEngineClient(): EngineClient {
     millis,
     filesRead,
     blockRenders,
+    headingLooks,
+    renderedReferences,
+    bodyStyle,
     errors,
     backend,
   };

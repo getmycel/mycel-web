@@ -1,10 +1,20 @@
 <script setup lang="ts">
-import { setBlockDiagnostics, setBlockRenders } from "@mycel/editor";
+import {
+  type ReferenceTarget,
+  parseBibtex,
+  setBlockDiagnostics,
+  setBlockRenders,
+  setCitations,
+  setHeadingLooks,
+  setRenderedReferences,
+  headingNumber,
+} from "@mycel/editor";
 import { type BlockDoc, type LocatedDiagnostic, locateDiagnostics } from "@mycel/engine";
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 import AppDialogs from "./components/dialogs/AppDialogs.vue";
 import EditorPane from "./components/editor/EditorPane.vue";
 import FormatBubble from "./components/editor/FormatBubble.vue";
+import FrontMatter from "./components/editor/FrontMatter.vue";
 import SlashMenu from "./components/editor/SlashMenu.vue";
 import AppHeader from "./components/layout/AppHeader.vue";
 import SidebarPanel from "./components/page-tree/SidebarPanel.vue";
@@ -15,10 +25,12 @@ import { useAnnouncer } from "./composables/useAnnouncer";
 import { useBenchmark } from "./composables/useBenchmark";
 import { useDesktop } from "./composables/useDesktop";
 import { useDocumentSession } from "./composables/useDocumentSession";
+import { useDocumentOutline } from "./composables/useDocumentOutline";
 import { useEditorSession } from "./composables/useEditorSession";
 import { useEngineClient } from "./composables/useEngineClient";
 import { useFileDropGuard } from "./composables/useFileDropGuard";
 import { useFormatBubble } from "./composables/useFormatBubble";
+import { useLibrary } from "./composables/useLibrary";
 import { useOnline } from "./composables/useOnline";
 import { usePageFiles } from "./composables/usePageFiles";
 import { usePreviewJump } from "./composables/usePreviewJump";
@@ -30,7 +42,8 @@ import { loadDocumentFonts } from "./document-fonts";
 import type { FromWorker } from "./protocol";
 import type { ViewMode } from "./types";
 import { downloadFile } from "./utils/download";
-import { exportArchive, fileStem } from "./utils/projectFiles";
+import { type ImportEntry, exportArchive, fileStem } from "./utils/projectFiles";
+import { localStores } from "./storage";
 
 const mode = ref<ViewMode>("split");
 const engine = useEngineClient();
@@ -58,6 +71,8 @@ function render(delay = 120) {
   );
 }
 
+const library = useLibrary({ assets: localStores(Boolean(benchSize)).assets, send: engine.send });
+
 const pageFiles = usePageFiles({
   send: engine.send,
   changed: () => render(0),
@@ -76,10 +91,17 @@ const editorSession = useEditorSession({
   addImages: pageFiles.addImages,
   parseTypst: engine.parse,
   onLinkRequest: () => bubble.editLink(),
+  onReferenceJump: (path) => void preview.reveal(path),
   focusToolbar: () => bubble.requestFocus(),
 });
 const { editor, slash, slashPos } = editorSession;
 const bubble = useFormatBubble(editor);
+const outline = useDocumentOutline(editor);
+/** The contents list with the numbers Typst gave the headings. */
+const numberedOutline = computed(() => {
+  const printed = new Map(engine.headingLooks.value.headings.map((h) => [h.path.join("."), h.text]));
+  return outline.value.map((entry) => ({ ...entry, number: headingNumber(printed.get(entry.path.join(".")) ?? "", entry.text) }));
+});
 
 /** The last compile's errors, with the block each points at (for the preview's list). */
 const located = shallowRef<LocatedDiagnostic[]>([]);
@@ -101,6 +123,35 @@ function showDiagnostics(message: Extract<FromWorker, { type: "rendered" }>) {
       : [],
   );
 }
+
+// References: `@key` shows the cited work from the page's .bib files.
+const citations = shallowRef<readonly ReferenceTarget[]>([]);
+watch(
+  () => pageFiles.entries.value.filter((file) => file.path.toLowerCase().endsWith(".bib")),
+  async (bibs) => {
+    const decoder = new TextDecoder();
+    const parsed = await Promise.all(
+      bibs.map(async (file) => {
+        const data = await pageFiles.read(file.path);
+        return data ? parseBibtex(decoder.decode(data)) : [];
+      }),
+    );
+    citations.value = parsed.flat();
+  },
+  { immediate: true },
+);
+watch([citations, editor], ([list, ed]) => {
+  if (ed) setCitations(ed, list);
+});
+
+// Headings look as the template sets them (number, font, size); references read as Typst printed them.
+watch([engine.headingLooks, editor], ([looks, ed]) => {
+  if (ed) setHeadingLooks(ed, looks);
+  void loadDocumentFonts([...new Set(looks.headings.flatMap((h) => (h.style ? [h.style.family] : [])))]);
+});
+watch([engine.renderedReferences, editor], ([refs, ed]) => {
+  if (ed) setRenderedReferences(ed, refs);
+});
 
 // Math, raw Typst and body-less calls show their part of the page render.
 watch([engine.blockRenders, editor], ([renders, ed]) => {
@@ -125,6 +176,7 @@ const documentSession = useDocumentSession({
   editor: editorSession,
   templates,
   pageFiles,
+  library,
   render,
   notify,
 });
@@ -205,6 +257,9 @@ async function onMenuCommand(id: string) {
     case "files":
       dialogs.value?.openFiles();
       break;
+    case "fonts":
+      dialogs.value?.openFonts();
+      break;
     case "star":
       if (current)
         workspace.setStarred(current, !workspace.currentPage.value?.starred);
@@ -218,12 +273,16 @@ async function onMenuCommand(id: string) {
   }
 }
 
-/** Without a template, the editor follows the default template's text options. */
-const documentLook = computed(() =>
-  templates.template.value
-    ? { style: {}, fonts: [] }
-    : defaultTemplateEditorStyle(templates.optionsTemplate.value.args),
-);
+/**
+ * The editor's text follows the document: without a template, the default
+ * template's options; with one, the body font Typst used (headings follow
+ * the template through `HeadingLookExtension`).
+ */
+const documentLook = computed(() => {
+  if (!templates.template.value) return defaultTemplateEditorStyle(templates.optionsTemplate.value.args);
+  const family = engine.bodyStyle.value?.family;
+  return family ? { style: { "--doc-font": JSON.stringify(family) }, fonts: [family] } : { style: {}, fonts: [] };
+});
 watch(
   () => documentLook.value.fonts,
   (fonts) => void loadDocumentFonts(fonts),
@@ -241,6 +300,7 @@ const pageActions = computed<MenuItem[]>(() => [
       ]
     : []),
   { id: "files", label: "Files…" },
+  { id: "fonts", label: "Fonts…" },
   {
     id: "star",
     label: workspace.currentPage.value?.starred
@@ -267,9 +327,48 @@ function onPageAction(action: string) {
   else if (action === "save-as") void desktop.saveAs();
   else if (action === "shortcuts") dialogs.value?.openShortcuts();
   else if (action === "files") dialogs.value?.openFiles();
+  else if (action === "fonts") dialogs.value?.openFonts();
   else if (action === "star" && id)
     workspace.setStarred(id, !workspace.currentPage.value?.starred);
   else if (action === "delete" && id) void deletePage(id);
+}
+
+// ---- My templates and fonts -----------------------------------------------------
+
+const myTemplates = computed(() =>
+  library.packages.value.map((pkg) => ({
+    spec: pkg.spec,
+    name: pkg.name,
+    version: pkg.version,
+    description: pkg.description,
+    thumbnailUrl: library.thumbnails.value.get(pkg.spec),
+    isTemplate: pkg.isTemplate,
+  })),
+);
+
+/** Font families the open page names that no loaded font provides (Typst warns about each). */
+const missingFonts = computed(() => {
+  const prefix = "unknown font family: ";
+  const names = engine.diagnostics.value
+    .filter((d) => d.message.startsWith(prefix))
+    .map((d) => d.message.slice(prefix.length));
+  return [...new Set(names)];
+});
+
+async function uploadTemplate(entries: ImportEntry[]): Promise<string> {
+  const { pkg, skipped } = await library.uploadPackage(entries);
+  const left = skipped ? ` (${plural(skipped, "file")} left out)` : "";
+  const how = pkg.isTemplate ? "Choose it below to start a page" : `Use it with #import "${pkg.spec}"`;
+  // Pages already using it compile again with the new copy.
+  render(0);
+  return `Added ${pkg.name} ${pkg.version}${left}. ${how}.`;
+}
+
+async function addFonts(files: File[]): Promise<string> {
+  const added = await library.uploadFonts(files);
+  if (!added) throw new Error("none of the files is a .ttf, .otf or .ttc font");
+  render(0);
+  return `Added ${plural(added, "font file")}.`;
 }
 
 // ---- Page files ---------------------------------------------------------------
@@ -372,6 +471,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKeydown);
   documentSession.dispose();
+  library.dispose();
   void workspace.close();
   engine.close();
 });
@@ -422,7 +522,20 @@ onBeforeUnmount(() => {
         :source="source"
         :visible="mode !== 'preview'"
         :document-style="documentLook.style"
-      />
+      >
+        <template #before>
+          <FrontMatter
+            v-if="templates.template.value && editor"
+            :template="templates.template.value"
+            :outline="numberedOutline"
+            :parse="engine.parse"
+            :serialize="engine.serialize"
+            @save="(args) => templates.saveArgs(args, editor)"
+            @jump="preview.reveal"
+            @open-options="dialogs?.openOptions()"
+          />
+        </template>
+      </EditorPane>
 
       <!-- Clicking a page jumps to its block; keyboard users have the editor itself. -->
       <PreviewPane
@@ -444,8 +557,15 @@ onBeforeUnmount(() => {
     :catalog-saved-at="templates.catalogSavedAt.value"
     :template="templates.optionsTemplate.value"
     :signature="templates.optionsSignature.value"
+    :my-templates="myTemplates"
+    :upload-template="uploadTemplate"
+    :fonts="library.fonts.value"
+    :missing-fonts="missingFonts"
+    :add-fonts="addFonts"
     @load-catalog="templates.loadCatalog"
     @choose="documentSession.newFromTemplate"
+    @remove-template="library.removePackage"
+    @remove-font="library.removeFont"
     @save="(args) => templates.saveArgs(args, editor)"
     :files="pageFiles.entries.value"
     :files-used="engine.filesRead.value"

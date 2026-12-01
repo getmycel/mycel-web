@@ -2,13 +2,16 @@
 /** Popup for the editor's slash menu; the plugin owns filtering and keys. */
 import { runSlashItem, type SlashMenuState } from "@mycel/editor";
 import type { Editor } from "@tiptap/vue-3";
-import { nextTick, watch } from "vue";
+import { computed, nextTick, watch } from "vue";
 
 const props = defineProps<{
   state: SlashMenuState;
   position: { left: number; top: number };
   editor: Editor;
 }>();
+
+/** The `@` menu lists references (`ref:` items); `#` and `/` list blocks. */
+const label = computed(() => (props.state.items.every((item) => item.id.startsWith("ref:")) ? "Insert reference" : "Insert block"));
 
 // Keep the highlighted item visible while arrowing through a scrolled list.
 watch(
@@ -27,7 +30,7 @@ watch(
     id="slash-menu"
     class="fixed z-10 m-0 max-h-72 min-w-56 overflow-auto rounded-lg border border-line bg-surface p-1 text-ink shadow-lg"
     role="listbox"
-    aria-label="Insert block"
+    :aria-label="label"
     :style="{ left: `${props.position.left}px`, top: `${props.position.top}px` }"
   >
     <li

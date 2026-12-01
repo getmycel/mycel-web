@@ -1,13 +1,15 @@
 <script setup lang="ts">
-/** Global dialogs: template gallery, template options, delete confirmation, page files and shortcut help. */
+/** Global dialogs: template gallery, template options, delete confirmation, page files, fonts and shortcut help. */
 import type { TemplateAttr } from "@mycel/editor";
 import type { FunctionInfo, TemplateEntry } from "@mycel/engine";
-import type { PageMeta } from "@mycel/store";
+import type { LibraryFont, PageMeta } from "@mycel/store";
 import { computed, ref, useTemplateRef } from "vue";
-import TemplateGallery from "../templates/TemplateGallery.vue";
+import TemplateGallery, { type MyTemplate } from "../templates/TemplateGallery.vue";
 import TemplateOptions from "../templates/TemplateOptions.vue";
 import ConfirmDialog from "../ui/ConfirmDialog.vue";
 import type { PageFileEntry } from "../../composables/usePageFiles";
+import type { ImportEntry } from "../../utils/projectFiles";
+import FontsDialog from "./FontsDialog.vue";
 import PageFilesDialog from "./PageFilesDialog.vue";
 import ShortcutsDialog from "./ShortcutsDialog.vue";
 
@@ -17,6 +19,13 @@ const props = defineProps<{
   catalogError: string | undefined;
   /** When the catalog was saved, if it's the offline copy. */
   catalogSavedAt: number | undefined;
+  /** The workspace's own templates (see `TemplateGallery`). */
+  myTemplates: readonly MyTemplate[];
+  uploadTemplate: (entries: ImportEntry[]) => Promise<string>;
+  /** The workspace's fonts and the families the open page lacks (see `FontsDialog`). */
+  fonts: readonly LibraryFont[];
+  missingFonts: readonly string[];
+  addFonts: (files: File[]) => Promise<string>;
   /** The template the options form edits (Mycel's default one without a template). */
   template: TemplateAttr;
   signature: FunctionInfo | undefined;
@@ -29,6 +38,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   loadCatalog: [];
   choose: [spec: string];
+  removeTemplate: [spec: string];
+  removeFont: [key: string];
   save: [args: TemplateAttr["args"]];
   removeFiles: [paths: string[]];
   addFiles: [files: File[]];
@@ -40,6 +51,7 @@ const optionsDialog = useTemplateRef<InstanceType<typeof TemplateOptions>>("opti
 const deleteDialog = useTemplateRef<InstanceType<typeof ConfirmDialog>>("deleteDialog");
 const shortcutsDialog = useTemplateRef<InstanceType<typeof ShortcutsDialog>>("shortcutsDialog");
 const filesDialog = useTemplateRef<InstanceType<typeof PageFilesDialog>>("filesDialog");
+const fontsDialog = useTemplateRef<InstanceType<typeof FontsDialog>>("fontsDialog");
 const deleting = ref<PageMeta>();
 
 /** Descendants of the page being deleted, plus the page itself. */
@@ -80,7 +92,11 @@ function openFiles() {
   filesDialog.value?.open();
 }
 
-defineExpose({ openGallery, openOptions, openShortcuts, openFiles, confirmDelete });
+function openFonts() {
+  fontsDialog.value?.open();
+}
+
+defineExpose({ openGallery, openOptions, openShortcuts, openFiles, openFonts, confirmDelete });
 </script>
 
 <template>
@@ -89,8 +105,11 @@ defineExpose({ openGallery, openOptions, openShortcuts, openFiles, confirmDelete
     :templates="props.templates"
     :error="props.catalogError"
     :saved-at="props.catalogSavedAt"
+    :mine="props.myTemplates"
+    :upload="props.uploadTemplate"
     @open="emit('loadCatalog')"
     @choose="(spec) => emit('choose', spec)"
+    @remove="(spec) => emit('removeTemplate', spec)"
   />
   <TemplateOptions
     ref="optionsDialog"
@@ -122,6 +141,13 @@ defineExpose({ openGallery, openOptions, openShortcuts, openFiles, confirmDelete
     @remove="(paths) => emit('removeFiles', paths)"
     @add="(files) => emit('addFiles', files)"
     @download="(path) => emit('downloadFile', path)"
+  />
+  <FontsDialog
+    ref="fontsDialog"
+    :fonts="props.fonts"
+    :missing="props.missingFonts"
+    :add="props.addFonts"
+    @remove="(key) => emit('removeFont', key)"
   />
   <ShortcutsDialog ref="shortcutsDialog" />
 </template>

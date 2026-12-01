@@ -12,6 +12,7 @@ import type { ProjectFile } from "../protocol";
 import { type ImportEntry, expandZips, planImport } from "../utils/projectFiles";
 import type { EngineClient } from "./useEngineClient";
 import type { EditorSession } from "./useEditorSession";
+import type { Library } from "./useLibrary";
 import type { PageFiles } from "./usePageFiles";
 import type { TemplateState } from "./useTemplateState";
 import type { WorkspaceState } from "./useWorkspace";
@@ -22,6 +23,8 @@ export interface DocumentSessionOptions {
   editor: EditorSession;
   templates: TemplateState;
   pageFiles: PageFiles;
+  /** My templates and fonts: loaded into the engine before the first page opens. */
+  library: Library;
   /** Queue a compile; the root owns the debounce wiring. */
   render(delay?: number): void;
   /** Show `text` in the status line and announce it (the root's live region). */
@@ -60,7 +63,7 @@ export interface DocumentSession {
 }
 
 export function useDocumentSession(options: DocumentSessionOptions): DocumentSession {
-  const { engine, workspace, editor, templates, pageFiles, render, notify } = options;
+  const { engine, workspace, editor, templates, pageFiles, library, render, notify } = options;
   let openPage: OpenPage | undefined;
   let importTarget: string | undefined;
   /** The page title of a template starter that is loading. */
@@ -70,7 +73,11 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
   let initPromise: Promise<void> | undefined;
 
   function init(): Promise<void> {
-    initPromise ??= workspace.init().then(() => {});
+    // The library goes to the engine before any page renders with it.
+    initPromise ??= workspace.init().then(async () => {
+      const ws = workspace.workspace.value;
+      if (ws) await library.attach(ws).catch((error) => notify(`Couldn't load My templates: ${String(error)}`));
+    });
     return initPromise;
   }
 

@@ -1,5 +1,5 @@
 /** Messages between the UI thread and the engine worker. */
-import type { BlockDoc, BlockSpan, Diagnostic, FunctionInfo, Jump, PagePoint, PageRect, TemplateEntry } from "@mycel/engine";
+import type { BlockDoc, BlockSpan, Diagnostic, FunctionInfo, Jump, PagePoint, PageRect, TemplateEntry, TextStyle } from "@mycel/engine";
 
 /** Where a block's output is on the pages (one rectangle per page it reaches). */
 export interface BlockRegion {
@@ -44,7 +44,17 @@ export type ToWorker =
    * "typst"). With `id`, the answer is a reply to a caller waiting for it
    * (`EngineClient.serialize`); without, an export the root handles.
    */
-  | { type: "typst"; doc: BlockDoc; id?: number };
+  | { type: "typst"; doc: BlockDoc; id?: number }
+  /**
+   * Library packages (`@local/…` archives) and fonts to load, before any
+   * render that may use them. Only ones not sent before; the engine keeps
+   * what it loaded (a removed font stays until the app reloads).
+   */
+  | {
+      type: "library";
+      packages: { spec: string; archive: Uint8Array<ArrayBuffer> }[];
+      fonts: { key: string; data: Uint8Array<ArrayBuffer> }[];
+    };
 
 export type FromWorker =
   /** The engine is ready: `native` (Tauri desktop) or `wasm` (worker). */
@@ -94,7 +104,18 @@ export type FromWorker =
    * calls without a body) are on the pages of a successful "rendered" pass;
    * sent right after it. `pageKeys` are that pass's, to find the page SVGs.
    */
-  | { type: "regions"; seq: number; pageKeys: string[]; blocks: BlockRegion[] }
+  | {
+      type: "regions";
+      seq: number;
+      pageKeys: string[];
+      blocks: BlockRegion[];
+      /** Every heading as Typst set it: its text with the number, and its style. */
+      headings: { path: number[]; text: string; style: TextStyle | null }[];
+      /** Every `@reference`, the `index`-th in the block at `path`, as Typst printed it. */
+      references: { path: number[]; index: number; text: string }[];
+      /** How body text is set (the first paragraph's longest run), to match the editor's text and scale headings. */
+      body: TextStyle | null;
+    }
   /** Where the caret of a "cursor" message is in the preview; empty when it isn't shown. */
   | { type: "cursorJumped"; points: PagePoint[]; reveal: boolean }
   | { type: "functions"; spec: string; functions: FunctionInfo[] }

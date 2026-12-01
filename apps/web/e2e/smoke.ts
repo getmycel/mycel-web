@@ -12,7 +12,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { unzipSync } from "fflate";
+import { fileURLToPath } from "node:url";
+import { strToU8, unzipSync, zipSync } from "fflate";
 import puppeteer from "puppeteer-core";
 
 /** 1×1 PNGs in three colours (distinct bytes, so distinct assets). */
@@ -69,17 +70,17 @@ try {
   await page.waitForFunction(() => document.querySelector(".page svg")?.getAttribute("viewBox")?.includes("419.5"), { timeout: 10_000 });
   console.log(`welcome page works (default template, Inter from the store, ${defaults.length} options, A5 applied)`);
   // The live plugin and display math show their part of the page render in the editor.
-  await page.waitForSelector('.editor [data-function-block="when-ready"] .block-render-crop img', { timeout: 15_000 });
-  await page.waitForSelector('.editor div[data-source-view="mathBlock"] .block-render-crop img', { timeout: 15_000 });
-  const pluginCrop = await page.$eval('.editor [data-function-block="when-ready"] .block-render-crop', (el) => {
+  await page.waitForSelector('.doc-editor [data-function-block="when-ready"] .block-render-crop img', { timeout: 15_000 });
+  await page.waitForSelector('.doc-editor div[data-source-view="mathBlock"] .block-render-crop img', { timeout: 15_000 });
+  const pluginCrop = await page.$eval('.doc-editor [data-function-block="when-ready"] .block-render-crop', (el) => {
     const r = el.getBoundingClientRect();
     return { width: Math.round(r.width), height: Math.round(r.height) };
   });
   if (pluginCrop.height < 20 || pluginCrop.width < 200) throw new Error(`plugin render has an odd size: ${JSON.stringify(pluginCrop)}`);
   await page.screenshot({ path: `${shots}/block-renders.png` });
   // Clicking a rendered block still opens its source.
-  await page.click('.editor div[data-source-view="mathBlock"] .source-display');
-  await page.waitForSelector('.editor div[data-source-view="mathBlock"] .source-field', { timeout: 5_000 });
+  await page.click('.doc-editor div[data-source-view="mathBlock"] .source-display');
+  await page.waitForSelector('.doc-editor div[data-source-view="mathBlock"] .source-field', { timeout: 5_000 });
   await page.keyboard.press("Escape");
   console.log(`block renders work (live plugin ${pluginCrop.width}×${pluginCrop.height}, display math; click opens the source)`);
   // Delete it: the IEEE sample opens, and the rest of the test runs on that.
@@ -110,12 +111,12 @@ try {
   for (let i = 0; i < glyphs.length && !revealed; i += Math.max(1, Math.floor(glyphs.length / 40))) {
     await glyphs[i].click();
     revealed = await page
-      .waitForSelector(".editor .mycel-revealed", { timeout: 1_500 })
+      .waitForSelector(".doc-editor .mycel-revealed", { timeout: 1_500 })
       .then((el) => el?.evaluate((e) => e.textContent ?? ""))
       .catch(() => undefined);
   }
   if (!revealed) throw new Error("clicking the preview never revealed a block");
-  const caretInBlock = await page.$eval(".editor .mycel-revealed", (el) => {
+  const caretInBlock = await page.$eval(".doc-editor .mycel-revealed", (el) => {
     const anchor = document.getSelection()?.anchorNode;
     return !!anchor && (el === anchor || el.contains(anchor)) && el.closest(".tiptap") === document.activeElement;
   });
@@ -199,7 +200,7 @@ try {
   console.log(`template options work (${fields.length} fields, text title and code paper-size saved)`);
 
   // Type into the first paragraph and expect a recompile.
-  await page.click(".editor .tiptap p");
+  await page.click(".doc-editor .tiptap p");
   await page.keyboard.press("End");
   await page.keyboard.type(" Edited live!");
   await page.waitForFunction(
@@ -216,7 +217,7 @@ try {
   // `_emph_`, `+ ` numbered list. Start after the one-line "Introduction"
   // heading so Enter makes a fresh paragraph (End only reaches the end of
   // the *visual* line in a wrapped paragraph).
-  await page.click(".editor .tiptap h1");
+  await page.click(".doc-editor .tiptap h1");
   await page.keyboard.press("End");
   await page.keyboard.press("Enter");
   await page.keyboard.type("== Moi");
@@ -242,18 +243,18 @@ try {
   await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
   await page.keyboard.type("Area $x^2$ done");
-  await page.waitForSelector(".editor span[data-source-view='mathInline']", { timeout: 5_000 });
-  await page.click(".editor span[data-source-view='mathInline'] .source-display");
-  await page.waitForSelector(".editor .source-field", { timeout: 5_000 });
+  await page.waitForSelector(".doc-editor span[data-source-view='mathInline']", { timeout: 5_000 });
+  await page.click(".doc-editor span[data-source-view='mathInline'] .source-display");
+  await page.waitForSelector(".doc-editor .source-field", { timeout: 5_000 });
   await page.keyboard.down("Control");
   await page.keyboard.press("A");
   await page.keyboard.up("Control");
   await page.keyboard.type("pi r^2");
   await page.keyboard.press("Enter");
   // Display math from the sample: open, change, commit with Ctrl+Enter.
-  await page.click(".editor div[data-source-view='mathBlock'] .source-display");
-  await page.waitForSelector(".editor div[data-source-view] .source-field", { timeout: 5_000 });
-  const caret = await page.$eval(".editor .source-field", (f) => getComputedStyle(f).caretColor);
+  await page.click(".doc-editor div[data-source-view='mathBlock'] .source-display");
+  await page.waitForSelector(".doc-editor div[data-source-view] .source-field", { timeout: 5_000 });
+  const caret = await page.$eval(".doc-editor .source-field", (f) => getComputedStyle(f).caretColor);
   if (caret === "transparent" || caret === "rgba(0, 0, 0, 0)") throw new Error(`source field caret is invisible (${caret})`);
   await page.keyboard.press("End");
   await page.keyboard.type(" + 1");
@@ -325,26 +326,26 @@ try {
   // Pasted Typst source turns into blocks; its error shows on the block.
   await page.keyboard.press("End");
   await page.keyboard.press("Enter");
-  await page.$eval(".editor .tiptap", (el) => {
+  await page.$eval(".doc-editor .tiptap", (el) => {
     const data = new DataTransfer();
     data.setData("text/plain", "=== Pasted\n\nCall #nope(1) here");
     el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
   });
   await sourceWith("\n=== Pasted\n", "pasted Typst heading");
   await sourceWith("Call #nope(1) here", "pasted Typst call");
-  await page.waitForSelector(".editor .mycel-diagnostic-error", { timeout: 10_000 });
-  const blockError = await page.$eval(".editor .mycel-diagnostic-message", (e) => e.textContent ?? "");
+  await page.waitForSelector(".doc-editor .mycel-diagnostic-error", { timeout: 10_000 });
+  const blockError = await page.$eval(".doc-editor .mycel-diagnostic-message", (e) => e.textContent ?? "");
   if (!blockError.includes("nope")) throw new Error(`unexpected block diagnostic: ${blockError}`);
   await page.screenshot({ path: `${shots}/block-diagnostic.png` });
   await page.click(".diagnostics button");
-  await page.waitForSelector(".editor .mycel-revealed", { timeout: 5_000 });
-  for (let i = 0; i < 4 && (await page.$(".editor .mycel-diagnostic-error")); i++) {
+  await page.waitForSelector(".doc-editor .mycel-revealed", { timeout: 5_000 });
+  for (let i = 0; i < 4 && (await page.$(".doc-editor .mycel-diagnostic-error")); i++) {
     await page.keyboard.down("Control");
     await page.keyboard.press("z");
     await page.keyboard.up("Control");
     await new Promise((r) => setTimeout(r, 400));
   }
-  await page.waitForFunction(() => !document.querySelector(".editor .mycel-diagnostic"), { timeout: 10_000 });
+  await page.waitForFunction(() => !document.querySelector(".doc-editor .mycel-diagnostic"), { timeout: 10_000 });
   console.log(`pasted Typst and block diagnostics work (${JSON.stringify(blockError)}, undo clears it)`);
 
   await page.keyboard.down("Control");
@@ -357,12 +358,12 @@ try {
   console.log("shortcut help works (Ctrl+/ opens, Esc closes)");
 
   // Slash menu: `/` in an empty paragraph, filter, arrows + Enter, and an atom that opens its editor.
-  await page.click(".editor .tiptap h1");
+  await page.click(".doc-editor .tiptap h1");
   await page.keyboard.press("End");
   await page.keyboard.press("Enter");
   await page.keyboard.type("/head");
   await page.waitForSelector("#slash-menu [role=option]", { timeout: 5_000 });
-  const menuOpen = await page.$eval(".editor .tiptap", (el) => el.getAttribute("aria-activedescendant"));
+  const menuOpen = await page.$eval(".doc-editor .tiptap", (el) => el.getAttribute("aria-activedescendant"));
   if (menuOpen !== "slash-menu-0") throw new Error(`combobox attributes missing: ${menuOpen}`);
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
@@ -371,7 +372,7 @@ try {
   await page.keyboard.type("/math");
   await page.waitForSelector("#slash-menu", { timeout: 5_000 });
   await page.keyboard.press("Enter");
-  await page.waitForSelector(".editor div[data-source-view] .source-field", { timeout: 5_000 });
+  await page.waitForSelector(".doc-editor div[data-source-view] .source-field", { timeout: 5_000 });
   await page.keyboard.type("e^(i pi) = -1");
   await page.keyboard.down("Control");
   await page.keyboard.press("Enter");
@@ -398,9 +399,9 @@ try {
   await page.keyboard.type("/function call");
   await page.waitForSelector("#slash-menu", { timeout: 5_000 });
   await page.keyboard.press("Enter");
-  await page.waitForSelector(".editor .function-form .function-name", { timeout: 5_000 });
+  await page.waitForSelector(".doc-editor .function-form .function-name", { timeout: 5_000 });
   await page.keyboard.type("rect");
-  await page.click(".editor .function-form .function-actions button:first-child"); // Add argument
+  await page.click(".doc-editor .function-form .function-actions button:first-child"); // Add argument
   await page.keyboard.type("width");
   await page.keyboard.press("Tab");
   await page.keyboard.type("50%");
@@ -416,12 +417,12 @@ try {
       )
     ).jsonValue(),
   );
-  const header = await page.$eval(".editor .function-call", (b) => b.getAttribute("title") || b.textContent);
+  const header = await page.$eval(".doc-editor .function-call", (b) => b.getAttribute("title") || b.textContent);
   if (header !== "#rect(width: 50%)") throw new Error(`function header shows ${header}:\n${fnSource}`);
   console.log("function block editing works (slash insert, name + named arg)");
 
   // `#` opens the same menu; a typed call closes it and becomes a block when the caret leaves the line.
-  await page.click(".editor .tiptap h1");
+  await page.click(".doc-editor .tiptap h1");
   await page.keyboard.press("End");
   await page.keyboard.press("Enter");
   await page.keyboard.type("#head");
@@ -433,9 +434,9 @@ try {
   if (await page.$("#slash-menu")) throw new Error("# menu stayed open after (");
   await page.keyboard.press("Enter");
   const calls = () =>
-    page.$$eval(".editor .function-call", (els) => els.map((el) => el.getAttribute("title") || el.textContent));
+    page.$$eval(".doc-editor .function-call", (els) => els.map((el) => el.getAttribute("title") || el.textContent));
   await page.waitForFunction(
-    () => [...document.querySelectorAll(".editor .function-call")].some((el) => (el.getAttribute("title") || el.textContent) === "#line(length: 30%)"),
+    () => [...document.querySelectorAll(".doc-editor .function-call")].some((el) => (el.getAttribute("title") || el.textContent) === "#line(length: 30%)"),
     { timeout: 10_000 },
   );
   const hashSource = String(
@@ -455,7 +456,7 @@ try {
   await page.keyboard.press("z");
   await page.keyboard.up("Control");
   await page.waitForFunction(
-    () => [...document.querySelectorAll(".editor .tiptap > p")].some((p) => p.textContent === "#line(length: 30%)"),
+    () => [...document.querySelectorAll(".doc-editor .tiptap > p")].some((p) => p.textContent === "#line(length: 30%)"),
     { timeout: 5_000 },
   );
   await page.keyboard.down("Control");
@@ -464,7 +465,7 @@ try {
   await page.keyboard.up("Shift");
   await page.keyboard.up("Control");
   await page.waitForFunction(
-    () => [...document.querySelectorAll(".editor .function-call")].some((el) => (el.getAttribute("title") || el.textContent) === "#line(length: 30%)"),
+    () => [...document.querySelectorAll(".doc-editor .function-call")].some((el) => (el.getAttribute("title") || el.textContent) === "#line(length: 30%)"),
     { timeout: 5_000 },
   );
   console.log(`# menu and typed calls work (${(await calls()).join(", ")}; undo restores the text)`);
@@ -654,7 +655,7 @@ try {
   if (await page.$(".status[role], [role=status]:not(.announcer, .template-gallery *, .template-options *)"))
     throw new Error("a second live region is back");
   console.log(`dragging works (Esc cancels, drop into a folder, Move out from the menu; announced: ${await page.$eval(".announcer", (e) => e.textContent)})`);
-  await page.click(".editor .tiptap");
+  await page.click(".doc-editor .tiptap");
   await page.keyboard.down("Control");
   await page.keyboard.press("Backslash");
   await page.keyboard.up("Control");
@@ -704,8 +705,8 @@ try {
   await compiled('#image("fig.png", width: 2cm)', "opened folder");
   const opened = await page.$eval("[aria-current=page]", (e) => e.textContent?.trim());
   if (opened !== "Field notes") throw new Error(`opened folder page is "${opened}"`);
-  const shownImage = () => page.$$eval(".editor div[data-image-view] > img", (imgs) => imgs.map((i) => (i as HTMLImageElement).src.slice(0, 5)));
-  await page.waitForFunction(() => (document.querySelector(".editor div[data-image-view] > img") as HTMLImageElement | null)?.complete, { timeout: 5_000 });
+  const shownImage = () => page.$$eval(".doc-editor div[data-image-view] > img", (imgs) => imgs.map((i) => (i as HTMLImageElement).src.slice(0, 5)));
+  await page.waitForFunction(() => (document.querySelector(".doc-editor div[data-image-view] > img") as HTMLImageElement | null)?.complete, { timeout: 5_000 });
   if ((await shownImage()).join() !== "blob:") throw new Error(`folder image not shown: ${await shownImage()}`);
   await page.waitForFunction(() => document.querySelector(".announcer")?.textContent === "Imported Field notes with 2 files", { timeout: 5_000 });
   console.log("importing a folder works (main.typ + image + chapter, announced)");
@@ -713,7 +714,7 @@ try {
   // Paste an image file, then drop one: both are stored with the page.
   const putImage = (type: "paste" | "drop", base64: string, name: string) =>
     page.$eval(
-      ".editor .tiptap",
+      ".doc-editor .tiptap",
       (el, type, base64, name) => {
         const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
         const data = new DataTransfer();
@@ -729,7 +730,7 @@ try {
       base64,
       name,
     );
-  await page.click(".editor .tiptap h1");
+  await page.click(".doc-editor .tiptap h1");
   await page.keyboard.press("End");
   await putImage("paste", PNG_BLUE, "image.png");
   await compiled('#image("assets/image.png")', "pasted image");
@@ -737,7 +738,7 @@ try {
   await compiled('#image("assets/dropped-photo.png")', "dropped image");
 
   // The slash menu's Image item opens the file chooser.
-  await page.click(".editor .tiptap h1");
+  await page.click(".doc-editor .tiptap h1");
   await page.keyboard.press("End");
   await page.keyboard.press("Enter");
   await page.keyboard.type("/image");
@@ -766,7 +767,7 @@ try {
   // The files survive a reload (assets in IndexedDB, paths in the page).
   await page.reload();
   await compiled('#image("assets/picked.png")', "reloaded page with files");
-  await page.waitForFunction(() => document.querySelectorAll(".editor div[data-image-view] > img").length === 4, { timeout: 10_000 });
+  await page.waitForFunction(() => document.querySelectorAll(".doc-editor div[data-image-view] > img").length === 4, { timeout: 10_000 });
   console.log("page files survive a reload");
 
   // Import the exported zip: a second "Field notes" page with all the files.
@@ -775,7 +776,7 @@ try {
   await zipChooser.accept([zipPath]);
   await page.waitForFunction(() => document.querySelector(".announcer")?.textContent === "Imported Field notes with 5 files", { timeout: 10_000 });
   await compiled('#image("assets/picked.png")', "imported zip");
-  await page.waitForFunction(() => document.querySelectorAll(".editor div[data-image-view] > img").length === 4, { timeout: 10_000 });
+  await page.waitForFunction(() => document.querySelectorAll(".doc-editor div[data-image-view] > img").length === 4, { timeout: 10_000 });
   const pagesAfter = await page.$$eval(".page-link", (links) => links.length);
   if (pagesAfter !== pagesBefore + 1) throw new Error(`the zip import didn't make one new page (${pagesBefore} → ${pagesAfter})`);
   console.log("importing the exported zip works (round trip)");
@@ -824,7 +825,7 @@ try {
   await pageAction("files");
   await waitForUsage("pic.png: Used");
   await page.keyboard.press("Escape");
-  await page.click(".editor div[data-image-view] > img");
+  await page.click(".doc-editor div[data-image-view] > img");
   await page.keyboard.press("Delete");
   await page.waitForFunction(
     () => /^Compiled in/.test(document.querySelector(".status")?.textContent ?? "") && !(document.querySelector(".source pre")?.textContent ?? "").includes("#image"),
@@ -840,6 +841,118 @@ try {
   await page.screenshot({ path: `${shots}/web-files.png` });
   await page.keyboard.press("Escape");
   console.log("page files view works (used, not used after deleting the image, remove unused)");
+
+  // My templates: upload a package as a .zip, start a page from it, and it
+  // still compiles after a reload (the library loads before the first render).
+  // The starter imports an older version, as a template's repository may.
+  const pkgDir = await mkdtemp(join(tmpdir(), "mycel-package-"));
+  const pkgZip = join(pkgDir, "demo-thesis.zip");
+  writeFileSync(
+    pkgZip,
+    zipSync({
+      "demo-thesis/typst.toml": strToU8(
+        '[package]\nname = "demo-thesis"\nversion = "0.1.0"\nentrypoint = "lib.typ"\ndescription = "A demo thesis"\n\n[template]\npath = "template"\nentrypoint = "main.typ"\n',
+      ),
+      "demo-thesis/lib.typ": strToU8(
+        '/// A demo thesis.\n#let thesis(title: [Title], body) = {\n  set heading(numbering: "1.")\n  align(center, text(17pt)[*#title*])\n  body\n}\n',
+      ),
+      "demo-thesis/template/main.typ": strToU8(
+        '// How to compile: typst compile main.typ\n#import "@local/demo-thesis:0.0.9": thesis\n#show: thesis.with(title: [My thesis])\n\n= Introduction <intro>\n\nWritten with a local template @knuth1984.\n\n#bibliography("refs.bib")\n',
+      ),
+      "demo-thesis/template/refs.bib": strToU8(
+        "@book{knuth1984,\n  author = {Knuth, Donald E.},\n  title = {The {TeX}book},\n  year = {1984},\n}\n",
+      ),
+      "demo-thesis/.git/HEAD": strToU8("ref: refs/heads/main\n"),
+    }),
+  );
+  await page.click(".gallery-button");
+  await page.waitForSelector(".template-gallery[open] .gallery-upload-zip", { timeout: 10_000 });
+  const [pkgChooser] = await Promise.all([page.waitForFileChooser(), page.click(".template-gallery .gallery-upload-zip")]);
+  await pkgChooser.accept([pkgZip]);
+  await page.waitForFunction(
+    () => document.querySelector(".gallery-upload-status")?.textContent?.startsWith("Added demo-thesis 0.1.0"),
+    { timeout: 15_000 },
+  );
+  await page.screenshot({ path: `${shots}/web-my-templates.png` });
+  await page.click(".gallery-card[data-spec='@local/demo-thesis:0.1.0']");
+  const localCompiled = async () =>
+    String(
+      await (
+        await page.waitForFunction(
+          () => {
+            const src = document.querySelector(".source pre")?.textContent ?? "";
+            const done = /^Compiled in/.test(document.querySelector(".status")?.textContent ?? "");
+            return done && src.includes('#import "@local/demo-thesis:0.1.0": thesis') ? src : false;
+          },
+          { timeout: 20_000 },
+        )
+      ).jsonValue(),
+    );
+  await localCompiled();
+  if (!(await page.$(".page svg"))) throw new Error("local template starter didn't render");
+  await page.reload({ waitUntil: "networkidle0" });
+  await localCompiled();
+  // Front matter: the header's arguments as fields above the document, and a contents list.
+  await page.waitForFunction(
+    () => document.querySelector('.front-field[data-param="title"] .tiptap')?.textContent === "My thesis",
+    { timeout: 10_000 },
+  );
+  await page.click('.front-field[data-param="title"] .tiptap');
+  await page.keyboard.press("End");
+  await page.keyboard.type(" draft");
+  await page.waitForFunction(() => (document.querySelector(".source pre")?.textContent ?? "").includes("title: [My thesis draft]"), {
+    timeout: 10_000,
+  });
+  const contents = await page.$$eval(".front-contents .contents-entry", (els) => els.map((e) => e.textContent?.trim()));
+  if (contents.join() !== "1.Introduction") throw new Error(`contents list shows ${contents.join(", ")}`);
+  await page.screenshot({ path: `${shots}/web-front-matter.png` });
+  console.log("front matter works (title edited as rich text, contents list)");
+  // References read as Typst printed them (the default style numbers citations);
+  // `@` searches the bibliography and labels. Headings show their numbers.
+  await page.waitForFunction(
+    () => document.querySelector('.doc-editor .source-display[data-kind="ref-citation"]')?.textContent === "[1]",
+    { timeout: 10_000 },
+  );
+  await page.waitForFunction(() => document.querySelector(".doc-editor h1 .heading-number")?.textContent === "1.", {
+    timeout: 10_000,
+  });
+  await page.click(".doc-editor .tiptap > p:last-of-type");
+  await page.keyboard.press("End");
+  await page.keyboard.type(" See @knu");
+  await page.waitForFunction(
+    () => document.querySelector("#slash-menu[aria-label='Insert reference'] [role=option]")?.textContent?.includes("Knuth, 1984"),
+    { timeout: 5_000 },
+  );
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => (document.querySelector(".source pre")?.textContent ?? "").includes("See @knuth1984"), {
+    timeout: 10_000,
+  });
+  // A label reference names its target.
+  await page.keyboard.type("and @intro");
+  await page.waitForSelector("#slash-menu [role=option]", { timeout: 5_000 });
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(
+    () => [...document.querySelectorAll('.doc-editor .source-display[data-kind="ref-heading"]')].some((e) => e.textContent === "Section 1"),
+    { timeout: 10_000 },
+  );
+  console.log("references work (citations and labels as Typst printed them, @ menu, heading numbers)");
+  // The template's options come from the uploaded package.
+  await pageAction("options");
+  await page.waitForSelector(".template-options[open] [name='title']", { timeout: 10_000 });
+  await page.keyboard.press("Escape");
+  console.log("my templates work (zip upload, stale starter version pinned, options form, survives a reload)");
+
+  // Fonts: add a font file to the workspace.
+  await pageAction("fonts");
+  await page.waitForSelector(".fonts-dialog[open] .add-fonts", { timeout: 5_000 });
+  const fontDir = fileURLToPath(new URL("../public/fonts/", import.meta.url));
+  const fontFile = join(fontDir, readdirSync(fontDir).find((n) => n.endsWith(".ttf")) ?? "");
+  const [fontChooser] = await Promise.all([page.waitForFileChooser(), page.click(".fonts-dialog .add-fonts")]);
+  await fontChooser.accept([fontFile]);
+  await page.waitForFunction(() => document.querySelector(".fonts-status")?.textContent === "Added 1 font file.", { timeout: 10_000 });
+  if (!(await page.$(".fonts-dialog .library-font"))) throw new Error("the added font isn't listed");
+  await page.keyboard.press("Escape");
+  console.log("fonts work (added a .ttf to the workspace)");
 
   const errors = logs.filter((l) => l.startsWith("error") || l.startsWith("pageerror"));
   if (first < 1 || errors.length) {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The Tiptap document and the generated Typst source disclosure. */
+/** The Tiptap document and the generated Typst source disclosure; the `before` slot sits above the document (front matter). */
 import { type Editor, EditorContent } from "@tiptap/vue-3";
 
 const props = defineProps<{
@@ -18,7 +18,9 @@ const props = defineProps<{
     aria-label="Editor"
   >
     <div class="mx-auto max-w-[46rem] document" :style="props.documentStyle">
-      <EditorContent v-if="props.editor" :editor="props.editor" class="editor" />
+      <slot name="before" />
+      <!-- `doc-editor` tells the document apart from editors in the front matter. -->
+      <EditorContent v-if="props.editor" :editor="props.editor" class="editor doc-editor" />
       <details class="source mt-8">
         <summary>Generated Typst</summary>
         <pre class="whitespace-pre-wrap text-xs text-muted">{{ props.source }}</pre>

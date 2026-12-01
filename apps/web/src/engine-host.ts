@@ -18,6 +18,7 @@ import previewCheckboxes from "./preview-checkboxes.typ?raw";
 import { DEFAULT_ARGS_ATTR, defaultTemplateShow, defaultTemplateSource } from "./default-template";
 import type { TemplateAttr } from "@mycel/editor";
 import type { FromWorker, ProjectFile, ToWorker } from "./protocol";
+import { pinLocalImports } from "./utils/packages";
 
 const CATALOG_CACHE = "mycel-catalog-v1";
 const SAVED_AT = "x-mycel-saved-at";
@@ -123,6 +124,48 @@ function renderedBlocks(doc: BlockDoc, spans: readonly BlockSpan[]): BlockSpan[]
   });
 }
 
+/** The `@reference`s in a textblock, in order, as written (`@key` or `@key[…]`). */
+function referencesIn(node: JsonNode | undefined): string[] {
+  return (node?.content ?? []).flatMap((child) => {
+    const source = child.type === "rawInline" ? String(child.attrs?.source ?? "") : "";
+    return /^@[\p{L}\p{N}_]/u.test(source) ? [source] : [];
+  });
+}
+
+/** Index of `needle` in `haystack` at or after `from`, or -1. */
+function indexOfBytes(haystack: Uint8Array, needle: Uint8Array, from: number, to: number): number {
+  outer: for (let i = from; i + needle.length <= to; i++) {
+    for (let j = 0; j < needle.length; j++) if (haystack[i + j] !== needle[j]) continue outer;
+    return i;
+  }
+  return -1;
+}
+
+/**
+ * What to ask the engine for besides block regions: every heading, every
+ * reference (found in order inside its block's source, since inline nodes
+ * have no spans), and the first paragraph (the body size).
+ */
+function textRequests(doc: BlockDoc, spans: readonly BlockSpan[], source: Uint8Array) {
+  const encoder = new TextEncoder();
+  const headings: BlockSpan[] = [];
+  const references: { path: number[]; index: number; range: readonly [number, number] }[] = [];
+  let body: BlockSpan | undefined;
+  for (const span of spans) {
+    const node = nodeAtPath(doc, span.path);
+    if (node?.type === "heading") headings.push(span);
+    if (node?.type === "paragraph" && !body) body = span;
+    let at = span.start;
+    referencesIn(node).forEach((ref, index) => {
+      const found = indexOfBytes(source, encoder.encode(ref), at, span.end);
+      if (found < 0) return;
+      at = found + encoder.encode(ref).length;
+      references.push({ path: span.path, index, range: [found, at] });
+    });
+  }
+  return { headings, references, body };
+}
+
 /** A message handler for `ready`, the engine once it is prepared. */
 export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (message: ToWorker) => Promise<void> {
   /** Only the newest render request matters; older ones are skipped. */
@@ -147,6 +190,19 @@ export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (mess
    * compile before the files are in place.
    */
   let filesSet: Promise<void> = Promise.resolve();
+  /** The latest library update (packages and fonts); renders and starters wait for it. */
+  let librarySet: Promise<void> = Promise.resolve();
+  /** Fonts can't be replaced, so each is added once; a package sent again replaces the old copy. */
+  const loadedFonts = new Set<string>();
+
+  async function loadLibrary(engine: MycelEngine, message: Extract<ToWorker, { type: "library" }>) {
+    for (const { spec, archive } of message.packages) await engine.core.addPackageArchive(spec, archive);
+    for (const { key, data } of message.fonts) {
+      if (loadedFonts.has(key)) continue;
+      await engine.addFont(data);
+      loadedFonts.add(key);
+    }
+  }
 
   async function replaceFiles(engine: MycelEngine, files: readonly ProjectFile[]) {
     const next = new Set(files.map((file) => `/${file.path}`));
@@ -156,6 +212,13 @@ export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (mess
   }
 
   return async (message) => {
+    if (message.type === "library") {
+      // Chained before any await, like "files".
+      librarySet = librarySet.then(async () => loadLibrary(await ready, message)).catch((error) => {
+        post({ type: "error", message: `Couldn't load My templates and fonts: ${error instanceof Error ? error.message : String(error)}` });
+      });
+      return;
+    }
     if (message.type === "files") {
       // Chained before any await, so it is in place for the next render.
       const files = message.files;
@@ -189,13 +252,14 @@ export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (mess
         return;
       }
       if (message.type === "newFromTemplate") {
+        await librarySet;
         const starter = await engine.templateStarter(message.spec);
         // The starter's bibliographies, images and chapters sit next to its
         // main file, which becomes /doc.typ. The new page keeps them as its
         // files and sends them back with "files".
         const files = starter.files.map((file) => ({ path: file.path, data: Uint8Array.from(file.data) }));
         post(
-          { type: "imported", doc: await engine.typstToBlocks(starter.source), files },
+          { type: "imported", doc: await engine.typstToBlocks(pinLocalImports(starter.source, message.spec)), files },
           files.map((file) => file.data.buffer),
         );
         return;
@@ -206,6 +270,9 @@ export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (mess
         return;
       }
       if (message.type === "functions") {
+        // A local template file must be in place, and an @local package loaded.
+        await filesSet;
+        await librarySet;
         try {
           post({ type: "functions", spec: message.spec, functions: await engine.packageFunctions(message.spec) });
         } catch (error) {
@@ -235,6 +302,7 @@ export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (mess
       latest = message.seq;
       const { source, spans } = await engine.blocksToTypst(message.doc);
       await filesSet;
+      await librarySet;
       if (message.seq !== latest) return;
       // The document stays portable Typst; preview-only niceties live in the
       // wrapping main file.
@@ -253,16 +321,34 @@ export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (mess
         if (output.ok) {
           const blocks = renderedBlocks(message.doc, spans);
           const pageKeys = output.pageKeys;
-          void engine
-            .regions("/doc.typ", blocks.map((b) => [b.start, b.end] as const), REGION_PAD)
-            .then((rects) =>
+          const wanted = textRequests(message.doc, spans, new TextEncoder().encode(source));
+          const textRanges = [
+            ...wanted.headings.map((h) => [h.start, h.end] as const),
+            ...wanted.references.map((r) => r.range),
+            ...(wanted.body ? [[wanted.body.start, wanted.body.end] as const] : []),
+          ];
+          void Promise.all([
+            engine.regions("/doc.typ", blocks.map((b) => [b.start, b.end] as const), REGION_PAD),
+            engine.texts("/doc.typ", textRanges),
+          ])
+            .then(([rects, texts]) => {
+              const headingTexts = texts.slice(0, wanted.headings.length);
+              const referenceTexts = texts.slice(wanted.headings.length, wanted.headings.length + wanted.references.length);
+              const bodyText = wanted.body ? texts[texts.length - 1] : undefined;
               post({
                 type: "regions",
                 seq: message.seq,
                 pageKeys,
                 blocks: blocks.map((b, i) => ({ path: b.path, rects: rects[i] ?? [] })),
-              }),
-            )
+                headings: wanted.headings.map((h, i) => ({
+                  path: h.path,
+                  text: headingTexts[i]?.text ?? "",
+                  style: headingTexts[i]?.style ?? null,
+                })),
+                references: wanted.references.map((r, i) => ({ path: r.path, index: r.index, text: referenceTexts[i]?.text ?? "" })),
+                body: bodyText?.style ?? null,
+              });
+            })
             .catch(() => {});
         }
         post({

@@ -8,7 +8,10 @@ import {
   LinkShortcut,
   TypstPaste,
   TypstCode,
+  ReferenceMenu,
+  References,
   BlockRenders,
+  HeadingLookExtension,
   type ImageAttrs,
   ImageFiles,
   RevealHighlight,
@@ -46,6 +49,8 @@ export interface EditorSessionOptions {
   parseTypst(source: string): Promise<BlockDoc | null>;
   /** Mod-K: open the link editor. */
   onLinkRequest(): void;
+  /** Ctrl/⌘-click on a reference: show the labelled block at `path`. */
+  onReferenceJump(path: number[]): void;
   /** Alt+F10: move focus to the formatting bubble; false when it isn't shown. */
   focusToolbar(): boolean;
 }
@@ -110,6 +115,16 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
     if (editor.value === target && !target.isDestroyed) insertImages(target, images, pos);
   }
 
+  /** Show the block or reference menu's state in the shared popup. */
+  function menuChanged(state: SlashMenuState | undefined) {
+    slash.value = state;
+    const ed = editor.value;
+    if (state && ed) {
+      const at = ed.view.coordsAtPos(state.from);
+      slashPos.value = { left: at.left, top: at.bottom + 4 };
+    }
+  }
+
   function create(page: OpenPage): Editor {
     const imageItem = imageSlashItem(async () => {
       const files = await pickFiles({ accept: "image/*", multiple: true });
@@ -124,9 +139,11 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
         RevealHighlight,
         BlockDiagnostics,
         BlockRenders,
+        HeadingLookExtension,
         TypstPaste.configure({ parse: options.parseTypst }),
         TypstCode.configure({ parse: options.parseTypst }),
         LinkShortcut.configure({ onRequest: options.onLinkRequest }),
+        References.configure({ onJump: (path) => options.onReferenceJump(path) }),
         Extension.create({
           name: "mycelToolbarFocus",
           addKeyboardShortcuts: () => ({ "Alt-F10": () => options.focusToolbar() }),
@@ -134,14 +151,10 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
         SlashMenu.configure({
           listboxId: "slash-menu",
           extraItems: () => [imageItem, ...options.templateItems.value],
-          onChange: (state) => {
-            slash.value = state;
-            if (state) {
-              const at = created.view.coordsAtPos(state.from);
-              slashPos.value = { left: at.left, top: at.bottom + 4 };
-            }
-          },
+          onChange: menuChanged,
         }),
+        // `@` for references; it shares the popup (only one menu is open at a time).
+        ReferenceMenu.configure({ listboxId: "slash-menu", onChange: menuChanged }),
       ],
       onUpdate: ({ transaction }) => {
         options.onTemplateSync();

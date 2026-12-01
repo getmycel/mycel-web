@@ -95,6 +95,10 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
     engine.pages.value = [];
     engine.diagnostics.value = [];
     engine.source.value = "";
+    // The last page's renders, heading looks and printed references would land on the new page's blocks by path.
+    engine.blockRenders.value = [];
+    engine.headingLooks.value = { headings: [], bodySize: null };
+    engine.renderedReferences.value = [];
     templates.reset();
     workspace.select(id);
     const page = await ws.openPage(id);

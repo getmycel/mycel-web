@@ -11,7 +11,12 @@ const props = defineProps<{
 }>();
 
 /** The `@` menu lists references (`ref:` items); `#` and `/` list blocks. */
-const label = computed(() => (props.state.items.every((item) => item.id.startsWith("ref:")) ? "Insert reference" : "Insert block"));
+const label = computed(() => {
+  const all = (prefix: string) => props.state.items.every((item) => item.id.startsWith(prefix));
+  if (all("ref:")) return "Insert reference";
+  if (all("page:")) return "Link to page";
+  return "Insert block";
+});
 
 // Keep the highlighted item visible while arrowing through a scrolled list.
 watch(

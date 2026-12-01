@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import {
+  type LinkablePage,
   type ReferenceTarget,
   parseBibtex,
+  refreshPageLinks,
   setBlockDiagnostics,
   setBlockRenders,
   setCitations,
@@ -15,6 +17,7 @@ import AppDialogs from "./components/dialogs/AppDialogs.vue";
 import EditorPane from "./components/editor/EditorPane.vue";
 import FormatBubble from "./components/editor/FormatBubble.vue";
 import FrontMatter from "./components/editor/FrontMatter.vue";
+import PageBacklinks from "./components/editor/PageBacklinks.vue";
 import SlashMenu from "./components/editor/SlashMenu.vue";
 import AppHeader from "./components/layout/AppHeader.vue";
 import SidebarPanel from "./components/page-tree/SidebarPanel.vue";
@@ -92,6 +95,9 @@ const editorSession = useEditorSession({
   parseTypst: engine.parse,
   onLinkRequest: () => bubble.editLink(),
   onReferenceJump: (path) => void preview.reveal(path),
+  linkablePages,
+  openPage: openLinkedPage,
+  createLinkedPage: (title) => workspace.create(title, workspace.currentPage.value?.parentId ?? null),
   focusToolbar: () => bubble.requestFocus(),
 });
 const { editor, slash, slashPos } = editorSession;
@@ -180,7 +186,36 @@ const documentSession = useDocumentSession({
   render,
   notify,
 });
-const preview = usePreviewJump({ mode, editor, send: engine.send, notify });
+const preview = usePreviewJump({ mode, editor, send: engine.send, notify, openPage: openLinkedPage });
+
+// ---- Links between pages ----------------------------------------------------
+
+/** Every other page, with where it is, for the `[[` menu. */
+function linkablePages(): LinkablePage[] {
+  const list = workspace.pageList.value;
+  const byId = new Map(list.map((p) => [p.id, p]));
+  const location = (parentId: string | null) => {
+    const names: string[] = [];
+    for (let id = parentId; id && byId.has(id) && names.length < 8; id = byId.get(id)?.parentId ?? null) {
+      names.unshift(byId.get(id)?.title ?? "");
+    }
+    return names.join(" / ") || undefined;
+  };
+  return list
+    .filter((p) => p.kind === "page" && p.id !== workspace.currentId.value)
+    .map((p) => ({ id: p.id, title: p.title, location: location(p.parentId) }));
+}
+
+/** Open the page a page link points at. */
+function openLinkedPage(id: string) {
+  if (workspace.get(id)?.kind !== "page") return notify("That page no longer exists.");
+  void documentSession.switchTo(id);
+}
+
+// Titles and deleted pages show on the links in the open page.
+watch([workspace.pageList, editor], ([, ed]) => {
+  if (ed) refreshPageLinks(ed);
+});
 const benchmark = useBenchmark(status, render);
 const dialogs = useTemplateRef<InstanceType<typeof AppDialogs>>("dialogs");
 
@@ -535,6 +570,9 @@ onBeforeUnmount(() => {
             @open-options="dialogs?.openOptions()"
           />
         </template>
+        <template #after>
+          <PageBacklinks :pages="workspace.linkedFrom.value" @open="documentSession.switchTo" />
+        </template>
       </EditorPane>
 
       <!-- Clicking a page jumps to its block; keyboard users have the editor itself. -->
@@ -582,7 +620,11 @@ onBeforeUnmount(() => {
     :position="slashPos"
     :editor="editor"
   />
-  <FormatBubble :bubble="bubble" />
+  <FormatBubble
+    :bubble="bubble"
+    :page-title="(id) => workspace.get(id)?.title"
+    @open-page="openLinkedPage"
+  />
   <!-- The one live region (useAnnouncer): rendered from the start, so changes are announced. -->
   <p class="announcer sr-only" role="status">{{ announcer.message.value }}</p>
 </template>

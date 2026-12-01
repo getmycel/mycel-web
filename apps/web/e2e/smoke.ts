@@ -936,6 +936,46 @@ try {
     { timeout: 10_000 },
   );
   console.log("references work (citations and labels as Typst printed them, @ menu, heading numbers)");
+  // Backlinks in the document: the labelled heading and the bibliography list where they're referenced.
+  await page.waitForFunction(
+    () => document.querySelector('.doc-editor h1 .backlinks[data-backlinks="label"] summary')?.textContent === "Referenced once",
+    { timeout: 10_000 },
+  );
+  await page.waitForFunction(
+    () => document.querySelector('.doc-editor .backlinks[data-backlinks="bibliography"] summary')?.textContent === "1 of 1 source cited",
+    { timeout: 10_000 },
+  );
+  await page.click('.doc-editor h1 .backlinks[data-backlinks="label"] summary');
+  await page.click('.doc-editor .backlinks[data-backlinks="bibliography"] summary');
+  await page.screenshot({ path: `${shots}/web-backlinks-document.png` });
+  await page.click('.doc-editor h1 .backlinks[data-backlinks="label"] .backlink');
+  // The reference is in the last paragraph; the jump highlights it.
+  await page.waitForSelector(".doc-editor .tiptap > p.mycel-revealed", { timeout: 5_000 });
+  // Page links: `[[` searches the workspace's pages and links one; Ctrl-click opens it,
+  // and the linked page lists this one under "Linked from".
+  await page.keyboard.press("Escape");
+  await page.click(".doc-editor .tiptap > p:last-of-type");
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Also [[basic-res");
+  await page.waitForFunction(
+    () => document.querySelector("#slash-menu[aria-label='Link to page'] [role=option]")?.textContent?.includes("basic-resume"),
+    { timeout: 5_000 },
+  );
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => /#link\("mycel:\/\/page\/[^"]+"\)\[basic-resume\]/.test(document.querySelector(".source pre")?.textContent ?? ""), {
+    timeout: 10_000,
+  });
+  await page.keyboard.down("Control");
+  await page.click(".doc-editor a[href^='mycel://page/']");
+  await page.keyboard.up("Control");
+  await page.waitForFunction(() => document.querySelector(".tree-link[aria-current=page]")?.textContent?.includes("basic-resume"), {
+    timeout: 10_000,
+  });
+  await page.waitForFunction(() => document.querySelector(".page-backlinks")?.textContent?.includes("My thesis"), { timeout: 10_000 });
+  await page.screenshot({ path: `${shots}/web-backlinks.png` });
+  await page.click(".page-backlinks button");
+  await page.waitForFunction(() => document.querySelector(".doc-editor a[href^='mycel://page/']") !== null, { timeout: 10_000 });
+  console.log("backlinks work (labelled heading and bibliography in the document, [[ page link, Ctrl-click, linked from)");
   // The template's options come from the uploaded package.
   await pageAction("options");
   await page.waitForSelector(".template-options[open] [name='title']", { timeout: 10_000 });

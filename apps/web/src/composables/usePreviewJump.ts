@@ -7,7 +7,7 @@
  * - Editor → preview: in split view the preview follows the caret when it
  *   moves out of view; `showCaret` (Ctrl/⌘+Alt+P) centres and marks it.
  */
-import { caretLocation, highlightBlock, revealBlock } from "@mycel/editor";
+import { caretLocation, highlightBlock, pageLinkId, revealBlock } from "@mycel/editor";
 import type { Editor } from "@tiptap/vue-3";
 import type { Transaction } from "@tiptap/pm/state";
 import { nextTick, onBeforeUnmount, useTemplateRef, watch, type Ref, type ShallowRef } from "vue";
@@ -40,6 +40,8 @@ export interface PreviewJumpOptions {
   send: (message: ToWorker) => void;
   /** Tell the user something (status line and announcement). */
   notify: (text: string) => void;
+  /** A click on a link to another page (`mycel://page/<id>`) in the preview. */
+  openPage: (id: string) => void;
 }
 
 export function usePreviewJump(options: PreviewJumpOptions): PreviewJump {
@@ -56,7 +58,9 @@ export function usePreviewJump(options: PreviewJumpOptions): PreviewJump {
     const id = ++seq;
     const { jump: target, path, prefix } = message;
     if (target?.type === "url") {
-      window.open(target.url, "_blank", "noopener");
+      const page = pageLinkId(target.url);
+      if (page) options.openPage(page);
+      else window.open(target.url, "_blank", "noopener");
       return;
     }
     if (target?.type === "position") {

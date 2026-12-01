@@ -4,12 +4,17 @@
  * caret (open, edit, remove) and the link editor. Alt+F10 in the editor
  * moves focus here; Escape goes back.
  */
-import { FORMAT_MARKS, type FormatMark } from "@mycel/editor";
+import { FORMAT_MARKS, type FormatMark, pageLinkId } from "@mycel/editor";
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import type { FormatBubble } from "../../composables/useFormatBubble";
 import { useRovingToolbar } from "../../composables/useRovingToolbar";
 
-const props = defineProps<{ bubble: FormatBubble }>();
+const props = defineProps<{
+  bubble: FormatBubble;
+  /** The title of a page a `mycel://page/<id>` link points at; `undefined` if it's gone. */
+  pageTitle?: (id: string) => string | undefined;
+}>();
+const emit = defineEmits<{ openPage: [id: string] }>();
 
 const root = useTemplateRef<HTMLElement>("root");
 const bar = useTemplateRef<HTMLElement>("bar");
@@ -70,9 +75,20 @@ function save() {
   props.bubble.saveLink(draft.value);
 }
 
+/** A link to another page reads as that page's title. */
+const linkText = computed(() => {
+  const href = state.value?.link;
+  const page = pageLinkId(href);
+  if (!page) return href;
+  const title = props.pageTitle?.(page);
+  return title === undefined ? "Deleted page" : `Page: ${title || "Untitled"}`;
+});
+
 function openLink() {
   const href = state.value?.link;
-  if (href) window.open(href, "_blank", "noopener");
+  const page = pageLinkId(href);
+  if (page) emit("openPage", page);
+  else if (href) window.open(href, "_blank", "noopener");
 }
 </script>
 
@@ -128,7 +144,7 @@ function openLink() {
         rel="noopener"
         @mousedown.prevent
         @click.prevent="openLink"
-      >{{ state.link }}</a>
+      >{{ linkText }}</a>
       <button type="button" class="format-button px-2" @mousedown.prevent @click="props.bubble.editLink()">Edit</button>
       <button type="button" class="format-button px-2" @mousedown.prevent @click="props.bubble.removeLink()">Remove</button>
     </div>

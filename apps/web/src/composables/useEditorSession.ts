@@ -8,6 +8,8 @@ import {
   LinkShortcut,
   TypstPaste,
   TypstCode,
+  type LinkablePage,
+  PageLinks,
   ReferenceMenu,
   References,
   BlockRenders,
@@ -49,8 +51,14 @@ export interface EditorSessionOptions {
   parseTypst(source: string): Promise<BlockDoc | null>;
   /** Mod-K: open the link editor. */
   onLinkRequest(): void;
-  /** Ctrl/⌘-click on a reference: show the labelled block at `path`. */
+  /** Ctrl/⌘-click on a reference or a click on a backlink: show the block at `path`. */
   onReferenceJump(path: number[]): void;
+  /** The pages the `[[` menu offers (not the open one). */
+  linkablePages(): LinkablePage[];
+  /** Ctrl/⌘-click on a page link. */
+  openPage(id: string): void;
+  /** The `[[` menu's "New page": create it (without opening it); returns its id. */
+  createLinkedPage(title: string): string | undefined;
   /** Alt+F10: move focus to the formatting bubble; false when it isn't shown. */
   focusToolbar(): boolean;
 }
@@ -155,6 +163,14 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
         }),
         // `@` for references; it shares the popup (only one menu is open at a time).
         ReferenceMenu.configure({ listboxId: "slash-menu", onChange: menuChanged }),
+        // `[[` links another page; also the same popup.
+        PageLinks.configure({
+          listboxId: "slash-menu",
+          onChange: menuChanged,
+          pages: () => options.linkablePages(),
+          onOpen: (id) => options.openPage(id),
+          createPage: (title) => options.createLinkedPage(title),
+        }),
       ],
       onUpdate: ({ transaction }) => {
         options.onTemplateSync();

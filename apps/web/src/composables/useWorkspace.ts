@@ -17,6 +17,8 @@ export interface WorkspaceState {
   currentPage: ComputedRef<PageMeta | undefined>;
   /** Containers of the open page, outermost first. */
   currentPath: ComputedRef<PageMeta[]>;
+  /** Pages whose content links to the open page, by title. */
+  linkedFrom: ComputedRef<PageMeta[]>;
   /** Open storage, publish the first page list and start observing changes. */
   init(): Promise<Workspace>;
   refresh(): void;
@@ -57,6 +59,13 @@ export function useWorkspace(inMemory = false): WorkspaceState {
     return path;
   });
 
+  // `pageList` is replaced whenever pages or the links between them change.
+  const linkedFrom = computed(() => {
+    void pageList.value;
+    const id = currentId.value;
+    return id ? (workspace.value?.linkedFrom(id) ?? []) : [];
+  });
+
   let unobserve: (() => void) | undefined;
   function refresh() {
     pageList.value = workspace.value?.list() ?? [];
@@ -67,6 +76,11 @@ export function useWorkspace(inMemory = false): WorkspaceState {
     workspace.value = ws;
     refresh();
     unobserve = ws.observe(refresh);
+    // Pages not opened since links were indexed are read once, in the background,
+    // after startup has opened (or created) the first page.
+    setTimeout(() => {
+      if (workspace.value === ws) void ws.indexLinks().catch((error) => console.warn("Couldn't index page links", error));
+    }, 1500);
     return ws;
   }
 
@@ -137,6 +151,7 @@ export function useWorkspace(inMemory = false): WorkspaceState {
     currentId,
     currentPage,
     currentPath,
+    linkedFrom,
     init,
     refresh,
     select,

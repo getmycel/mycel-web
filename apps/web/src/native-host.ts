@@ -44,6 +44,7 @@ export function nativeCore(): EngineCore {
     jumpFromClick: (page, x, y) => invoke("engine_jump_from_click", { page, x, y }),
     jumpFromCursor: (path, offset) => invoke("engine_jump_from_cursor", { path, offset }),
     regions: (path, ranges, pad) => invoke("engine_regions", { path, ranges, pad }),
+    texts: (path, ranges) => invoke("engine_texts", { path, ranges }),
     packageFunctions: (spec) => invoke("engine_package_functions", { spec }),
     templateStarter: (spec) => invoke("engine_template_starter", { spec }),
     templateFile: (spec, path) =>

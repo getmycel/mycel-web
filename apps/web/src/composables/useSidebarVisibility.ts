@@ -1,7 +1,7 @@
 /**
  * Sidebar visibility: remembered per viewer, toggled by the app bar button or
- * Ctrl+\. The state lives at the app root because both the header and the
- * sidebar need it.
+ * Ctrl/⌘+Alt+B. (Ctrl+B is bold in the editor; Ctrl+\ splits the view.) The
+ * state lives at the app root because both the header and the sidebar need it.
  */
 import { onBeforeUnmount, onMounted, ref, type Ref } from "vue";
 
@@ -31,7 +31,8 @@ export function useSidebarVisibility(): SidebarVisibility {
   }
 
   function onKeydown(event: KeyboardEvent) {
-    if ((event.ctrlKey || event.metaKey) && event.key === "\\") {
+    // By physical key: Option+B is "∫" on macOS, so `key` wouldn't match.
+    if ((event.ctrlKey || event.metaKey) && event.altKey && !event.shiftKey && event.code === "KeyB") {
       event.preventDefault();
       toggle();
     }

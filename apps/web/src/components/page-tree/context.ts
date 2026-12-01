@@ -7,6 +7,8 @@ export interface PageTreeContext {
   children(parentId: string | null): PageMeta[];
   isExpanded(id: string): boolean;
   open(id: string): void;
+  /** Open `id` in the other pane, creating it if the view isn't split. */
+  openToSide(id: string): void;
   toggle(id: string): void;
   add(parentId: string | null, kind: "page" | "folder"): void;
   rename(id: string, title: string): void;

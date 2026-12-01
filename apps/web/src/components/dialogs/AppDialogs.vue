@@ -15,7 +15,7 @@ import ShortcutsDialog from "./ShortcutsDialog.vue";
 
 const props = defineProps<{
   pages: readonly PageMeta[];
-  templates: TemplateEntry[] | undefined;
+  templates: readonly TemplateEntry[] | undefined;
   catalogError: string | undefined;
   /** When the catalog was saved, if it's the offline copy. */
   catalogSavedAt: number | undefined;

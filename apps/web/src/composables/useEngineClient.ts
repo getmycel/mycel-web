@@ -1,6 +1,7 @@
 /**
- * The UI connection to the compile engine. Owns the render debounce, the
- * sequence numbers that discard stale compiles, and the last compile's state.
+ * An editor pane's connection to its compile engine (each pane has one).
+ * Owns the render debounce, the sequence numbers that discard stale
+ * compiles, and the last compile's state.
  */
 import type { BlockRender, HeadingLooks, RenderCrop, RenderedReference } from "@mycel/editor";
 import type { BlockDoc, Diagnostic, TextStyle } from "@mycel/engine";
@@ -28,7 +29,7 @@ export interface PreviewPage {
 
 export interface EngineClient {
   send(message: ToWorker): void;
-  /** Register the root's message handler; later registrations replace earlier ones. */
+  /** Register the pane's message handler; later registrations replace earlier ones. */
   subscribe(handler: (message: FromWorker) => void | Promise<void>): void;
   /** Compile the document shortly after the caller stops changing it. */
   scheduleRender(getDoc: () => BlockDoc | undefined, delay?: number): void;
@@ -38,6 +39,12 @@ export interface EngineClient {
   serialize(doc: BlockDoc): Promise<string>;
   /** Apply a render result unless a newer compile has superseded it. */
   handleRendered(message: RenderedMessage): boolean;
+  /**
+   * Forget the last page's compile results (switching pages): its renders,
+   * heading looks and printed references would land on the next page's
+   * blocks by path.
+   */
+  clear(): void;
   /** Resolve the promise first-run imports and benchmarks wait for. */
   markReady(backend: EngineBackend): void;
   close(): void;
@@ -211,6 +218,15 @@ export function useEngineClient(): EngineClient {
     return true;
   }
 
+  function clear() {
+    pages.value = [];
+    diagnostics.value = [];
+    source.value = "";
+    blockRenders.value = [];
+    headingLooks.value = { headings: [], bodySize: null };
+    renderedReferences.value = [];
+  }
+
   function close() {
     clearTimeout(timer);
     for (const { url } of pageImages.values()) URL.revokeObjectURL(url);
@@ -230,6 +246,7 @@ export function useEngineClient(): EngineClient {
     serialize,
     scheduleRender,
     handleRendered,
+    clear,
     markReady: resolveBackend,
     close,
     status,

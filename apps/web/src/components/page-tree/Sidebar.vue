@@ -48,6 +48,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   open: [id: string];
+  /** Open `id` in the other pane (creating it), leaving this one as it is. */
+  openToSide: [id: string];
   add: [parentId: string | null, kind: "page" | "folder"];
   fromTemplate: [];
   /** Files chosen with "Import…", to import as a new page. */
@@ -399,6 +401,7 @@ provide(PageTreeKey, {
   children,
   isExpanded,
   open: (id) => emit("open", id),
+  openToSide: (id) => emit("openToSide", id),
   toggle,
   add: onAdd,
   rename: (id, title) => emit("rename", id, title),

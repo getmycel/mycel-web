@@ -40,6 +40,19 @@ try {
   });
   await page.goto(url);
   const status = () => page.$eval(".status", (el) => el.textContent ?? "");
+  /**
+   * Click `selector`, retrying once when the node was detached by a re-render
+   * between Puppeteer finding it and clicking: compiles and synced edits
+   * rerender the editor and the page tree while the smoke test runs.
+   */
+  const clickSelector = async (selector: string) => {
+    try {
+      await page.click(selector);
+    } catch (error) {
+      if (!String(error).includes("detached from document")) throw error;
+      await page.click(selector);
+    }
+  };
   /** Run a command from the header's "⋯" page menu. */
   const pageAction = async (action: string) => {
     await page.click('button[aria-label="Page actions"]');
@@ -536,10 +549,21 @@ try {
     if (r.url().includes("packages.typst.org")) universe.push(r.url());
   });
   await page.reload();
-  await page.waitForFunction(
-    () => /^Compiled in/.test(document.querySelector(".status")?.textContent ?? ""),
-    { timeout: 30_000 },
-  );
+  await page
+    .waitForFunction(
+      () => /^Compiled in/.test(document.querySelector(".status")?.textContent ?? ""),
+      { timeout: 30_000 },
+    )
+    .catch(async () => {
+      console.error("reload status:", await status());
+      console.error(
+        "reload panes:",
+        await page.$$eval(".page-view", (els) => els.map((e) => e.getAttribute("data-pane"))),
+      );
+      console.error("reload layout:", await page.evaluate(() => localStorage.getItem("mycel:layout")));
+      console.error(logs.slice(-40).join("\n"));
+      throw new Error("the reloaded app never compiled");
+    });
   if (universe.length) throw new Error(`reload fetched packages again: ${universe.join(", ")}`);
   console.log(`package cache works (reload: ${await status()}, no Universe requests)`);
   // Pages are kept locally (Yjs in IndexedDB): the reload shows the edited page.
@@ -703,13 +727,18 @@ try {
   console.log(`dragging works (Esc cancels, drop into a folder, Move out from the menu; announced: ${await page.$eval(".announcer", (e) => e.textContent)})`);
   await page.click(".doc-editor .tiptap");
   await page.keyboard.down("Control");
-  await page.keyboard.press("Backslash");
+  await page.keyboard.down("Alt");
+  await page.keyboard.press("KeyB");
+  await page.keyboard.up("Alt");
   await page.keyboard.up("Control");
   await page.waitForFunction(() => !document.querySelector("#sidebar")?.checkVisibility(), { timeout: 5_000 });
   await page.keyboard.down("Control");
-  await page.keyboard.press("Backslash");
+  await page.keyboard.down("Alt");
+  await page.keyboard.press("KeyB");
+  await page.keyboard.up("Alt");
   await page.keyboard.up("Control");
-  console.log(`page tree works (folder, child page under "${parentTitle}", breadcrumbs, Ctrl+\\ toggles the sidebar)`);
+  await page.waitForFunction(() => document.querySelector("#sidebar")?.checkVisibility(), { timeout: 5_000 });
+  console.log(`page tree works (folder, child page under "${parentTitle}", breadcrumbs, Ctrl+Alt+B toggles the sidebar)`);
 
   // Files and images. Import a folder: its main.typ becomes a new page, and
   // the image and chapter next to it stay with the page.
@@ -1039,6 +1068,119 @@ try {
   if (!(await page.$(".fonts-dialog .library-font"))) throw new Error("the added font isn't listed");
   await page.keyboard.press("Escape");
   console.log("fonts work (added a .ttf to the workspace)");
+
+  // ---- Two pages side by side ---------------------------------------------
+  const paneTitles = () => page.$$eval(".page-view .pane-title", (els) => els.map((e) => e.textContent?.trim() ?? ""));
+  const paneCount = () => page.$$eval(".page-view", (els) => els.length);
+  const crumb = () => page.$eval(".breadcrumbs [aria-current=page]", (e) => e.textContent?.trim() ?? "");
+  const currentTitle = await crumb();
+  // Ctrl+\ splits the view, showing the focused page on both sides.
+  await page.keyboard.down("Control");
+  await page.keyboard.press("Backslash");
+  await page.keyboard.up("Control");
+  await page.waitForFunction(
+    (title) => {
+      const titles = [...document.querySelectorAll(".page-view .pane-title")].map((e) => e.textContent?.trim());
+      return titles.length === 2 && titles.every((t) => t === title);
+    },
+    { timeout: 30_000 },
+    currentTitle,
+  );
+  if ((await paneCount()) !== 2) throw new Error("Ctrl+\\ didn't split the view");
+  // Ctrl+\ again moves the focus to the other pane instead of splitting further.
+  const focusedPane = () => page.$eval(".page-view[data-focused=true]", (e) => e.getAttribute("data-pane"));
+  const firstFocused = await focusedPane();
+  await page.keyboard.down("Control");
+  await page.keyboard.press("Backslash");
+  await page.keyboard.up("Control");
+  await page.waitForFunction(
+    (was) => document.querySelector(".page-view[data-focused=true]")?.getAttribute("data-pane") !== was,
+    { timeout: 5_000 },
+    firstFocused,
+  );
+  console.log(`split view works (Ctrl+\\ splits ${JSON.stringify(currentTitle)} onto both sides, again moves focus)`);
+
+  // Both panes edit one Y.Doc: a change in either appears in the other.
+  const editIn = async (pane: number, text: string) => {
+    await clickSelector(`.page-view[data-pane="${pane}"] .doc-editor .tiptap > p:last-of-type`);
+    await page.keyboard.press("End");
+    await page.keyboard.type(text);
+    await page.waitForFunction(
+      (marker) => {
+        const editors = [...document.querySelectorAll(".doc-editor .tiptap")];
+        return editors.length === 2 && editors.every((e) => e.textContent?.includes(marker));
+      },
+      { timeout: 10_000 },
+      text,
+    );
+  };
+  await editIn(0, " shared-from-left");
+  await editIn(1, " shared-from-right");
+  console.log("both panes edit one document (typing on either side appears in both)");
+
+  // The divider moves with the keyboard and its position is remembered.
+  const dividerRatio = () => page.$eval(".split-divider", (e) => Number(e.getAttribute("aria-valuenow")));
+  const startRatio = await dividerRatio();
+  await page.focus(".split-divider");
+  await page.keyboard.press("ArrowRight");
+  const movedRatio = await dividerRatio();
+  if (!(movedRatio > startRatio)) throw new Error(`the divider didn't move: ${startRatio} → ${movedRatio}`);
+
+  // One pane closes; the other keeps the page.
+  await clickSelector('.page-view[data-pane="1"] .pane-close');
+  await page.waitForFunction(() => document.querySelectorAll(".page-view").length === 1, { timeout: 5_000 });
+  // "Open to the side" from a tree row opens that page in a new pane.
+  await clickSelector('button[aria-label="Actions for basic-resume"]');
+  await page.waitForSelector(".action-menu:popover-open [data-action=side]", { timeout: 5_000 });
+  await clickSelector(".action-menu:popover-open [data-action=side]");
+  await page.waitForFunction(
+    () => {
+      const titles = [...document.querySelectorAll(".page-view .pane-title")].map((e) => e.textContent?.trim());
+      return titles.length === 2 && titles.includes("basic-resume");
+    },
+    { timeout: 30_000 },
+  );
+  const beforeReload = await paneTitles();
+  if (beforeReload[0] === beforeReload[1]) throw new Error(`the panes show the same page: ${beforeReload}`);
+  console.log(`open to the side works (${beforeReload.join(" | ")})`);
+
+  // The layout, its pages and the divider position survive a reload.
+  await page.reload();
+  await page.waitForFunction(
+    (titles) => {
+      const now = [...document.querySelectorAll(".page-view .pane-title")].map((e) => e.textContent?.trim());
+      return now.length === 2 && now.every((t, i) => t === titles[i]);
+    },
+    { timeout: 30_000 },
+    beforeReload,
+  );
+  if (Math.abs((await dividerRatio()) - movedRatio) > 1)
+    throw new Error(`the divider moved on reload: ${movedRatio} → ${await dividerRatio()}`);
+  console.log("the layout survives a reload (both panes, their pages and the divider)");
+
+  // Narrow screens show only the focused pane's body; its header switches.
+  await page.setViewport({ width: 600, height: 900 });
+  await page.waitForFunction(
+    () => {
+      const other = document.querySelector(".page-view[data-focused=false]");
+      return !!other && !other.querySelector(".pane-body")?.checkVisibility?.();
+    },
+    { timeout: 5_000 },
+  );
+  if (await page.$eval(".split-divider", (e) => e.checkVisibility?.() ?? false))
+    throw new Error("the divider shows on a narrow screen");
+  await clickSelector(".page-view[data-focused=false] .pane-title");
+  await page.waitForFunction(
+    () => {
+      const focused = document.querySelector(".page-view[data-focused=true]");
+      return !!focused?.querySelector(".pane-body")?.checkVisibility?.();
+    },
+    { timeout: 5_000 },
+  );
+  await page.setViewport({ width: 1400, height: 900 });
+  console.log("narrow screens show one pane at a time (the header switches focus)");
+  await clickSelector('.page-view[data-pane="1"] .pane-close');
+  await page.waitForFunction(() => document.querySelectorAll(".page-view").length === 1, { timeout: 5_000 });
 
   const errors = logs.filter((l) => l.startsWith("error") || l.startsWith("pageerror"));
   if (first < 1 || errors.length) {

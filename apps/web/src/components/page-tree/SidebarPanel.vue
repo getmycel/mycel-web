@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The shell's sidebar slot: brand, visibility and the page tree. */
+/** The shell's sidebar slot: visibility and the page tree. */
 import type { PageMeta } from "@mycel/store";
 import { shallowRef } from "vue";
 import { draggingFiles, entriesFromDrop } from "../../utils/dropEntries";
@@ -14,6 +14,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   open: [id: string];
+  /** Open `id` in the other pane (creating it), leaving this one as it is. */
+  openToSide: [id: string];
   add: [parentId: string | null, kind: "page" | "folder"];
   fromTemplate: [];
   /** Files chosen with "Import…" or dropped on the sidebar. */
@@ -61,12 +63,12 @@ async function onDrop(event: DragEvent) {
     @dragleave="onDragLeave"
     @drop="onDrop"
   >
-    <strong class="brand px-2 text-[1.05rem] text-accent">Mycel</strong>
     <Sidebar
       :pages="props.pages"
       :current-id="props.currentId"
       :path="props.path"
       @open="(id) => emit('open', id)"
+      @open-to-side="(id) => emit('openToSide', id)"
       @add="(parentId, kind) => emit('add', parentId, kind)"
       @from-template="emit('fromTemplate')"
       @import="(entries) => emit('import', entries)"

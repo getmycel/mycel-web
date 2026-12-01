@@ -1,0 +1,53 @@
+/**
+ * What editor panes share with the app, and what each pane offers it back.
+ * The app provides `WorkspaceContext`; each `PageView` registers a
+ * `PaneHandle`, so the header, dialogs and menus act on the focused pane.
+ */
+import type { Editor } from "@tiptap/vue-3";
+import type { InjectionKey, ShallowRef } from "vue";
+import type { DocumentSession } from "../../composables/useDocumentSession";
+import type { EngineClient } from "../../composables/useEngineClient";
+import type { Library } from "../../composables/useLibrary";
+import type { OpenPages } from "../../composables/useOpenPages";
+import type { PageFiles } from "../../composables/usePageFiles";
+import type { PreviewJump } from "../../composables/usePreviewJump";
+import type { TemplateCatalog } from "../../composables/useTemplateCatalog";
+import type { TemplateState } from "../../composables/useTemplateState";
+import type { WorkspaceState } from "../../composables/useWorkspace";
+
+/** One editor pane, as the app sees it. */
+export interface PaneHandle {
+  /** The page open in the pane. */
+  documents: DocumentSession;
+  editor: ShallowRef<Editor | undefined>;
+  /** The pane's own engine: its status, last source and diagnostics, exports. */
+  engine: EngineClient;
+  templates: TemplateState;
+  pageFiles: PageFiles;
+  preview: Pick<PreviewJump, "showCaret">;
+  /** The open page's title as its content gives it (renaming to "" follows it again). */
+  autoTitle(): string | undefined;
+  /** Compile the pane's document again (after the library changed). */
+  render(delay?: number): void;
+  /** A brand-new page starts with an empty heading holding the caret. */
+  startWithTitle(): void;
+}
+
+export interface WorkspaceContext {
+  workspace: WorkspaceState;
+  library: Library;
+  openPages: OpenPages;
+  catalog: TemplateCatalog;
+  /** Resolves once the workspace and its library are open. */
+  ready(): Promise<void>;
+  /** Show `text` in the status line and announce it. */
+  notify(text: string): void;
+  /** Hand an export to the user: a save dialog on desktop, a download on the web. */
+  saveExport(name: string, bytes: Uint8Array<ArrayBuffer>, type: string): Promise<void>;
+  /** Open the template options dialog (for the focused pane). */
+  openOptions(): void;
+  /** Make the pane with `key` known to the app; returns the function that forgets it. */
+  register(key: number, pane: PaneHandle): () => void;
+}
+
+export const WorkspaceContextKey: InjectionKey<WorkspaceContext> = Symbol("mycel:workspace-context");

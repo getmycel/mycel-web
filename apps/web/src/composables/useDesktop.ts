@@ -12,8 +12,7 @@ import { computed, onBeforeUnmount, shallowRef, watch, watchEffect, type Compute
 import { isTauriDesktop } from "../connect";
 import type { ProjectFile } from "../protocol";
 import { fileStem } from "../utils/projectFiles";
-import type { DocumentSession } from "./useDocumentSession";
-import type { PageFiles } from "./usePageFiles";
+import type { PaneHandle } from "../components/pane/context";
 import type { WorkspaceState } from "./useWorkspace";
 
 type Glue = typeof import("../desktop");
@@ -27,12 +26,12 @@ export interface LinkedFile {
 }
 
 export interface DesktopOptions {
-  documents: DocumentSession;
+  /** The focused pane (its document, files and source); none while starting. */
+  pane(): PaneHandle | undefined;
   workspace: WorkspaceState;
-  pageFiles: PageFiles;
-  /** The last compile's source: what the page currently is. */
-  source: Ref<string>;
-  /** Serialize the open document as portable Typst (exactly what a save writes). */
+  /** Open the workspace and its library, for files handed over early. */
+  ready(): Promise<void>;
+  /** Serialize the focused pane's document as portable Typst (exactly what a save writes). */
   serialize(): Promise<string>;
   /** Run a menu item's command (the root maps ids to its actions). */
   command(id: string): void | Promise<void>;
@@ -67,10 +66,23 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 export function useDesktop(options: DesktopOptions): Desktop {
   const glue: Promise<Glue> | undefined = isTauriDesktop() ? import("../desktop") : undefined;
   const link = shallowRef<LinkedFile>();
+  /** The focused pane's page (the one the native menus act on). */
+  const pageId = () => options.pane()?.documents.pageId.value;
+  const currentPage = () => {
+    const id = pageId();
+    // Read the list, not the workspace map: titles change with page content.
+    return id ? options.workspace.pageList.value.find((page) => page.id === id) : undefined;
+  };
   // Before the first render `source` is empty: not a difference.
-  const dirty = computed(
-    () => !!link.value && options.source.value !== "" && options.source.value !== link.value.saved,
-  );
+  const dirty = computed(() => {
+    const pane = options.pane();
+    return (
+      !!link.value &&
+      !!pane &&
+      pane.engine.source.value !== "" &&
+      pane.engine.source.value !== link.value.saved
+    );
+  });
   let disposed = false;
   let unlistenMenu: (() => void) | undefined;
   let unlistenFiles: (() => void) | undefined;
@@ -93,26 +105,28 @@ export function useDesktop(options: DesktopOptions): Desktop {
 
   async function refreshLink() {
     const m = await glue;
-    const id = options.workspace.currentId.value;
+    const id = options.pane()?.documents.pageId.value;
     if (!m || !id) return;
     const found = await m.getLink(id).catch(() => null);
-    if (options.workspace.currentId.value !== id) return;
+    if (options.pane()?.documents.pageId.value !== id) return;
     link.value = found ?? undefined;
   }
 
   /** Open a `.typ` that was read from disk: link it to a page (or find that page). */
   async function openFile(m: Glue, file: OpenedFile) {
+    const pane = options.pane();
+    if (!pane) return;
     const existing = await m.findLink(file.path);
     // A stale link (its page was deleted) is replaced below.
     if (existing && options.workspace.get(existing.pageId)) {
-      await options.documents.switchTo(existing.pageId);
+      await pane.documents.open(existing.pageId);
       if (existing.changed) await offerReload(m, file, existing.pageId);
       return;
     }
-    const id = await options.documents.createPage(file.title);
+    const id = await pane.documents.createPage(file.title);
     if (!id) return;
-    await options.pageFiles.addFiles(await readReferenced(m, file));
-    await options.documents.importInto(id, file.source);
+    await pane.pageFiles.addFiles(await readReferenced(m, file));
+    await pane.documents.importInto(id, file.source);
     await m.linkOpened(id, file.path, await options.serialize());
     await refreshLink();
     options.notify(`Opened ${basename(file.path)}`);
@@ -128,9 +142,11 @@ export function useDesktop(options: DesktopOptions): Desktop {
       "File changed on disk",
     );
     if (!load) return;
-    await options.documents.switchTo(pageId);
-    await options.pageFiles.addFiles(await readReferenced(m, file));
-    await options.documents.importInto(pageId, file.source);
+    const pane = options.pane();
+    if (!pane) return;
+    await pane.documents.open(pageId);
+    await pane.pageFiles.addFiles(await readReferenced(m, file));
+    await pane.documents.importInto(pageId, file.source);
     await m.linkOpened(pageId, file.path, await options.serialize());
     await refreshLink();
     options.notify(`Loaded ${name} from disk`);
@@ -141,7 +157,7 @@ export function useDesktop(options: DesktopOptions): Desktop {
     const m = await glue;
     if (!m) return;
     try {
-      await options.documents.init();
+      await options.ready();
       for (const file of await m.takeOpened()) await openFile(m, file);
     } catch (error) {
       options.notify(`Couldn't open the file: ${message(error)}`);
@@ -152,7 +168,7 @@ export function useDesktop(options: DesktopOptions): Desktop {
     const m = await glue;
     if (!m) return;
     try {
-      await options.documents.init();
+      await options.ready();
       const file = await m.openDialog();
       if (file) await openFile(m, file);
     } catch (error) {
@@ -165,13 +181,15 @@ export function useDesktop(options: DesktopOptions): Desktop {
     const m = await glue;
     if (!m) return;
     try {
-      await options.documents.init();
+      await options.ready();
+      const pane = options.pane();
+      if (!pane) return;
       const file = await m.openDialog();
       if (!file) return;
-      const id = await options.documents.createPage(file.title);
+      const id = await pane.documents.createPage(file.title);
       if (!id) return;
-      await options.pageFiles.addFiles(await readReferenced(m, file));
-      await options.documents.importInto(id, file.source);
+      await pane.pageFiles.addFiles(await readReferenced(m, file));
+      await pane.documents.importInto(id, file.source);
       options.notify(`Imported ${basename(file.path)}`);
     } catch (error) {
       options.notify(`Couldn't import the file: ${message(error)}`);
@@ -183,7 +201,7 @@ export function useDesktop(options: DesktopOptions): Desktop {
    * there: an existing file is never replaced). Returns how many it wrote.
    */
   async function writeMissing(m: Glue, pageId: string): Promise<number> {
-    const files = await options.pageFiles.list();
+    const files = (await options.pane()?.pageFiles.list()) ?? [];
     if (!files.length) return 0;
     try {
       const missing = new Set(await m.missingFiles(pageId, files.map((file) => file.path)));
@@ -221,14 +239,14 @@ export function useDesktop(options: DesktopOptions): Desktop {
 
   async function save() {
     const m = await glue;
-    const id = options.workspace.currentId.value;
-    if (!m || !id || !options.workspace.currentPage.value) return;
+    const id = pageId();
+    if (!m || !id || !currentPage()) return;
     try {
       const found = await m.getLink(id);
       if (!found) return await saveAs();
       const source = await options.serialize();
       // The user may have switched pages while the engine answered.
-      if (options.workspace.currentId.value !== id) return;
+      if (pageId() !== id) return;
       await write(m, id, found.path, source);
     } catch (error) {
       options.notify(`Couldn't save: ${message(error)}`);
@@ -237,14 +255,14 @@ export function useDesktop(options: DesktopOptions): Desktop {
 
   async function saveAs() {
     const m = await glue;
-    const id = options.workspace.currentId.value;
-    const page = options.workspace.currentPage.value;
+    const id = pageId();
+    const page = currentPage();
     if (!m || !id || !page) return;
     try {
       const path = await m.saveAsDialog(id, `${fileStem(page.title)}.typ`);
       if (!path) return;
       const source = await options.serialize();
-      if (options.workspace.currentId.value === id) await write(m, id, path, source);
+      if (pageId() === id) await write(m, id, path, source);
     } catch (error) {
       options.notify(`Couldn't save: ${message(error)}`);
     }
@@ -272,7 +290,7 @@ export function useDesktop(options: DesktopOptions): Desktop {
         // `window.confirm` is never shown in WebKitGTK, so ask natively.
         unlistenClose = await m.onCloseRequested(async () => {
           if (!dirty.value) return true;
-          const title = options.workspace.currentPage.value?.title || "This page";
+          const title = currentPage()?.title || "This page";
           const file = basename(link.value?.path ?? "its file");
           try {
             return await m.confirm(
@@ -298,7 +316,7 @@ export function useDesktop(options: DesktopOptions): Desktop {
   }
 
   watch(
-    () => options.workspace.currentId.value,
+    () => pageId(),
     () => {
       // Don't compare a new page's source with the previous page's file.
       link.value = undefined;
@@ -310,7 +328,7 @@ export function useDesktop(options: DesktopOptions): Desktop {
   // The window title: the page and whether it differs from its file.
   if (glue) {
     watchEffect(() => {
-      const page = options.workspace.currentPage.value;
+      const page = currentPage();
       const title = page ? `${page.title || "Untitled"}${dirty.value ? " •" : ""} — Mycel` : "Mycel";
       void glue.then((m) => m.setWindowTitle(title)).catch(() => undefined);
     });

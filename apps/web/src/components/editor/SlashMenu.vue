@@ -8,6 +8,8 @@ const props = defineProps<{
   state: SlashMenuState;
   position: { left: number; top: number };
   editor: Editor;
+  /** The listbox's DOM id (unique per editor pane); items are `${id}-${index}`. */
+  listboxId: string;
 }>();
 
 /** The `@` menu lists references (`ref:` items); `#` and `/` list blocks. */
@@ -24,7 +26,7 @@ watch(
   (active) =>
     nextTick(() =>
       document
-        .getElementById(`slash-menu-${active}`)
+        .getElementById(`${props.listboxId}-${active}`)
         ?.scrollIntoView({ block: "nearest" }),
     ),
 );
@@ -32,15 +34,15 @@ watch(
 
 <template>
   <ul
-    id="slash-menu"
-    class="fixed z-10 m-0 max-h-72 min-w-56 overflow-auto rounded-lg border border-line bg-surface p-1 text-ink shadow-lg"
+    :id="props.listboxId"
+    class="slash-menu fixed z-10 m-0 max-h-72 min-w-56 overflow-auto rounded-lg border border-line bg-surface p-1 text-ink shadow-lg"
     role="listbox"
     :aria-label="label"
     :style="{ left: `${props.position.left}px`, top: `${props.position.top}px` }"
   >
     <li
       v-for="(item, i) in props.state.items"
-      :id="`slash-menu-${i}`"
+      :id="`${props.listboxId}-${i}`"
       :key="item.id"
       class="flex cursor-pointer items-center justify-between gap-4 rounded px-2 py-1"
       :class="{ 'bg-accent text-canvas': i === props.state.active }"

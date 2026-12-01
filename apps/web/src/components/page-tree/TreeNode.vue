@@ -35,6 +35,7 @@ const actions = computed<MenuItem[]>(() => {
     { id: "page", label: "New page inside" },
     { id: "folder", label: "New folder inside" },
     { id: "rename", label: "Rename" },
+    ...(isFolder.value ? [] : [{ id: "side", label: "Open to the side" }]),
     {
       id: "star",
       label: props.node.starred ? "Remove from starred" : "Add to starred",
@@ -72,13 +73,19 @@ function finishRename(commit: boolean) {
 function onAction(id: string) {
   if (id === "page" || id === "folder") tree.add(props.node.id, id);
   else if (id === "rename") void startRename();
+  else if (id === "side") tree.openToSide(props.node.id);
   else if (id === "star") tree.star(props.node.id, !props.node.starred);
   else if (id === "remove") tree.remove(props.node.id);
   else if (id === "up" || id === "down" || id === "out")
     tree.moveStep(props.node.id, id);
 }
 
-function activate() {
+function activate(event: MouseEvent) {
+  // Ctrl/⌘-click opens the page beside this one, like "Open to the side".
+  if (!isFolder.value && (event.ctrlKey || event.metaKey)) {
+    tree.openToSide(props.node.id);
+    return;
+  }
   if (isFolder.value) tree.toggle(props.node.id);
   else if (isCurrent.value) tree.toggle(props.node.id);
   else tree.open(props.node.id);

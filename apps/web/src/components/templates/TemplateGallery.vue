@@ -22,7 +22,7 @@ export interface MyTemplate {
 
 const props = defineProps<{
   /** `undefined` while the catalog loads. */
-  templates: TemplateEntry[] | undefined;
+  templates: readonly TemplateEntry[] | undefined;
   error: string | undefined;
   /** When the catalog was saved, if it's the offline copy. */
   savedAt: number | undefined;

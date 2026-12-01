@@ -1,0 +1,407 @@
+<script setup lang="ts">
+/**
+ * One editor pane: a page in its editor and live preview, with its own
+ * engine, view mode and compile state. The app shows one or two side by
+ * side; shared services come from `WorkspaceContext`, and the pane
+ * registers a `PaneHandle` so the app's header, dialogs and menus can act
+ * on it while it is focused.
+ */
+import {
+  type LinkablePage,
+  type ReferenceTarget,
+  headingNumber,
+  parseBibtex,
+  refreshPageLinks,
+  setBlockDiagnostics,
+  setBlockRenders,
+  setCitations,
+  setHeadingLooks,
+  setRenderedReferences,
+} from "@mycel/editor";
+import { type BlockDoc, type LocatedDiagnostic, locateDiagnostics } from "@mycel/engine";
+import { computed, inject, onBeforeUnmount, shallowRef, watch } from "vue";
+import { useBenchmark } from "../../composables/useBenchmark";
+import { useDocumentOutline } from "../../composables/useDocumentOutline";
+import { useDocumentSession } from "../../composables/useDocumentSession";
+import { useEditorSession } from "../../composables/useEditorSession";
+import { type RenderedMessage, useEngineClient } from "../../composables/useEngineClient";
+import { useFormatBubble } from "../../composables/useFormatBubble";
+import { usePageFiles } from "../../composables/usePageFiles";
+import { usePreviewJump } from "../../composables/usePreviewJump";
+import { useTemplateState } from "../../composables/useTemplateState";
+import { defaultTemplateEditorStyle } from "../../default-template";
+import { loadDocumentFonts } from "../../document-fonts";
+import type { FromWorker } from "../../protocol";
+import type { ViewMode } from "../../types";
+import { exportArchive, fileStem } from "../../utils/projectFiles";
+import EditorPane from "../editor/EditorPane.vue";
+import FormatBubble from "../editor/FormatBubble.vue";
+import FrontMatter from "../editor/FrontMatter.vue";
+import PageBacklinks from "../editor/PageBacklinks.vue";
+import SlashMenu from "../editor/SlashMenu.vue";
+import PreviewPane from "../preview/PreviewPane.vue";
+import Icon from "../ui/Icon.vue";
+import { WorkspaceContextKey } from "./context";
+
+const props = defineProps<{
+  /** The pane's stable key in the layout. */
+  paneKey: number;
+  /** Whether two panes are shown: each then has a header with its title. */
+  split: boolean;
+  focused: boolean;
+  /** In-memory benchmark runs happen in the first pane only. */
+  benchmark: boolean;
+}>();
+const emit = defineEmits<{
+  /** The pointer or keyboard focus entered the pane. */
+  focus: [];
+  close: [];
+}>();
+const mode = defineModel<ViewMode>("mode", { required: true });
+
+const injected = inject(WorkspaceContextKey);
+if (!injected) throw new Error("PageView must be rendered inside the app's workspace context");
+const context = injected;
+const { workspace, notify } = context;
+
+const engine = useEngineClient();
+const library = context.library.connect(engine.send);
+
+function render(delay = 120) {
+  engine.scheduleRender(() => editor.value?.getJSON() as BlockDoc | undefined, delay);
+}
+
+const pageFiles = usePageFiles({
+  send: engine.send,
+  changed: () => render(0),
+  workspace: () => workspace.workspace.value,
+  inMemory: props.benchmark,
+});
+const templates = useTemplateState(engine.send);
+
+/** This pane's page; set by the document session. */
+const pageId = computed(() => documents.pageId.value);
+const page = computed(() => workspace.pageList.value.find((p) => p.id === pageId.value));
+
+/** The block menu popup's id; the first pane keeps the plain one. */
+const listboxId = props.paneKey === 0 ? "slash-menu" : `slash-menu-pane${props.paneKey}`;
+const editorSession = useEditorSession({
+  listboxId,
+  currentId: pageId,
+  templateItems: templates.slashItems,
+  getTemplate: () => templates.template.value,
+  onTemplateSync: () => templates.sync(editor.value),
+  render,
+  touch: (id, title) => workspace.workspace.value?.touch(id, title),
+  resolveImage: pageFiles.resolve,
+  addImages: pageFiles.addImages,
+  parseTypst: engine.parse,
+  onLinkRequest: () => bubble.editLink(),
+  onReferenceJump: (path) => void preview.reveal(path),
+  linkablePages,
+  openPage: openLinkedPage,
+  createLinkedPage: (title) => workspace.create(title, page.value?.parentId ?? null),
+  focusToolbar: () => bubble.requestFocus(),
+});
+const { editor, slash, slashPos } = editorSession;
+const bubble = useFormatBubble(editor);
+
+const documents = useDocumentSession({
+  engine,
+  workspace,
+  openPages: context.openPages,
+  editor: editorSession,
+  templates,
+  pageFiles,
+  libraryReady: library.ready,
+  render,
+  notify,
+});
+const preview = usePreviewJump({ mode, editor, send: engine.send, notify, openPage: openLinkedPage });
+
+// ---- Links between pages ----------------------------------------------------
+
+/** Every other page, with where it is, for the `[[` menu. */
+function linkablePages(): LinkablePage[] {
+  const list = workspace.pageList.value;
+  const byId = new Map(list.map((p) => [p.id, p]));
+  const location = (parentId: string | null) => {
+    const names: string[] = [];
+    for (let id = parentId; id && byId.has(id) && names.length < 8; id = byId.get(id)?.parentId ?? null) {
+      names.unshift(byId.get(id)?.title ?? "");
+    }
+    return names.join(" / ") || undefined;
+  };
+  return list
+    .filter((p) => p.kind === "page" && p.id !== pageId.value)
+    .map((p) => ({ id: p.id, title: p.title, location: location(p.parentId) }));
+}
+
+/** Open the page a page link points at, in this pane. */
+function openLinkedPage(id: string) {
+  if (workspace.get(id)?.kind !== "page") return notify("That page no longer exists.");
+  void documents.open(id);
+}
+
+/** Pages whose content links to this pane's page. */
+const linkedFrom = computed(() => {
+  // `pageList` is replaced whenever pages or the links between them change.
+  void workspace.pageList.value;
+  const id = pageId.value;
+  return id ? (workspace.workspace.value?.linkedFrom(id) ?? []) : [];
+});
+
+// Titles and deleted pages show on the links in the open page.
+watch([workspace.pageList, editor], ([, ed]) => {
+  if (ed) refreshPageLinks(ed);
+});
+
+// ---- What the engine found ----------------------------------------------------
+
+const outline = useDocumentOutline(editor);
+/** The contents list with the numbers Typst gave the headings. */
+const numberedOutline = computed(() => {
+  const printed = new Map(engine.headingLooks.value.headings.map((h) => [h.path.join("."), h.text]));
+  return outline.value.map((entry) => ({ ...entry, number: headingNumber(printed.get(entry.path.join(".")) ?? "", entry.text) }));
+});
+
+/** The last compile's errors, with the block each points at (for the preview's list). */
+const located = shallowRef<LocatedDiagnostic[]>([]);
+const previewErrors = computed(() => located.value.filter((d) => d.diagnostic.severity === "error"));
+
+/** Show the compile's diagnostics on their blocks in the editor. */
+function showDiagnostics(message: RenderedMessage) {
+  located.value = locateDiagnostics(message.diagnostics, message.spans);
+  const ed = editor.value;
+  if (!ed) return;
+  // While packages or fonts are still arriving, errors may be transient.
+  const settled = message.pending === 0;
+  setBlockDiagnostics(
+    ed,
+    settled
+      ? located.value.flatMap(({ diagnostic, path }) =>
+          path ? [{ path, severity: diagnostic.severity, message: diagnostic.message }] : [],
+        )
+      : [],
+  );
+}
+
+// References: `@key` shows the cited work from the page's .bib files.
+const citations = shallowRef<readonly ReferenceTarget[]>([]);
+watch(
+  () => pageFiles.entries.value.filter((file) => file.path.toLowerCase().endsWith(".bib")),
+  async (bibs) => {
+    const decoder = new TextDecoder();
+    const parsed = await Promise.all(
+      bibs.map(async (file) => {
+        const data = await pageFiles.read(file.path);
+        return data ? parseBibtex(decoder.decode(data)) : [];
+      }),
+    );
+    citations.value = parsed.flat();
+  },
+  { immediate: true },
+);
+watch([citations, editor], ([list, ed]) => {
+  if (ed) setCitations(ed, list);
+});
+
+// Headings look as the template sets them (number, font, size); references read as Typst printed them.
+watch([engine.headingLooks, editor], ([looks, ed]) => {
+  if (ed) setHeadingLooks(ed, looks);
+  void loadDocumentFonts([...new Set(looks.headings.flatMap((h) => (h.style ? [h.style.family] : [])))]);
+});
+watch([engine.renderedReferences, editor], ([refs, ed]) => {
+  if (ed) setRenderedReferences(ed, refs);
+});
+
+// Math, raw Typst and body-less calls show their part of the page render.
+watch([engine.blockRenders, editor], ([renders, ed]) => {
+  if (ed) setBlockRenders(ed, renders);
+});
+
+/**
+ * The editor's text follows the document: without a template, the default
+ * template's options; with one, the body font Typst used (headings follow
+ * the template through `HeadingLookExtension`).
+ */
+const documentLook = computed(() => {
+  if (!templates.template.value) return defaultTemplateEditorStyle(templates.optionsTemplate.value.args);
+  const family = engine.bodyStyle.value?.family;
+  return family ? { style: { "--doc-font": JSON.stringify(family) }, fonts: [family] } : { style: {}, fonts: [] };
+});
+watch(
+  () => documentLook.value.fonts,
+  (fonts) => void loadDocumentFonts(fonts),
+  { immediate: true },
+);
+
+// ---- Engine messages --------------------------------------------------------
+
+const benchmark = useBenchmark(engine.status, render);
+
+async function onEngineMessage(message: FromWorker) {
+  switch (message.type) {
+    case "ready":
+      engine.status.value =
+        message.backend === "native" ? "Engine ready (native)" : `Engine ready (${message.fonts} fonts)`;
+      engine.markReady(message.backend);
+      if (props.benchmark) {
+        await benchmark.start(message.backend, async () => {
+          await context.ready();
+          await documents.createPage("Benchmark");
+          return editor.value;
+        });
+      }
+      break;
+    case "imported":
+      await documents.applyImport(message.doc, message.files);
+      break;
+    case "rendered":
+      if (!engine.handleRendered(message)) return;
+      showDiagnostics(message);
+      benchmark.handleRendered(message);
+      break;
+    case "catalog":
+      context.catalog.handle(message);
+      break;
+    case "functions":
+      templates.handleFunctions(message);
+      break;
+    case "typst": {
+      const file = exportArchive(page.value?.title, message.source, await pageFiles.list());
+      await context.saveExport(file.name, file.bytes, file.type);
+      break;
+    }
+    case "pdf":
+      await context.saveExport(`${fileStem(page.value?.title)}.pdf`, message.bytes, "application/pdf");
+      break;
+    case "jumped":
+      void preview.follow(message);
+      break;
+    case "cursorJumped":
+      void preview.caretFound(message);
+      break;
+    case "error":
+      documents.cancelTemplate();
+      notify(`Error: ${message.message}`);
+      break;
+  }
+}
+engine.subscribe(onEngineMessage);
+
+const unregister = context.register(props.paneKey, {
+  documents,
+  editor,
+  engine,
+  templates,
+  pageFiles,
+  preview,
+  autoTitle: editorSession.autoTitle,
+  render,
+  startWithTitle: editorSession.startWithTitle,
+});
+
+onBeforeUnmount(() => {
+  unregister();
+  documents.dispose();
+  library.disconnect();
+  context.catalog.abandon();
+  engine.close();
+});
+
+const title = computed(() => page.value?.title || "Untitled");
+</script>
+
+<template>
+  <section
+    class="page-view grid min-h-0 min-w-0"
+    :class="props.split ? 'grid-rows-[auto_minmax(0,1fr)] max-shell:data-[focused=false]:grid-rows-[auto]' : 'grid-rows-[minmax(0,1fr)]'"
+    :data-pane="props.paneKey"
+    :data-focused="props.focused"
+    :aria-label="props.split ? `${title} (${props.focused ? 'focused pane' : 'pane'})` : undefined"
+    @focusin="emit('focus')"
+    @pointerdown="emit('focus')"
+  >
+    <div
+      v-if="props.split"
+      class="pane-header flex min-w-0 items-center gap-1 border-b border-t-2 border-b-line bg-surface ps-2 pe-1"
+      :class="props.focused ? 'border-t-accent' : 'border-t-transparent'"
+    >
+      <!-- On narrow screens only the focused pane shows; its header switches to the other. -->
+      <button
+        type="button"
+        class="pane-title min-h-target min-w-0 flex-1 truncate rounded px-1 text-start text-sm"
+        :class="props.focused ? 'font-semibold text-ink' : 'text-muted'"
+        :aria-current="props.focused ? 'true' : undefined"
+        @click="editor?.commands.focus()"
+      >
+        {{ title }}
+      </button>
+      <button
+        type="button"
+        class="icon-button pane-close"
+        :aria-label="`Close ${title}`"
+        @click.stop="emit('close')"
+      >
+        <Icon name="close" />
+      </button>
+    </div>
+
+    <div
+      class="pane-body grid min-h-0 grid-cols-1 shell:grid-rows-1"
+      :class="[
+        mode === 'split' ? 'grid-rows-2 shell:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]' : '',
+        props.split && !props.focused ? 'max-shell:hidden' : '',
+      ]"
+      :data-mode="mode"
+    >
+      <EditorPane
+        :editor="editor"
+        :source="engine.source.value"
+        :visible="mode !== 'preview'"
+        :document-style="documentLook.style"
+      >
+        <template #before>
+          <FrontMatter
+            v-if="templates.template.value && editor"
+            :template="templates.template.value"
+            :outline="numberedOutline"
+            :parse="engine.parse"
+            :serialize="engine.serialize"
+            @save="(args) => templates.saveArgs(args, editor)"
+            @jump="preview.reveal"
+            @open-options="context.openOptions()"
+          />
+        </template>
+        <template #after>
+          <PageBacklinks :pages="linkedFrom" @open="documents.open" />
+        </template>
+      </EditorPane>
+
+      <!-- Clicking a page jumps to its block; keyboard users have the editor itself. -->
+      <PreviewPane
+        ref="previewPane"
+        :pages="engine.pages.value"
+        :errors="previewErrors"
+        :visible="mode !== 'edit'"
+        @jump="preview.jump"
+        @reveal="preview.reveal"
+      />
+    </div>
+
+    <!-- Outside the panes: their `contain: strict` would clip a fixed popup. -->
+    <SlashMenu
+      v-if="slash && editor"
+      :state="slash"
+      :position="slashPos"
+      :editor="editor"
+      :listbox-id="listboxId"
+    />
+    <FormatBubble
+      :bubble="bubble"
+      :page-title="(id) => workspace.get(id)?.title"
+      @open-page="openLinkedPage"
+    />
+  </section>
+</template>

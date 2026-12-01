@@ -1,5 +1,5 @@
 /**
- * The Tiptap editor for the currently open page, plus the slash-menu popup
+ * The Tiptap editor for a pane's open page, plus the slash-menu popup
  * state and the title/template bookkeeping tied to editor updates.
  */
 import {
@@ -35,6 +35,8 @@ import { ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from "vu
 import { pickFiles } from "../utils/pickFiles";
 
 export interface EditorSessionOptions {
+  /** DOM id of the pane's block-menu popup (`SlashMenu`'s listbox). */
+  listboxId: string;
   currentId: Ref<string | undefined>;
   templateItems: ComputedRef<SlashItem[]>;
   /** The synced template header, used for a page's automatic title. */
@@ -157,15 +159,15 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
           addKeyboardShortcuts: () => ({ "Alt-F10": () => options.focusToolbar() }),
         }),
         SlashMenu.configure({
-          listboxId: "slash-menu",
+          listboxId: options.listboxId,
           extraItems: () => [imageItem, ...options.templateItems.value],
           onChange: menuChanged,
         }),
         // `@` for references; it shares the popup (only one menu is open at a time).
-        ReferenceMenu.configure({ listboxId: "slash-menu", onChange: menuChanged }),
+        ReferenceMenu.configure({ listboxId: options.listboxId, onChange: menuChanged }),
         // `[[` links another page; also the same popup.
         PageLinks.configure({
-          listboxId: "slash-menu",
+          listboxId: options.listboxId,
           onChange: menuChanged,
           pages: () => options.linkablePages(),
           onOpen: (id) => options.openPage(id),

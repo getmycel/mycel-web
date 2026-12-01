@@ -2,9 +2,10 @@
  * The workspace's library: Typst packages uploaded as "My templates"
  * (`@local/name:version`) and font files, both available to every page.
  *
- * Bytes live in the asset store, entries in the workspace index. The engine
- * gets every package and font once, before the first render (`attach`) and
- * whenever one is added, from any tab or device that syncs the index.
+ * Bytes live in the asset store, entries in the workspace index. Every
+ * engine (one per editor pane) gets every package and font once: when it
+ * connects, when the workspace opens (`attach`) and whenever one is added,
+ * from any tab or device that syncs the index.
  */
 import type { AssetStore, LibraryFont, LibraryPackage, Workspace } from "@mycel/store";
 import { shallowRef, type ShallowRef } from "vue";
@@ -21,8 +22,14 @@ export interface Library {
   fonts: ShallowRef<readonly LibraryFont[]>;
   /** Thumbnail object URLs by package spec. */
   thumbnails: ShallowRef<ReadonlyMap<string, string>>;
-  /** Start following `ws`'s library and load it into the engine; resolves once sent. */
+  /** Start following `ws`'s library and load it into the engines; resolves once sent. */
   attach(ws: Workspace): Promise<void>;
+  /**
+   * Keep an engine supplied with the library (`send` is its connection).
+   * `ready` resolves once it has been sent what the library has now, so
+   * renders sent after that can use it.
+   */
+  connect(send: (message: ToWorker) => void): LibraryConnection;
   /**
    * Store a package from picked files (a folder or a `.zip`) and add it to
    * the library, replacing the same name and version.
@@ -37,9 +44,21 @@ export interface Library {
   dispose(): void;
 }
 
+export interface LibraryConnection {
+  ready: Promise<void>;
+  /** Stop sending to the engine (it is closing). */
+  disconnect(): void;
+}
+
 export interface LibraryOptions {
   assets: AssetStore;
+}
+
+/** An engine the library is sent to, and what it already has. */
+interface Target {
   send(message: ToWorker): void;
+  packages: Set<string>;
+  fonts: Set<string>;
 }
 
 const isFontFile = (name: string) => /\.(ttf|otf|ttc|otc)$/i.test(name);
@@ -59,15 +78,15 @@ function addToPage(fileName: string, bytes: Uint8Array<ArrayBuffer>) {
   void face.load().then((loaded) => document.fonts.add(loaded), () => {});
 }
 
-export function useLibrary({ assets, send }: LibraryOptions): Library {
+export function useLibrary({ assets }: LibraryOptions): Library {
   const packages = shallowRef<readonly LibraryPackage[]>([]);
   const fonts = shallowRef<readonly LibraryFont[]>([]);
   const thumbnails = shallowRef<ReadonlyMap<string, string>>(new Map());
   let workspace: Workspace | undefined;
   let stop: (() => void) | undefined;
-  /** What the engine already has. */
-  const sentPackages = new Set<string>();
-  const sentFonts = new Set<string>();
+  const targets = new Set<Target>();
+  /** Fonts registered with the page for the editor (once, whatever the engines). */
+  const pageFonts = new Set<string>();
   /** One engine update at a time, so nothing is sent twice. */
   let syncing: Promise<void> = Promise.resolve();
 
@@ -85,36 +104,46 @@ export function useLibrary({ assets, send }: LibraryOptions): Library {
     thumbnails.value = next;
   }
 
-  /** Send the engine the packages and fonts it doesn't have yet. */
-  async function loadIntoEngine(ws: Workspace) {
+  /** Send an engine the packages and fonts it doesn't have yet. */
+  async function loadIntoEngine(ws: Workspace | undefined, target: Target) {
     const message: Extract<ToWorker, { type: "library" }> = { type: "library", packages: [], fonts: [] };
-    for (const pkg of ws.packages()) {
-      if (sentPackages.has(pkg.spec)) continue;
+    for (const pkg of ws?.packages() ?? []) {
+      if (target.packages.has(pkg.spec)) continue;
       const asset = await assets.get(pkg.archive).catch(() => undefined);
-      if (asset) message.packages.push({ spec: pkg.spec, archive: asset.bytes });
-      sentPackages.add(pkg.spec);
+      // Copies: posting to a worker may transfer the bytes.
+      if (asset) message.packages.push({ spec: pkg.spec, archive: asset.bytes.slice() });
+      target.packages.add(pkg.spec);
     }
-    for (const font of ws.fonts()) {
-      if (sentFonts.has(font.key)) continue;
+    for (const font of ws?.fonts() ?? []) {
+      if (target.fonts.has(font.key)) continue;
       const asset = await assets.get(font.key).catch(() => undefined);
       if (asset) {
-        message.fonts.push({ key: font.key, data: asset.bytes });
-        addToPage(font.fileName, asset.bytes);
+        message.fonts.push({ key: font.key, data: asset.bytes.slice() });
+        if (!pageFonts.has(font.key)) addToPage(font.fileName, asset.bytes);
+        pageFonts.add(font.key);
       }
-      sentFonts.add(font.key);
+      target.fonts.add(font.key);
     }
     // Sent even when empty: it keeps the order with renders sent after it.
-    send(message);
+    if (targets.has(target)) target.send(message);
   }
 
   function update(ws: Workspace): Promise<void> {
     packages.value = ws.packages();
     fonts.value = ws.fonts();
     syncing = syncing.then(async () => {
-      await loadIntoEngine(ws);
+      for (const target of [...targets]) await loadIntoEngine(ws, target);
       await refreshThumbnails(packages.value);
     });
     return syncing;
+  }
+
+  function connect(send: (message: ToWorker) => void): LibraryConnection {
+    const target: Target = { send, packages: new Set(), fonts: new Set() };
+    targets.add(target);
+    // A failed read leaves the package out; the engine still gets the message.
+    syncing = syncing.then(() => loadIntoEngine(workspace, target)).catch(() => undefined);
+    return { ready: syncing, disconnect: () => void targets.delete(target) };
   }
 
   async function attach(ws: Workspace) {
@@ -131,8 +160,8 @@ export function useLibrary({ assets, send }: LibraryOptions): Library {
     const files = await Promise.all(plan.files.map(async (f) => ({ path: f.path, data: await f.entry.read() })));
     const archive = await assets.put(tarGz(files));
     const thumbnail = plan.thumbnail ? await assets.put(await plan.thumbnail.read()) : null;
-    // A re-upload of the same version replaces it: the engine must load it again.
-    sentPackages.delete(plan.spec);
+    // A re-upload of the same version replaces it: the engines must load it again.
+    for (const target of targets) target.packages.delete(plan.spec);
     const pkg = ws.addPackage({
       spec: plan.spec,
       name: plan.manifest.name,
@@ -165,12 +194,14 @@ export function useLibrary({ assets, send }: LibraryOptions): Library {
     fonts,
     thumbnails,
     attach,
+    connect,
     uploadPackage,
     uploadFonts,
     removePackage: (spec) => workspace?.removePackage(spec),
     removeFont: (key) => workspace?.removeFont(key),
     dispose() {
       stop?.();
+      targets.clear();
       for (const url of thumbnails.value.values()) URL.revokeObjectURL(url);
       thumbnails.value = new Map();
     },

@@ -29,7 +29,7 @@ const groups: { title: string; items: Shortcut[] }[] = [
   {
     title: "Editing",
     items: [
-      { keys: ["/"], action: "Insert a block (in an empty line)" },
+      { keys: ["#"], action: "Insert a block (in an empty line; / works too)" },
       { keys: ["Enter"], action: "Edit the selected math or Typst code" },
       { keys: [mod, "Enter"], action: "Finish editing math or Typst code" },
       { keys: [mod, "Z"], action: "Undo" },
@@ -49,6 +49,7 @@ const groups: { title: string; items: Shortcut[] }[] = [
       { keys: ["_text_"], action: "Emphasis" },
       { keys: ["$x$"], action: "Inline math" },
       { keys: ["$$", "Space"], action: "Display math" },
+      { keys: ["#image(\"a.png\")", "Enter"], action: "Typst code becomes a block when you leave the line" },
     ],
   },
   {

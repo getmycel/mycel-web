@@ -7,6 +7,7 @@ import {
   DocAttrsSync,
   LinkShortcut,
   TypstPaste,
+  TypstCode,
   type ImageAttrs,
   ImageFiles,
   RevealHighlight,
@@ -122,6 +123,7 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
         RevealHighlight,
         BlockDiagnostics,
         TypstPaste.configure({ parse: options.parseTypst }),
+        TypstCode.configure({ parse: options.parseTypst }),
         LinkShortcut.configure({ onRequest: options.onLinkRequest }),
         Extension.create({
           name: "mycelToolbarFocus",

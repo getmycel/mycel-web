@@ -406,6 +406,55 @@ try {
   if (header !== "#rect(width: 50%)") throw new Error(`function header shows ${header}:\n${fnSource}`);
   console.log("function block editing works (slash insert, name + named arg)");
 
+  // `#` opens the same menu; a typed call closes it and becomes a block when the caret leaves the line.
+  await page.click(".editor .tiptap h1");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("#head");
+  await page.waitForSelector("#slash-menu [role=option]", { timeout: 5_000 });
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Hash heading");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("#line(length: 30%)");
+  if (await page.$("#slash-menu")) throw new Error("# menu stayed open after (");
+  await page.keyboard.press("Enter");
+  const calls = () =>
+    page.$$eval(".editor .function-call", (els) => els.map((el) => el.textContent));
+  await page.waitForFunction(
+    () => [...document.querySelectorAll(".editor .function-call")].some((el) => el.textContent === "#line(length: 30%)"),
+    { timeout: 10_000 },
+  );
+  const hashSource = String(
+    await (
+      await page.waitForFunction(
+        () => {
+          const src = document.querySelector(".source pre")?.textContent ?? "";
+          return src.includes("#line(length: 30%)") && src.includes("= Hash heading") ? src : false;
+        },
+        { timeout: 10_000 },
+      )
+    ).jsonValue(),
+  );
+  if (hashSource.includes("\\#line")) throw new Error(`typed call stayed escaped text:\n${hashSource}`);
+  // One undo brings the text back; redo makes it a block again.
+  await page.keyboard.down("Control");
+  await page.keyboard.press("z");
+  await page.keyboard.up("Control");
+  await page.waitForFunction(
+    () => [...document.querySelectorAll(".editor .tiptap > p")].some((p) => p.textContent === "#line(length: 30%)"),
+    { timeout: 5_000 },
+  );
+  await page.keyboard.down("Control");
+  await page.keyboard.down("Shift");
+  await page.keyboard.press("z");
+  await page.keyboard.up("Shift");
+  await page.keyboard.up("Control");
+  await page.waitForFunction(
+    () => [...document.querySelectorAll(".editor .function-call")].some((el) => el.textContent === "#line(length: 30%)"),
+    { timeout: 5_000 },
+  );
+  console.log(`# menu and typed calls work (${(await calls()).join(", ")}; undo restores the text)`);
+
   // Keyboard: one tab stop in the mode toolbar, arrows move, Enter activates.
   await page.focus(".modes button[aria-pressed='true']");
   await page.keyboard.press("ArrowRight");

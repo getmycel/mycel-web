@@ -85,7 +85,8 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(pkg.version),
     __APP_BUILD__: JSON.stringify(appBuild()),
   },
-  plugins: [vue(), benchSink(), tailwindcss(), serviceWorker()],
+  // `<search>` is an HTML element, not a component.
+  plugins: [vue({ template: { compilerOptions: { isCustomElement: (tag) => tag === "search" } } }), benchSink(), tailwindcss(), serviceWorker()],
   worker: { format: "es" },
   // Fixed: the Tauri shell (`devUrl`) and the e2e scripts expect this port.
   server: {

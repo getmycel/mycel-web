@@ -6,7 +6,7 @@
  * a live `@mycel/sdk` request), edit a block, check the preview updates.
  *
  *     bun run dev   # in another terminal
- *     bun e2e/smoke.ts [url] [screenshot-dir]
+ *     bun e2e/smoke.ts [url] [screenshot-dir]   # screenshots/ at the repo root by default
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
@@ -22,7 +22,7 @@ const PNG_GREEN = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNg+
 const PNG_BLUE = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC";
 
 const url = process.argv[2] ?? "http://localhost:5174/";
-const shots = process.argv[3] ?? ".";
+const shots = process.argv[3] ?? fileURLToPath(new URL("../../../screenshots", import.meta.url));
 const browser = await puppeteer.launch({
   executablePath: process.env.CHROMIUM ?? "/usr/bin/chromium",
   args: ["--no-sandbox"],

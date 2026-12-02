@@ -18,6 +18,8 @@ const props = defineProps<{
   workspaceActions: readonly MenuItem[];
   /** Whether two panes are shown (the split button switches between them). */
   split: boolean;
+  /** The file on disk the open page is the working copy of, and whether it's saved. */
+  file?: { path: string; name: string; folder: string; dirty: boolean };
 }>();
 const emit = defineEmits<{
   toggleSidebar: [];
@@ -108,6 +110,16 @@ const mode = defineModel<ViewMode>("mode", { required: true });
           >
             <Icon :name="props.currentPage.starred ? 'star-filled' : 'star'" />
           </button>
+          <span
+            v-if="props.file"
+            class="file-badge flex min-w-0 shrink items-center gap-1 rounded-full border border-line px-2 py-0.5 text-xs text-muted"
+            :title="props.file.dirty ? `${props.file.path} (unsaved changes, Ctrl+S saves)` : props.file.path"
+          >
+            <Icon name="file" class="size-3.5 shrink-0" />
+            <span class="truncate text-ink">{{ props.file.name }}</span>
+            <span class="truncate max-shell:hidden">— {{ props.file.folder }}</span>
+            <span v-if="props.file.dirty" class="text-accent" aria-label="Unsaved changes">●</span>
+          </span>
         </li>
       </ol>
     </nav>

@@ -33,6 +33,8 @@ export interface WorkspaceState {
   rename(id: string, title: string): void;
   followContent(id: string, autoTitle?: string): void;
   setStarred(id: string, starred: boolean): void;
+  /** Make a page the working copy of a file on disk (it leaves the tree), or a workspace page again (`null`). */
+  setFile(id: string, path: string | null): void;
   remove(id: string): Promise<void>;
   close(): Promise<void>;
 }
@@ -135,6 +137,10 @@ export function useWorkspace(inMemory = false): WorkspaceState {
     workspace.value?.setStarred(id, starred);
   }
 
+  function setFile(id: string, path: string | null) {
+    workspace.value?.setFile(id, path);
+  }
+
   async function remove(id: string) {
     await workspace.value?.remove(id);
   }
@@ -165,6 +171,7 @@ export function useWorkspace(inMemory = false): WorkspaceState {
     rename,
     followContent,
     setStarred,
+    setFile,
     remove,
     close,
   };

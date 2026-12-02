@@ -38,6 +38,10 @@ export interface DesktopOptions {
   serialize(): Promise<string>;
   /** Ask a yes/no question in the app; `true` when the user chooses `ok`. */
   confirm(message: string, ok: string, title: string): Promise<boolean>;
+  /** Ask with three answers: `ok` (`"confirm"`), `alternative` (`"alternative"`) or Cancel. */
+  choose(message: string, ok: string, alternative: string, title: string): Promise<"confirm" | "alternative" | "cancel">;
+  /** Remove page `id` from the workspace (the working copy of a closed file). */
+  removePage(id: string): Promise<void>;
   /** Run a menu item's command (the root maps ids to its actions). */
   command(id: string): void | Promise<void>;
   /** Show `text` in the status line and announce it. */
@@ -63,6 +67,12 @@ export interface Desktop {
   saveBytes(name: string, data: Uint8Array): Promise<boolean>;
   /** Open files handed over before the UI was ready (call after `documents.start()`). */
   openPending(): Promise<void>;
+  /** Close open file `id`: ask to save unsaved changes, then drop its working copy (the file stays). */
+  closeFile(id: string): Promise<void>;
+  /** Show open file `id` in the file manager. */
+  showInFolder(id: string): Promise<void>;
+  /** Make open file `id` a workspace page again, no longer saved to its file. */
+  moveIntoWorkspace(id: string): Promise<void>;
 }
 
 const basename = (path: string) => path.slice(path.lastIndexOf("/") + 1) || path;
@@ -144,6 +154,8 @@ export function useDesktop(options: DesktopOptions): Desktop {
     const existing = await m.findLink(file.path);
     // A stale link (its page was deleted) is replaced below.
     if (existing && options.workspace.get(existing.pageId)) {
+      // Pages linked before open files existed join them now.
+      options.workspace.setFile(existing.pageId, file.path);
       await pane.documents.open(existing.pageId);
       if (existing.changed) await reviewLinked(m, existing.pageId);
       return;
@@ -154,6 +166,7 @@ export function useDesktop(options: DesktopOptions): Desktop {
     await pane.pageFiles.addFiles(contents.files);
     await pane.documents.importInto(id, contents.source);
     await m.linkOpened(id, file.path, await options.serialize());
+    options.workspace.setFile(id, file.path);
     await refreshLink();
     options.notify(`Opened ${basename(file.path)}`);
   }
@@ -403,14 +416,82 @@ export function useDesktop(options: DesktopOptions): Desktop {
     const page = currentPage();
     if (!m || !id || !page) return;
     try {
+      if (!page.file) {
+        const move = await options.confirm(
+          `"${page.title || "Untitled"}" will be saved as a file and leave the workspace: it is listed under ` +
+            "Open files, and Ctrl+S saves it to the file. To keep it in the workspace instead, use Export .mycel.",
+          "Save as file",
+          "Save as file",
+        );
+        if (!move) return;
+      }
       // A .mycel file by default (one file, like a .docx); .typ is in the dialog's types.
       const path = await m.saveAsDialog(id, `${fileStem(page.title)}.mycel`);
       if (!path) return;
       const source = await options.serialize();
-      if (pageId() === id) await write(m, id, path, source);
+      if (pageId() === id) {
+        await write(m, id, path, source);
+        options.workspace.setFile(id, path);
+      }
     } catch (error) {
       options.notify(`Couldn't save: ${message(error)}`);
     }
+  }
+
+  async function closeFile(id: string) {
+    const m = await glue;
+    const meta = options.workspace.get(id);
+    if (!m || !meta?.file) return;
+    const name = basename(meta.file);
+    try {
+      // Its unsaved changes can only be known with its document open.
+      let pane = paneShowing(id);
+      if (!pane) {
+        pane = options.pane();
+        await pane?.documents.open(id);
+      }
+      if (!pane || !(await editorReady(pane, id))) return;
+      const found = await m.getLink(id);
+      const source = await serializePane(pane);
+      if (found && source !== found.saved) {
+        const choice = await options.choose(
+          `${name} has changes that aren't saved. Save them before closing?`,
+          "Save",
+          "Don't save",
+          "Close file",
+        );
+        if (choice === "cancel") return;
+        if (choice === "confirm") await write(m, id, found.path, source);
+      }
+      await options.removePage(id);
+      options.notify(`Closed ${name}`);
+    } catch (error) {
+      options.notify(`Couldn't close ${name}: ${message(error)}`);
+    }
+  }
+
+  async function showInFolder(id: string) {
+    const m = await glue;
+    const file = options.workspace.get(id)?.file;
+    if (!m || !file) return;
+    await m.revealFile(file).catch((error: unknown) => options.notify(`Couldn't show the folder: ${message(error)}`));
+  }
+
+  async function moveIntoWorkspace(id: string) {
+    const m = await glue;
+    const meta = options.workspace.get(id);
+    if (!m || !meta?.file) return;
+    const title = meta.title || "Untitled";
+    const move = await options.confirm(
+      `"${title}" becomes a workspace page and is no longer saved to ${basename(meta.file)}. The file stays where it is.`,
+      "Move into workspace",
+      "Move into workspace",
+    );
+    if (!move) return;
+    await m.removeLink(id);
+    options.workspace.setFile(id, null);
+    if (pageId() === id) await refreshLink();
+    options.notify(`Moved "${title}" into the workspace`);
   }
 
   async function saveBytes(name: string, data: Uint8Array): Promise<boolean> {
@@ -526,5 +607,18 @@ export function useDesktop(options: DesktopOptions): Desktop {
     unlistenClose?.();
   });
 
-  return { active: !!glue, link, dirty, open, importCopy, save, saveAs, saveBytes, openPending: takeOpened };
+  return {
+    active: !!glue,
+    link,
+    dirty,
+    open,
+    importCopy,
+    save,
+    saveAs,
+    saveBytes,
+    openPending: takeOpened,
+    closeFile,
+    showInFolder,
+    moveIntoWorkspace,
+  };
 }

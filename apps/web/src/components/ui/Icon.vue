@@ -17,12 +17,15 @@ const props = defineProps<{
     | "open"
     | "close"
     | "split"
-    | "contents";
+    | "contents"
+    | "file";
 }>();
 
 const paths: Record<typeof props.name, string> = {
   chevron: "M9 6l6 6-6 6",
   page: "M7 3h7l5 5v13H7zM14 3v5h5",
+  /** A document on disk: a page with a corner tab and a disk line. */
+  file: "M7 3h7l5 5v13H7zM14 3v5h5M10 17h6",
   folder: "M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z",
   plus: "M12 5v14M5 12h14",
   more: "M6 12h.01M12 12h.01M18 12h.01",

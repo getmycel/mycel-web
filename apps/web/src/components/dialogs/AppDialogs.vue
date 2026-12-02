@@ -6,12 +6,13 @@ import type { LibraryFont, PageMeta } from "@mycel/store";
 import { computed, ref, useTemplateRef } from "vue";
 import TemplateGallery, { type MyTemplate } from "../templates/TemplateGallery.vue";
 import TemplateOptions from "../templates/TemplateOptions.vue";
-import ConfirmDialog from "../ui/ConfirmDialog.vue";
+import ConfirmDialog, { type Choice } from "../ui/ConfirmDialog.vue";
 import type { PageFileEntry } from "../../composables/usePageFiles";
 import type { ImportEntry } from "../../utils/projectFiles";
 import LibraryDialog, { type LibraryTab } from "./LibraryDialog.vue";
 import PageFilesDialog from "./PageFilesDialog.vue";
 import ShortcutsDialog from "./ShortcutsDialog.vue";
+import ExportDialog, { type ExportFormat } from "./ExportDialog.vue";
 
 const props = defineProps<{
   pages: readonly PageMeta[];
@@ -36,6 +37,8 @@ const props = defineProps<{
   readFile: (path: string) => Promise<Uint8Array<ArrayBuffer> | undefined>;
 }>();
 const emit = defineEmits<{
+  /** The format chosen in the Export dialog, as its command id. */
+  export: [format: ExportFormat];
   loadCatalog: [];
   choose: [spec: string];
   removeTemplate: [spec: string];
@@ -51,6 +54,7 @@ const optionsDialog = useTemplateRef<InstanceType<typeof TemplateOptions>>("opti
 const deleteDialog = useTemplateRef<InstanceType<typeof ConfirmDialog>>("deleteDialog");
 const askDialog = useTemplateRef<InstanceType<typeof ConfirmDialog>>("askDialog");
 const shortcutsDialog = useTemplateRef<InstanceType<typeof ShortcutsDialog>>("shortcutsDialog");
+const exportDialog = useTemplateRef<InstanceType<typeof ExportDialog>>("exportDialog");
 const filesDialog = useTemplateRef<InstanceType<typeof PageFilesDialog>>("filesDialog");
 const libraryDialog = useTemplateRef<InstanceType<typeof LibraryDialog>>("libraryDialog");
 const deleting = ref<PageMeta>();
@@ -79,7 +83,7 @@ function openOptions() {
 }
 
 /** The question `askDialog` shows now. */
-const question = ref({ title: "", message: "", ok: "" });
+const question = ref<{ title: string; message: string; ok: string; alternative?: string }>({ title: "", message: "", ok: "" });
 /** Questions wait for the one before them: a modal dialog can't be opened twice. */
 let asking: Promise<unknown> = Promise.resolve();
 
@@ -88,9 +92,14 @@ let asking: Promise<unknown> = Promise.resolve();
  * and "unsaved changes" prompts); `true` when the user chooses `ok`.
  */
 function confirm(message: string, ok: string, title: string): Promise<boolean> {
+  return choose(message, ok, undefined, title).then((choice) => choice === "confirm");
+}
+
+/** Like `confirm`, with a third button between the two (`"alternative"`), e.g. Save / Don't save / Cancel. */
+function choose(message: string, ok: string, alternative: string | undefined, title: string): Promise<Choice> {
   const answer = asking.then(async () => {
-    question.value = { title, message, ok };
-    return (await askDialog.value?.ask()) ?? false;
+    question.value = { title, message, ok, alternative };
+    return (await askDialog.value?.choose()) ?? "cancel";
   });
   asking = answer.catch(() => undefined);
   return answer;
@@ -101,6 +110,10 @@ async function confirmDelete(target: PageMeta): Promise<boolean> {
   const agreed = await deleteDialog.value?.ask();
   deleting.value = undefined;
   return agreed ?? false;
+}
+
+function openExport() {
+  exportDialog.value?.open();
 }
 
 function openShortcuts() {
@@ -124,7 +137,7 @@ function openPlugins() {
   openLibrary("plugins");
 }
 
-defineExpose({ openGallery, openOptions, openShortcuts, openFiles, openLibrary, openFonts, openPlugins, confirmDelete, confirm });
+defineExpose({ openGallery, openOptions, openExport, openShortcuts, openFiles, openLibrary, openFonts, openPlugins, confirmDelete, confirm, choose });
 </script>
 
 <template>
@@ -144,7 +157,13 @@ defineExpose({ openGallery, openOptions, openShortcuts, openFiles, openLibrary, 
     :signature="props.signature"
     @save="(args) => emit('save', args)"
   />
-  <ConfirmDialog ref="askDialog" class="ask-dialog" :title="question.title" :confirm-label="question.ok">
+  <ConfirmDialog
+    ref="askDialog"
+    class="ask-dialog"
+    :title="question.title"
+    :confirm-label="question.ok"
+    :alternative-label="question.alternative"
+  >
     <p class="m-0">{{ question.message }}</p>
   </ConfirmDialog>
   <ConfirmDialog
@@ -183,4 +202,5 @@ defineExpose({ openGallery, openOptions, openShortcuts, openFiles, openLibrary, 
     @remove-font="(key) => emit('removeFont', key)"
   />
   <ShortcutsDialog ref="shortcutsDialog" />
+  <ExportDialog ref="exportDialog" @export="(format) => emit('export', format)" />
 </template>

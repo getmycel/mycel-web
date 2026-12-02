@@ -4,11 +4,16 @@ import type { PageMeta } from "@mycel/store";
 import { shallowRef } from "vue";
 import { draggingFiles, entriesFromDrop } from "../../utils/dropEntries";
 import type { ImportEntry } from "../../utils/projectFiles";
+import OpenFiles, { type FileAction } from "./OpenFiles.vue";
 import Sidebar from "./Sidebar.vue";
 
 const props = defineProps<{
   visible: boolean;
   pages: readonly PageMeta[];
+  /** Files on disk open as pages (desktop); listed apart from the workspace. */
+  files?: readonly PageMeta[];
+  /** The open file with unsaved changes, if any. */
+  dirtyId?: string;
   currentId: string | undefined;
   path: readonly PageMeta[];
 }>();
@@ -24,6 +29,8 @@ const emit = defineEmits<{
   star: [id: string, starred: boolean];
   remove: [id: string];
   move: [id: string, parentId: string | null, beforeId: string | undefined];
+  /** Close, show or move an open file. */
+  fileAction: [id: string, action: FileAction];
 }>();
 
 /**
@@ -63,6 +70,13 @@ async function onDrop(event: DragEvent) {
     @dragleave="onDragLeave"
     @drop="onDrop"
   >
+    <OpenFiles
+      :files="props.files ?? []"
+      :current-id="props.currentId"
+      :dirty-id="props.dirtyId"
+      @open="(id) => emit('open', id)"
+      @action="(id, action) => emit('fileAction', id, action)"
+    />
     <Sidebar
       :pages="props.pages"
       :current-id="props.currentId"

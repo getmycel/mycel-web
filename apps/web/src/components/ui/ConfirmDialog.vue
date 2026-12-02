@@ -11,28 +11,37 @@ const props = defineProps<{
   confirmLabel: string;
   /** The safe action's label (default "Cancel"). */
   cancelLabel?: string;
+  /** A third choice between the two (`choose()` answers `"alternative"`), e.g. "Don't save". */
+  alternativeLabel?: string;
 }>();
 
 const id = useId();
 const dialog = ref<HTMLDialogElement>();
-let answer: ((agreed: boolean) => void) | undefined;
+export type Choice = "confirm" | "alternative" | "cancel";
+let answer: ((choice: Choice) => void) | undefined;
 
-function ask(): Promise<boolean> {
+/** Which button closed the dialog (Esc is `cancel`). */
+function choose(): Promise<Choice> {
   dialog.value?.showModal();
   return new Promise((resolve) => (answer = resolve));
+}
+
+async function ask(): Promise<boolean> {
+  return (await choose()) === "confirm";
 }
 
 function onClose() {
   const el = dialog.value;
   if (!el) return;
-  const agreed = el.returnValue === "confirm";
+  const value = el.returnValue;
+  const choice: Choice = value === "confirm" || value === "alternative" ? value : "cancel";
   // Esc sets no value; browsers differ on clearing the previous one.
   el.returnValue = "";
-  answer?.(agreed);
+  answer?.(choice);
   answer = undefined;
 }
 
-defineExpose({ ask });
+defineExpose({ ask, choose });
 </script>
 
 <template>
@@ -50,6 +59,13 @@ defineExpose({ ask });
         class="min-h-target cursor-pointer rounded-md border border-line bg-transparent px-4 py-2 text-ink [font:inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         {{ props.confirmLabel }}
+      </button>
+      <button
+        v-if="props.alternativeLabel"
+        value="alternative"
+        class="min-h-target cursor-pointer rounded-md border border-line bg-transparent px-4 py-2 text-ink [font:inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        {{ props.alternativeLabel }}
       </button>
       <button
         value="cancel"

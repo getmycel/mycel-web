@@ -59,6 +59,13 @@ try {
     await page.waitForSelector(`.action-menu:popover-open [data-action=${action}]`, { timeout: 5_000 });
     await page.click(`.action-menu:popover-open [data-action=${action}]`);
   };
+  /** Page menu → Export… → choose `format` (a command id such as `export-pdf`) → Export. */
+  const exportAs = async (format: string) => {
+    await pageAction("export");
+    await page.waitForSelector(`.export-dialog[open] input[value=${format}]`, { timeout: 5_000 });
+    await page.click(`.export-dialog[open] input[value=${format}]`);
+    await page.click(".export-dialog[open] button[type=submit]");
+  };
   /** Open the Library (workspace menu "Mycel ▾" → Library…) on `tab`. */
   const openLibrary = async (tab: "templates" | "fonts" | "plugins") => {
     await page.click("header .brand");
@@ -87,7 +94,7 @@ try {
     ids: [...el.querySelectorAll<HTMLElement>("[data-action]")].map((b) => b.dataset.action),
     separators: el.querySelectorAll("[role=separator]").length,
   }));
-  if (pageMenu.ids.join() !== "template-options,files,export-mycel,export-pdf,export-html,export-typst,delete" || pageMenu.separators !== 2) {
+  if (pageMenu.ids.join() !== "template-options,files,export,delete" || pageMenu.separators !== 2) {
     throw new Error(`unexpected page menu: ${JSON.stringify(pageMenu)}`);
   }
   await page.keyboard.press("Escape");
@@ -476,7 +483,7 @@ try {
   const downloads = await mkdtemp(join(tmpdir(), "mycel-pdf-"));
   const cdp = await page.createCDPSession();
   await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });
-  await pageAction("export-pdf");
+  await exportAs("export-pdf");
   await page.waitForFunction(
     () => /^Exported PDF/.test(document.querySelector(".status")?.textContent ?? ""),
     { timeout: 10_000 },
@@ -490,7 +497,7 @@ try {
   console.log(`PDF export works (${pdfName()}, ${await status()})`);
 
   // HTML export compiles for Typst's HTML target and adds a stylesheet.
-  await pageAction("export-html");
+  await exportAs("export-html");
   await page.waitForFunction(
     () => /^Exported (HTML|.*\.html)/.test(document.querySelector(".status")?.textContent ?? ""),
     { timeout: 15_000 },
@@ -1126,7 +1133,7 @@ try {
   console.log(`images work (paste, drop, Image item: picker of ${offered.length} page images, upload new, reuse one)`);
 
   // Export .typ: a page with files downloads as a zip of main.typ and the files.
-  await pageAction("export-typst");
+  await exportAs("export-typst");
   await page.waitForFunction(() => /^Exported Field notes\.zip/.test(document.querySelector(".status")?.textContent ?? ""), { timeout: 10_000 });
   const zipPath = join(downloads, "Field notes.zip");
   for (let i = 0; i < 50 && !existsSync(zipPath); i++) await new Promise((r) => setTimeout(r, 100));
@@ -1154,7 +1161,7 @@ try {
 
   // Export .mycel: one file with main.typ, the page's files and a manifest;
   // importing it gives the page back with the same files.
-  await pageAction("export-mycel");
+  await exportAs("export-mycel");
   const mycelPath = join(downloads, "Field notes.mycel");
   for (let i = 0; i < 50 && !existsSync(mycelPath); i++) await new Promise((r) => setTimeout(r, 100));
   const bundle = unzipSync(readFileSync(mycelPath));

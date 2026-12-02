@@ -98,6 +98,12 @@ export function saveLinked(pageId: string, source: string, force: boolean, bundl
   return invokeBytes<SaveOutcome>("file_save", body, { ...headers, format: "mycel" });
 }
 
+/** Forget a page's file link (the page stays, the file stays). */
+export const removeLink = (pageId: string) => invoke<void>("link_remove", { pageId });
+
+/** Show the folder holding `path` in the file manager. */
+export const revealFile = (path: string) => invoke<void>("file_reveal", { path });
+
 /** The bytes of a file opened this session (a `.mycel` to unpack). */
 export const openedBytes = (path: string) =>
   invoke<ArrayBuffer>("file_opened_bytes", { path }).then((data) => new Uint8Array(data));

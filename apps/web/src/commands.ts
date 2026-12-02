@@ -31,7 +31,11 @@ export const COMMANDS = {
   files: { id: "files", label: "Files…", scope: "page" },
   "export-pdf": { id: "export-pdf", label: "Export PDF", scope: "page" },
   "export-html": { id: "export-html", label: "Export HTML", scope: "page" },
+  "export": { id: "export", label: "Export…", scope: "page" },
   "export-mycel": { id: "export-mycel", label: "Export .mycel", scope: "page" },
+  "close-file": { id: "close-file", label: "Close file", scope: "page", desktop: true },
+  "show-in-folder": { id: "show-in-folder", label: "Show in folder", scope: "page", desktop: true },
+  "move-into-workspace": { id: "move-into-workspace", label: "Move into workspace", scope: "page", desktop: true },
   "export-typst": { id: "export-typst", label: "Export .typ", scope: "page" },
   save: { id: "save", label: "Save to file", scope: "page", keys: `${mod}S`, desktop: true },
   "save-as": { id: "save-as", label: "Save as…", scope: "page", keys: `${mod}${mac ? "⇧" : "Shift+"}S`, desktop: true },
@@ -70,8 +74,19 @@ export function menuItems(groups: readonly (readonly CommandId[])[], hide: (comm
  */
 export const PAGE_MENU: readonly (readonly CommandId[])[] = [
   ["template-options", "files"],
-  ["export-mycel", "export-pdf", "export-html", "export-typst"],
+  ["export"],
   ["delete"],
+];
+
+/**
+ * The page menu of an open file (a page that is a working copy of a file on
+ * disk): no Delete, since closing it never touches the file.
+ */
+export const FILE_MENU: readonly (readonly CommandId[])[] = [
+  ["template-options", "files"],
+  ["export"],
+  ["show-in-folder", "move-into-workspace"],
+  ["close-file"],
 ];
 
 /** The workspace menu (Mycel ▾): the workspace's library, then the app. */

@@ -42,7 +42,7 @@ import { useSplitLayout } from "./composables/useSplitLayout";
 import { useTemplateCatalog } from "./composables/useTemplateCatalog";
 import { useWorkspace } from "./composables/useWorkspace";
 import { useWorkspaceActions } from "./composables/useWorkspaceActions";
-import { PAGE_MENU, WORKSPACE_MENU, menuItems } from "./commands";
+import { FILE_MENU, PAGE_MENU, WORKSPACE_MENU, menuItems } from "./commands";
 import { defaultTemplateAttr } from "./default-template";
 import { localStores } from "./storage";
 import type { ViewMode } from "./types";
@@ -255,6 +255,9 @@ const desktop = useDesktop({
     return pane.engine.serialize(editor.getJSON() as BlockDoc);
   },
   confirm: (message, ok, title) => dialogs.value?.confirm(message, ok, title) ?? Promise.resolve(false),
+  choose: (message, ok, alternative, title) =>
+    dialogs.value?.choose(message, ok, alternative, title) ?? Promise.resolve("cancel" as const),
+  removePage: (id) => actions.deleteNode(id),
   command: onMenuCommand,
   notify,
 });
@@ -408,7 +411,28 @@ const optionsTemplate = computed(
 const optionsSignature = computed(() => focusedPane.value?.templates.optionsSignature.value);
 
 /** The page menu (⋯) and the workspace menu (Mycel ▾), from `commands.ts`. */
-const pageActions: MenuItem[] = menuItems(PAGE_MENU);
+/** An open file's menu has Close instead of Delete: closing never touches the file. */
+const pageActions = computed<MenuItem[]>(() => menuItems(focusedPage.value?.file ? FILE_MENU : PAGE_MENU));
+
+/** The workspace's own pages (the tree) and the files on disk open as pages. */
+const workspacePages = computed(() => workspace.pageList.value.filter((page) => !page.file));
+const openFiles = computed(() => {
+  const name = (path: string | null) => (path ?? "").slice((path ?? "").lastIndexOf("/") + 1);
+  return workspace.pageList.value.filter((page) => page.file).sort((a, b) => name(a.file).localeCompare(name(b.file)));
+});
+/** What the header shows about the open file: its name, folder and whether it's saved. */
+const fileBadge = computed(() => {
+  const path = focusedPage.value?.file;
+  if (!path) return undefined;
+  const cut = path.lastIndexOf("/");
+  return { path, name: path.slice(cut + 1), folder: path.slice(0, cut) || "/", dirty: desktop.dirty.value };
+});
+
+function onFileAction(id: string, action: "close-file" | "show-in-folder" | "move-into-workspace") {
+  if (action === "close-file") void desktop.closeFile(id);
+  else if (action === "show-in-folder") void desktop.showInFolder(id);
+  else void desktop.moveIntoWorkspace(id);
+}
 const workspaceActions: MenuItem[] = menuItems(WORKSPACE_MENU);
 
 async function deletePage(id: string) {
@@ -451,6 +475,9 @@ async function onMenuCommand(id: string) {
       // A deferred compile (edit mode) goes first; the host waits for it.
       pane?.engine.flushRender();
       pane?.engine.send({ type: "pdf" });
+      break;
+    case "export":
+      dialogs.value?.openExport();
       break;
     case "export-mycel":
       pane?.engine.flushRender();
@@ -513,6 +540,11 @@ async function onMenuCommand(id: string) {
       break;
     case "delete":
       if (page) await deletePage(page);
+      break;
+    case "close-file":
+    case "show-in-folder":
+    case "move-into-workspace":
+      if (page) onFileAction(page, id);
       break;
     case "shortcuts":
       dialogs.value?.openShortcuts();
@@ -590,6 +622,7 @@ const workspaceStyle = computed(() =>
           :sidebar-open="sidebar.open.value"
           :path="focusedPath"
           :current-page="focusedPage"
+          :file="fileBadge"
           :status="status"
           :offline="!online"
           :page-actions="pageActions"
@@ -612,10 +645,13 @@ const workspaceStyle = computed(() =>
       <SidebarPanel
             :visible="mobile || sidebar.open.value"
             :class="mobile ? 'max-h-none! flex-1 border-b-0!' : ''"
-            :pages="workspace.pageList.value"
+            :pages="workspacePages"
+            :files="openFiles"
+            :dirty-id="desktop.dirty.value ? focusedPageId : undefined"
             :current-id="focusedPageId"
             :path="focusedPath"
             @open="openPage"
+            @file-action="onFileAction"
             @open-to-side="openToSide"
             @add="actions.addNode"
             @from-template="dialogs?.openGallery()"
@@ -662,6 +698,7 @@ const workspaceStyle = computed(() =>
 
   <AppDialogs
     ref="dialogs"
+    @export="(format) => void onMenuCommand(format)"
     :pages="workspace.pageList.value"
     :templates="catalog.catalog.value"
     :catalog-error="catalog.error.value"

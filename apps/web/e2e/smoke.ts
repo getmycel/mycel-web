@@ -1482,6 +1482,43 @@ try {
   await clickSelector('.page-view[data-pane="1"] .pane-close');
   await page.waitForFunction(() => document.querySelectorAll(".page-view").length === 1, { timeout: 5_000 });
 
+  // A phone gets the mobile layout: one bar, pages in a drawer, edit ⇄ preview.
+  const phone = await browser.newPage();
+  phone.on("pageerror", (e) => logs.push(`pageerror: (phone) ${e}`));
+  await phone.emulate({
+    viewport: { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
+    userAgent: "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36",
+  });
+  await phone.goto(url);
+  await phone.waitForFunction(
+    () => document.documentElement.dataset.layout === "mobile" && /^Compiled in/.test(document.querySelector(".status")?.textContent ?? ""),
+    { timeout: 60_000 },
+  );
+  if (!(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth))) {
+    throw new Error("the phone layout scrolls sideways");
+  }
+  await phone.tap(".mobile-bar [aria-label='Pages']");
+  await phone.waitForSelector("#mobile-drawer .tree-link", { visible: true, timeout: 5_000 });
+  await phone.screenshot({ path: `${shots}/mobile-drawer.png` });
+  const phoneTitle = await phone.$eval(".mobile-bar h1", (el) => el.textContent?.trim() ?? "");
+  const otherIndex = await phone.$$eval("#mobile-drawer .tree-link", (els, title) => els.findIndex((el) => el.textContent?.trim() !== title), phoneTitle);
+  await (await phone.$$("#mobile-drawer .tree-link"))[otherIndex]?.tap();
+  await phone.waitForFunction(
+    (title) =>
+      document.querySelector(".mobile-bar h1")?.textContent?.trim() !== title &&
+      getComputedStyle(document.querySelector(".drawer")?.parentElement as Element).display === "none",
+    { timeout: 10_000 },
+    phoneTitle,
+  );
+  await phone.tap(".mode-toggle");
+  await phone.waitForFunction(
+    () => document.querySelector(".mode-toggle")?.textContent?.trim() === "Edit" && document.querySelector(".page svg"),
+    { timeout: 15_000 },
+  );
+  await phone.screenshot({ path: `${shots}/mobile-preview.png` });
+  await phone.close();
+  console.log(`phones get the mobile layout (the drawer opens another page than "${phoneTitle}" and closes, edit ⇄ preview)`);
+
   const errors = logs.filter((l) => l.startsWith("error") || l.startsWith("pageerror"));
   if (first < 1 || errors.length) {
     console.error(logs.join("\n"));

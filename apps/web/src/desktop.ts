@@ -53,6 +53,28 @@ export const getLink = (pageId: string) => invoke<FileLink | null>("link_get", {
 export const findLink = (path: string) =>
   invoke<{ pageId: string; changed: boolean } | null>("link_find", { path });
 
+/** How a linked file compares with what Mycel last read or wrote. */
+export type DiskState = "same" | "changed" | "missing";
+
+/** How page `pageId`'s file compares with what Mycel last read or wrote; `null` when the page isn't linked. */
+export const checkLink = (pageId: string) => invoke<DiskState | null>("link_check", { pageId });
+
+/**
+ * Keep Mycel's version over the file's changed content: the file as it is now counts as
+ * known (so the next save overwrites it without asking) and the page shows as unsaved.
+ */
+export const keepLink = (pageId: string) => invoke<void>("link_keep", { pageId });
+
+/** Read the page's file again, for loading it into the page (then `linkOpened`). */
+export const reloadLink = (pageId: string) => invoke<OpenedFile>("link_reload", { pageId });
+
+/** Watch the files linked to these pages (those open in the panes) for outside changes; replaces the previous set. */
+export const watchLinks = (pageIds: string[]) => invoke<void>("link_watch", { pageIds });
+
+/** Call `handler` with the page whose linked file changed outside Mycel (or was deleted). */
+export const onLinkedFileChanged = (handler: (pageId: string) => void) =>
+  listen<{ pageId: string; state: DiskState }>("linked-file-changed", (event) => handler(event.payload.pageId));
+
 /** Link a page to the opened file `path`; `saved` is its source right after the import. */
 export const linkOpened = (pageId: string, path: string, saved: string) =>
   invoke<void>("link_opened", { pageId, path, saved });

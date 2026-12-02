@@ -8,6 +8,7 @@
  * The glue (`../desktop`) is loaded only on desktop, so the browser build
  * never fetches the Tauri API.
  */
+import type { BlockDoc } from "@mycel/engine";
 import { computed, onBeforeUnmount, shallowRef, watch, watchEffect, type ComputedRef, type Ref } from "vue";
 import { isTauriDesktop } from "../connect";
 import type { ProjectFile } from "../protocol";
@@ -89,6 +90,7 @@ export function useDesktop(options: DesktopOptions): Desktop {
   let unlistenMenu: (() => void) | undefined;
   let unlistenFiles: (() => void) | undefined;
   let unlistenNotify: (() => void) | undefined;
+  let unlistenLinked: (() => void) | undefined;
   let unlistenClose: (() => void) | undefined;
 
   /** Read the files next to an opened `.typ` that the document refers to. */
@@ -113,6 +115,8 @@ export function useDesktop(options: DesktopOptions): Desktop {
     const found = await m.getLink(id).catch(() => null);
     if (options.pane()?.documents.pageId.value !== id) return;
     link.value = found ?? undefined;
+    // The link may be new (or point elsewhere): watch the file it names.
+    void syncWatch();
   }
 
   /** Open a `.typ` that was read from disk: link it to a page (or find that page). */
@@ -123,7 +127,7 @@ export function useDesktop(options: DesktopOptions): Desktop {
     // A stale link (its page was deleted) is replaced below.
     if (existing && options.workspace.get(existing.pageId)) {
       await pane.documents.open(existing.pageId);
-      if (existing.changed) await offerReload(m, file, existing.pageId);
+      if (existing.changed) await reviewLinked(m, existing.pageId);
       return;
     }
     const id = await pane.documents.createPage(file.title);
@@ -135,24 +139,137 @@ export function useDesktop(options: DesktopOptions): Desktop {
     options.notify(`Opened ${basename(file.path)}`);
   }
 
-  /** The page's file changed on disk: offer the disk version (never silently). */
-  async function offerReload(m: Glue, file: OpenedFile, pageId: string) {
-    const name = basename(file.path);
+  /** The pane showing page `id` (the focused one when several do). */
+  function paneShowing(id: string): PaneHandle | undefined {
+    const focused = options.pane();
+    if (focused?.documents.pageId.value === id) return focused;
+    return options.panes().find((pane) => pane.documents.pageId.value === id);
+  }
+
+  /** Resolves true once `pane` has page `id` open with its editor built (false after `ms`). */
+  async function editorReady(pane: PaneHandle, id: string, ms = 10_000): Promise<boolean> {
+    const ready = () => !!pane.editor.value && pane.documents.pageId.value === id;
+    if (ready()) return true;
+    return new Promise<boolean>((resolve) => {
+      let stop = () => {};
+      const timer = setTimeout(() => {
+        stop();
+        resolve(false);
+      }, ms);
+      stop = watch(ready, (now) => {
+        if (!now) return;
+        clearTimeout(timer);
+        stop();
+        resolve(true);
+      });
+    });
+  }
+
+  /** The Typst source of `pane`'s document, as a save writes it. */
+  async function serializePane(pane: PaneHandle): Promise<string> {
+    const editor = pane.editor.value;
+    if (!editor) throw new Error("no page is open");
+    return pane.engine.serialize(editor.getJSON() as BlockDoc);
+  }
+
+  /** Pages whose file is being checked or asked about; a second trigger for the page joins the first. */
+  const reviewing = new Map<string, Promise<void>>();
+  /** Pages whose deleted file was already announced (once until it is back). */
+  const announcedMissing = new Set<string>();
+
+  /**
+   * Compare the page's file with what Mycel last read or wrote, and when it
+   * differs ask (never silently): load the disk version, or keep Mycel's.
+   * A deleted file is only announced, once. Runs when a page opens in a pane,
+   * when the file is opened again and when the watcher sees an outside change.
+   */
+  function reviewLinked(m: Glue, id: string): Promise<void> {
+    const running = reviewing.get(id);
+    if (running) return running;
+    const done = askAboutLinked(m, id)
+      .catch((error) => options.notify(`Couldn't check the linked file: ${message(error)}`))
+      .finally(() => reviewing.delete(id));
+    reviewing.set(id, done);
+    return done;
+  }
+
+  async function askAboutLinked(m: Glue, id: string) {
+    const state = await m.checkLink(id);
+    // Not linked, or the page left the panes while the check ran.
+    if (!state || !paneShowing(id)) return;
+    if (state === "same") {
+      announcedMissing.delete(id);
+      return;
+    }
+    const found = await m.getLink(id);
+    if (!found) return;
+    const name = basename(found.path);
+    if (state === "missing") {
+      if (!announcedMissing.has(id)) {
+        announcedMissing.add(id);
+        options.notify(`${name} was deleted from disk. Saving writes it again.`);
+      }
+      return;
+    }
+    announcedMissing.delete(id);
     const load = await m.confirm(
       `${name} changed on disk since Mycel last saved it. Load the version on disk? ` +
-        "Changes made in Mycel to that page are replaced.",
+        "Changes made in Mycel to that page are replaced. Cancel keeps Mycel's version, " +
+        "and the next save overwrites the file.",
       "Load",
       "File changed on disk",
     );
-    if (!load) return;
-    const pane = options.pane();
-    if (!pane) return;
-    await pane.documents.open(pageId);
+    if (load) {
+      await loadFromDisk(m, id, name);
+    } else {
+      // Record the file as it is now, so this change isn't asked about again.
+      await m.keepLink(id);
+      await refreshLink();
+      options.notify(`Kept Mycel's version of ${name}. Save to overwrite the file`);
+    }
+  }
+
+  /** Replace the page's content with its file's and link it again. */
+  async function loadFromDisk(m: Glue, id: string, name: string) {
+    const file = await m.reloadLink(id);
+    const pane = paneShowing(id);
+    if (!pane || !(await editorReady(pane, id))) {
+      options.notify(`Didn't load ${name}: its page is no longer open. Open the page to be asked again`);
+      return;
+    }
     await pane.pageFiles.addFiles(await readReferenced(m, file));
-    await pane.documents.importInto(pageId, file.source);
-    await m.linkOpened(pageId, file.path, await options.serialize());
+    // A failed import never answers; don't leave this page unreviewable.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("the import timed out")), 20_000);
+    });
+    try {
+      await Promise.race([pane.documents.importInto(id, file.source), timedOut]);
+    } finally {
+      clearTimeout(timer);
+    }
+    await m.linkOpened(id, file.path, await serializePane(pane));
     await refreshLink();
     options.notify(`Loaded ${name} from disk`);
+  }
+
+  /** The pages open in the panes (the ones whose files are watched). */
+  const shownPageIds = () => [
+    ...new Set(options.panes().map((pane) => pane.documents.pageId.value).filter((id): id is string => !!id)),
+  ];
+
+  let syncing: Promise<void> = Promise.resolve();
+  /** Tell the app which linked files to watch: those of the pages open in the panes. */
+  function syncWatch(): Promise<void> {
+    // One at a time and in order: the last call must be the last one applied.
+    syncing = syncing.then(async () => {
+      const m = await glue;
+      if (!m || disposed) return;
+      await m
+        .watchLinks(shownPageIds())
+        .catch((error) => options.notify(`Couldn't watch linked files: ${message(error)}`));
+    });
+    return syncing;
   }
 
   /** Files opened from outside (command line, file manager, a second launch). */
@@ -308,6 +425,7 @@ export function useDesktop(options: DesktopOptions): Desktop {
         });
         unlistenFiles = await m.onFilesOpened(() => void takeOpened());
         unlistenNotify = await m.onNotify((text) => options.notify(text));
+        unlistenLinked = await m.onLinkedFileChanged((id) => void reviewLinked(m, id));
         // The page lives in the store either way; this is about the file.
         // `window.confirm` is never shown in WebKitGTK, so ask natively.
         unlistenClose = await m.onCloseRequested(async () => {
@@ -356,11 +474,30 @@ export function useDesktop(options: DesktopOptions): Desktop {
     });
   }
 
+  // Linked pages as they open in a pane (a page switch, the restored panes at
+  // startup, the second pane): compare the file with what Mycel last read or
+  // wrote, and keep the watched files those of the pages now open.
+  if (glue) {
+    let shown = new Set<string>();
+    watch(
+      () => JSON.stringify(shownPageIds()),
+      () => {
+        const ids = shownPageIds();
+        const opened = ids.filter((id) => !shown.has(id));
+        shown = new Set(ids);
+        void syncWatch();
+        if (opened.length) void glue.then((m) => Promise.all(opened.map((id) => reviewLinked(m, id))));
+      },
+      { immediate: true },
+    );
+  }
+
   onBeforeUnmount(() => {
     disposed = true;
     unlistenMenu?.();
     unlistenFiles?.();
     unlistenNotify?.();
+    unlistenLinked?.();
     unlistenClose?.();
   });
 

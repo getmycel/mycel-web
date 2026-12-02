@@ -66,6 +66,13 @@ cargo tauri build                     # AppImage, deb and rpm in target/release/
 
 macOS and Windows bundles are built by `.github/workflows/desktop-release.yml`.
 
+Website (Cloudflare Workers with static assets, deployed with Wrangler):
+
+```sh
+(cd apps/site && bun run deploy)       # getmycel.dev, the landing page
+(cd apps/web-host && bun run deploy)   # app.getmycel.dev, the web app
+```
+
 Tests:
 
 ```sh
@@ -86,6 +93,7 @@ bun run dev & bun run smoke           # headless end-to-end test
 | `packages/store` | Pages as Yjs documents |
 | `apps/web` | The Vue 3 app |
 | `apps/desktop-mobile` | The Tauri 2 shell for desktop and Android |
+| `apps/site`, `apps/web-host` | getmycel.dev (landing page) and app.getmycel.dev (the web app) on Cloudflare Workers |
 
 Design notes are in [`docs/PLAN.md`](docs/PLAN.md) and the current state in
 [`docs/PROGRESS.md`](docs/PROGRESS.md).

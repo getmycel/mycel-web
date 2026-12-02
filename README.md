@@ -1,0 +1,95 @@
+# Mycel
+
+A self-hosted, **Typst-native** workspace for notes and documents. You write pages in a block
+editor, Typst typesets them as you type, and every page is a plain `.typ` file underneath: it
+compiles with the regular `typst` CLI and works with Typst Universe templates and packages.
+
+Mycel runs in the browser (Typst compiled to WebAssembly, in a Web Worker), as a desktop app
+(Tauri 2, with the native Typst engine) and on Android.
+
+> **Status: early.** The local single-user editor works offline in the browser, on the desktop
+> and on Android. The server (sync, collaboration, accounts) is the next milestone. Nothing is
+> released yet.
+
+![Editing a page with the Typst preview beside it](docs/images/split.png)
+
+## What it does
+
+- **Block editor that round-trips to Typst.** Headings, lists, tasks, tables, math, code, images
+  and raw Typst are blocks; any Typst call becomes a block you can edit as source. Math and
+  calls render in place, with the document's template.
+- **Live preview.** Edit, split or preview-only. Click anything in the preview to jump to its
+  block.
+- **Templates.** Start a page from any of the ~900 templates on
+  [Typst Universe](https://typst.app/universe), or upload your own. A template's options appear
+  as fields at the top of the page.
+- **References and backlinks.** `@` inserts citations from the page's `.bib` files and
+  references to labels; pages link to each other and show what links to them.
+- **Plugins** are Typst packages with a `[tool.mycel]` section: commands in the `#` menu, and
+  network access only to the hosts they declare.
+- **Export** to PDF, HTML, portable `.typ` (or a `.zip` with its files), or a `.mycel` bundle
+  that carries the page, its files and every package it uses, so it compiles offline.
+- **Desktop:** open and save `.typ` and `.mycel` files, which reload when they change on disk;
+  system fonts; native menus.
+- **Works offline.** Pages live in IndexedDB (browser) or SQLite (desktop) as Yjs documents, so
+  sync can attach to the same data later.
+
+<table>
+  <tr>
+    <td><img src="docs/images/editor.png" alt="The editor with the contents panel"></td>
+    <td><img src="docs/images/split-dark.png" alt="Dark mode"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/gallery.png" alt="Starting a page from a Typst Universe template"></td>
+    <td align="center"><img src="docs/images/mobile.png" alt="The phone layout" width="260"></td>
+  </tr>
+</table>
+
+## Building
+
+You need Rust (stable), [Bun](https://bun.sh), the `wasm32-unknown-unknown` target and
+`wasm-bindgen-cli` matching the version in `Cargo.lock`.
+
+```sh
+bun install
+cargo fetch
+bun run build:wasm && bun run fonts   # WASM engine, runtime fonts and the font store
+bun run dev                           # web app on http://localhost:5174
+```
+
+Desktop (from the repo root):
+
+```sh
+cargo tauri dev                       # development
+cargo tauri build                     # AppImage, deb and rpm in target/release/bundle/
+```
+
+macOS and Windows bundles are built by `.github/workflows/desktop-release.yml`.
+
+Tests:
+
+```sh
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+bun run test
+bun run dev & bun run smoke           # headless end-to-end test
+```
+
+## Layout
+
+| Path | What |
+|---|---|
+| `crates/doc-model` | The block document model and the conversion between blocks and `.typ` |
+| `crates/typst-world` | The Typst `World`, package store, fonts, the `@mycel/sdk` package and the compile engine |
+| `crates/engine-wasm`, `packages/engine` | WebAssembly bindings and the typed TypeScript engine API |
+| `packages/editor` | The Tiptap editor schema and node views |
+| `packages/store` | Pages as Yjs documents |
+| `apps/web` | The Vue 3 app |
+| `apps/desktop-mobile` | The Tauri 2 shell for desktop and Android |
+
+Design notes are in [`docs/PLAN.md`](docs/PLAN.md) and the current state in
+[`docs/PROGRESS.md`](docs/PROGRESS.md).
+
+## License
+
+[AGPL-3.0-or-later](https://www.gnu.org/licenses/agpl-3.0.html).

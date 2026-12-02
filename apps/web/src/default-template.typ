@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // Mycel's default template: a page that looks like the editor.
 //
 // Used when a document has no template. Plain, portable Typst: it compiles

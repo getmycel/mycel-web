@@ -92,4 +92,13 @@ Design notes are in [`docs/PLAN.md`](docs/PLAN.md) and the current state in
 
 ## License
 
-[AGPL-3.0-or-later](https://www.gnu.org/licenses/agpl-3.0.html).
+- **The app** (`apps/web`, `apps/desktop-mobile`, and the server to come):
+  [AGPL-3.0-or-later](LICENSE). You can self-host and change it; if you run a modified
+  version as a service for others, you share your changes.
+- **The libraries** (`crates/doc-model`, `crates/typst-world`, `crates/engine-wasm`,
+  `packages/editor`, `packages/engine`, `packages/store`), the `@mycel/sdk` Typst package, the
+  built-in plugins, and the Typst files compiled with your documents (`default-template.typ`,
+  `preview-checkboxes.typ`): [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
+
+Your documents and everything you export are yours. Fonts in the font store and templates or
+packages from Typst Universe keep their own licenses.

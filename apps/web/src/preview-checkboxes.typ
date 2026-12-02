@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // Mycel's preview niceties around the document (not in exported `.typ`):
 // the portable task syntax `- [ ] text` / `- [x] text` shows real
 // checkboxes, and lists of tasks drop their bullets, as in the editor.

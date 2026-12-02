@@ -4,6 +4,7 @@ import type { LocatedDiagnostic, PagePoint } from "@mycel/engine";
 import { computed, onBeforeUnmount, shallowRef, useTemplateRef } from "vue";
 import type { PreviewPage } from "../../composables/useEngineClient";
 import { PX_PER_PT, usePreviewZoom } from "../../composables/usePreviewZoom";
+import { useNearViewport } from "../../composables/useNearViewport";
 import ZoomBar from "../ui/ZoomBar.vue";
 
 const props = defineProps<{
@@ -40,8 +41,14 @@ const shown = computed(() => {
   });
 });
 
-function pageStyle(size: { width: number }) {
-  return zoom.zoom.value === null ? undefined : { width: `${size.width * PX_PER_PT * zoom.zoom.value}px` };
+/** Pages near the viewport get their SVG; the rest are empty boxes of the same size. */
+const near = useNearViewport(pane, ".page", shown);
+
+function pageStyle(size: { width: number; height: number }) {
+  return {
+    aspectRatio: `${size.width} / ${size.height}`,
+    width: zoom.zoom.value === null ? undefined : `${size.width * PX_PER_PT * zoom.zoom.value}px`,
+  };
 }
 
 /** A click is sent to the worker in the SVG's `viewBox` points. */
@@ -49,31 +56,30 @@ function onPreviewClick(event: MouseEvent) {
   // Leave text selection in the preview alone.
   if (!document.getSelection()?.isCollapsed) return;
   const pageEl = (event.target as Element).closest<HTMLElement>(".page");
-  const svg = pageEl?.querySelector<SVGSVGElement>("svg");
-  if (!pageEl || !svg) return;
-  const page = [...(pane.value?.querySelectorAll(".page") ?? [])].indexOf(pageEl);
-  const box = svg.viewBox.baseVal;
-  const rect = svg.getBoundingClientRect();
-  if (page < 0 || !box.width || !rect.width) return;
+  const page = Number(pageEl?.dataset.index);
+  const size = shown.value[page]?.size;
+  const rect = pageEl?.getBoundingClientRect();
+  if (!size || !rect?.width) return;
   emit(
     "jump",
     page,
-    ((event.clientX - rect.left) / rect.width) * box.width,
-    ((event.clientY - rect.top) / rect.height) * box.height,
+    ((event.clientX - rect.left) / rect.width) * size.width,
+    ((event.clientY - rect.top) / rect.height) * size.height,
   );
 }
 
 /** Where a point is, in the pane's scroll coordinates; `undefined` if its page isn't shown. */
 function scrollPoint(page: number, x: number, y: number): { left: number; top: number } | undefined {
   const el = pane.value;
-  const svg = el?.querySelectorAll<HTMLElement>(".page")[page]?.querySelector("svg");
-  if (!el || !svg) return undefined;
-  const svgRect = svg.getBoundingClientRect();
+  const pageEl = el?.querySelector<HTMLElement>(`.page[data-index="${page}"]`);
+  const size = shown.value[page]?.size;
+  if (!el || !pageEl || !size) return undefined;
+  const pageRect = pageEl.getBoundingClientRect();
   const paneRect = el.getBoundingClientRect();
-  const scale = svgRect.height / (svg.viewBox.baseVal.height || 1);
+  const scale = pageRect.height / size.height;
   return {
-    left: svgRect.left - paneRect.left + el.scrollLeft + x * scale,
-    top: svgRect.top - paneRect.top + el.scrollTop + y * scale,
+    left: pageRect.left - paneRect.left + el.scrollLeft + x * scale,
+    top: pageRect.top - paneRect.top + el.scrollTop + y * scale,
   };
 }
 
@@ -156,12 +162,13 @@ defineExpose({ scrollToPosition, showPoint });
     <div
       v-for="(page, i) in shown"
       :key="page.id"
+      :data-index="i"
       class="page relative flex-none bg-white text-black shadow-[0_1px_4px_rgb(0_0_0_/_0.25)] [color-scheme:only_light] [&_svg]:block [&_svg]:h-auto [&_svg]:w-full"
       :class="zoom.zoom.value === null ? 'w-full max-w-[720px]' : ''"
       :style="pageStyle(page.size)"
     >
       <!-- SVG produced by our own Typst engine. -->
-      <div v-html="page.svg" />
+      <div v-if="near.has(i)" v-html="page.svg" />
       <span
         v-if="marker?.page === i"
         :key="marker.id"

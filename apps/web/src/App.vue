@@ -21,6 +21,7 @@ import { benchSize } from "./bench";
 import AppDialogs from "./components/dialogs/AppDialogs.vue";
 import AppHeader from "./components/layout/AppHeader.vue";
 import BlockedHostPrompt from "./components/layout/BlockedHostPrompt.vue";
+import MissingFontsNotice from "./components/layout/MissingFontsNotice.vue";
 import SidebarPanel from "./components/page-tree/SidebarPanel.vue";
 import { type PaneHandle, WorkspaceContextKey } from "./components/pane/context";
 import PageView from "./components/pane/PageView.vue";
@@ -38,6 +39,7 @@ import { useSplitLayout } from "./composables/useSplitLayout";
 import { useTemplateCatalog } from "./composables/useTemplateCatalog";
 import { useWorkspace } from "./composables/useWorkspace";
 import { useWorkspaceActions } from "./composables/useWorkspaceActions";
+import { PAGE_MENU, WORKSPACE_MENU, menuItems } from "./commands";
 import { defaultTemplateAttr } from "./default-template";
 import { localStores } from "./storage";
 import type { ViewMode } from "./types";
@@ -376,7 +378,7 @@ const missingFonts = computed(() => {
 async function uploadTemplate(entries: ImportEntry[]): Promise<string> {
   const { pkg, skipped } = await library.uploadPackage(entries);
   const left = skipped ? ` (${plural(skipped, "file")} left out)` : "";
-  const how = pkg.isTemplate ? "Choose it below to start a page" : `Use it with #import "${pkg.spec}"`;
+  const how = pkg.isTemplate ? "Start a page from it with From template" : `Use it with #import "${pkg.spec}"`;
   // Pages already using it compile again with the new copy.
   renderAll(0);
   return `Added ${pkg.name} ${pkg.version}${left}. ${how}.`;
@@ -396,26 +398,9 @@ const optionsTemplate = computed(
 );
 const optionsSignature = computed(() => focusedPane.value?.templates.optionsSignature.value);
 
-const pageActions = computed<MenuItem[]>(() => [
-  { id: "options", label: "Template options" },
-  { id: "pdf", label: "Export PDF" },
-  { id: "typst", label: "Export .typ" },
-  ...(desktop.active
-    ? [
-        { id: "save", label: "Save to file" },
-        { id: "save-as", label: "Save as…" },
-      ]
-    : []),
-  { id: "files", label: "Files…" },
-  { id: "fonts", label: "Fonts…" },
-  { id: "plugins", label: "Plugins…" },
-  {
-    id: "star",
-    label: focusedPage.value?.starred ? "Remove from starred" : "Add to starred",
-  },
-  { id: "shortcuts", label: "Keyboard shortcuts" },
-  { id: "delete", label: "Delete page", danger: true },
-]);
+/** The page menu (⋯) and the workspace menu (Mycel ▾), from `commands.ts`. */
+const pageActions: MenuItem[] = menuItems(PAGE_MENU);
+const workspaceActions: MenuItem[] = menuItems(WORKSPACE_MENU);
 
 async function deletePage(id: string) {
   const target = workspace.get(id);
@@ -423,25 +408,10 @@ async function deletePage(id: string) {
   if (await dialogs.value?.confirmDelete(target)) await actions.deleteNode(id);
 }
 
-function onPageAction(action: string) {
-  const pane = focusedPane.value;
-  const editor = pane?.editor.value;
-  const id = focusedPageId.value;
-  if (action === "options") dialogs.value?.openOptions();
-  else if (action === "pdf") pane?.engine.send({ type: "pdf" });
-  else if (action === "typst" && editor)
-    pane?.engine.send({ type: "typst", doc: editor.getJSON() as BlockDoc });
-  else if (action === "save") void desktop.save();
-  else if (action === "save-as") void desktop.saveAs();
-  else if (action === "shortcuts") dialogs.value?.openShortcuts();
-  else if (action === "files") dialogs.value?.openFiles();
-  else if (action === "fonts") dialogs.value?.openFonts();
-  else if (action === "plugins") dialogs.value?.openPlugins();
-  else if (action === "star" && id) workspace.setStarred(id, !focusedPage.value?.starred);
-  else if (action === "delete" && id) void deletePage(id);
-}
-
-/** File/Edit/View/Page menu items, doing what the same action does in the UI. */
+/**
+ * Every command, by its id (`commands.ts`, the desktop menu's ids): from
+ * the page and workspace menus, the star button and the desktop menu bar.
+ */
 async function onMenuCommand(id: string) {
   const pane = focusedPane.value;
   const editor = pane?.editor.value;
@@ -507,8 +477,17 @@ async function onMenuCommand(id: string) {
     case "files":
       dialogs.value?.openFiles();
       break;
+    case "library":
+      dialogs.value?.openLibrary();
+      break;
     case "fonts":
       dialogs.value?.openFonts();
+      break;
+    case "plugins":
+      dialogs.value?.openPlugins();
+      break;
+    case "about":
+      notify(`Mycel ${__APP_VERSION__}, a Typst-native workspace.`);
       break;
     case "star":
       if (page) workspace.setStarred(page, !focusedPage.value?.starred);
@@ -576,15 +555,21 @@ const workspaceStyle = computed(() =>
     :status="status"
     :offline="!online"
     :page-actions="pageActions"
+    :workspace-actions="workspaceActions"
     :split="split"
     :mode="layout.focused.value.mode"
     @toggle-sidebar="sidebar.toggle"
     @open-page="openPage"
-    @action="onPageAction"
+    @action="(id) => void onMenuCommand(id)"
+    @toggle-star="void onMenuCommand('star')"
     @split="toggleSplit"
     @update:mode="setFocusedMode"
   />
-  <BlockedHostPrompt />
+  <!-- One grid row for the notice bars (empty when there's nothing to say). -->
+  <div class="app-notices">
+    <BlockedHostPrompt />
+    <MissingFontsNotice :missing="missingFonts" @add-font="void onMenuCommand('fonts')" />
+  </div>
 
   <div
     class="shell grid min-h-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] shell:grid-cols-[16rem_minmax(0,1fr)] shell:grid-rows-1"

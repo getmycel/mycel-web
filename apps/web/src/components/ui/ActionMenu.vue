@@ -15,6 +15,10 @@ export interface MenuItem {
   label: string;
   /** Destructive commands are styled as such. */
   danger?: boolean;
+  /** A shortcut hint shown after the label, e.g. `Ctrl+/`. */
+  keys?: string;
+  /** Starts a new group: a separator line above it. */
+  separatorBefore?: boolean;
 }
 
 const props = defineProps<{
@@ -142,18 +146,21 @@ onMounted(() => {
       :aria-labelledby="`${id}-trigger`"
       @keydown="onMenuKeydown"
     >
-      <button
-        v-for="item in props.items"
-        :key="item.id"
-        type="button"
-        :data-action="item.id"
-        class="flex min-h-target cursor-pointer items-center rounded-[5px] border-0 bg-transparent px-2.5 py-1.5 text-start text-ink [font:inherit] hover:bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] focus-visible:bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] focus-visible:outline-none"
-        :class="{ 'text-danger': item.danger }"
-        @click="choose(item)"
-        @pointermove="($event.currentTarget as HTMLButtonElement).focus({ preventScroll: true })"
-      >
-        {{ item.label }}
-      </button>
+      <template v-for="item in props.items" :key="item.id">
+        <div v-if="item.separatorBefore" role="separator" class="mx-1 my-1 border-t border-line" />
+        <button
+          type="button"
+          :data-action="item.id"
+          :aria-keyshortcuts="item.keys"
+          class="flex min-h-target cursor-pointer items-center justify-between gap-6 rounded-[5px] border-0 bg-transparent px-2.5 py-1.5 text-start text-ink [font:inherit] hover:bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] focus-visible:bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] focus-visible:outline-none"
+          :class="{ 'text-danger': item.danger }"
+          @click="choose(item)"
+          @pointermove="($event.currentTarget as HTMLButtonElement).focus({ preventScroll: true })"
+        >
+          <span>{{ item.label }}</span>
+          <span v-if="item.keys" class="text-sm text-muted" aria-hidden="true">{{ item.keys }}</span>
+        </button>
+      </template>
     </div>
   </div>
 </template>

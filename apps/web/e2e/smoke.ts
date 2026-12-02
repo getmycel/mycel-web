@@ -59,6 +59,14 @@ try {
     await page.waitForSelector(`.action-menu:popover-open [data-action=${action}]`, { timeout: 5_000 });
     await page.click(`.action-menu:popover-open [data-action=${action}]`);
   };
+  /** Open the Library (workspace menu "Mycel ▾" → Library…) on `tab`. */
+  const openLibrary = async (tab: "templates" | "fonts" | "plugins") => {
+    await page.click("header .brand");
+    await page.waitForSelector(".action-menu:popover-open [data-action=library]", { timeout: 5_000 });
+    await page.click(".action-menu:popover-open [data-action=library]");
+    await page.waitForSelector(`.library-dialog[open] [data-tab=${tab}]`, { timeout: 5_000 });
+    await page.click(`.library-dialog[open] [data-tab=${tab}]`);
+  };
   // First run makes two sample pages and leaves the welcome page open. It
   // has no template, so the preview uses Mycel's default one (Inter, from
   // the font store).
@@ -71,8 +79,28 @@ try {
   );
   if ((await page.$eval(".source pre", (e) => e.textContent ?? "")).includes("#show:")) throw new Error("the welcome page has a template");
   if (!storeFonts.some((f) => f.startsWith("Inter-"))) throw new Error(`no Inter from the font store: ${storeFonts}`);
+  // The page menu holds page commands only, in three groups; the workspace
+  // menu (Mycel ▾) has the Library; starring is a toggle next to the title.
+  await page.click('button[aria-label="Page actions"]');
+  await page.waitForSelector(".action-menu:popover-open [data-action]", { timeout: 5_000 });
+  const pageMenu = await page.$eval(".action-menu:popover-open", (el) => ({
+    ids: [...el.querySelectorAll<HTMLElement>("[data-action]")].map((b) => b.dataset.action),
+    separators: el.querySelectorAll("[role=separator]").length,
+  }));
+  if (pageMenu.ids.join() !== "template-options,files,export-pdf,export-typst,delete" || pageMenu.separators !== 2) {
+    throw new Error(`unexpected page menu: ${JSON.stringify(pageMenu)}`);
+  }
+  await page.keyboard.press("Escape");
+  await page.click("header .brand");
+  await page.waitForSelector(".action-menu:popover-open [data-action=library]", { timeout: 5_000 });
+  await page.keyboard.press("Escape");
+  await page.click("header .star-toggle");
+  await page.waitForSelector('header .star-toggle[aria-pressed="true"]', { timeout: 5_000 });
+  await page.click("header .star-toggle");
+  await page.waitForSelector('header .star-toggle[aria-pressed="false"]', { timeout: 5_000 });
+  console.log("menus work (page menu: 5 commands in 3 groups; Mycel ▾ has the Library; star toggles by the title)");
   // Its options are the default template's; paper "a5" makes the page A5.
-  await pageAction("options");
+  await pageAction("template-options");
   await page.waitForSelector(".template-options[open] [name='paper']", { timeout: 10_000 });
   const defaults = await page.$$eval(".template-options [name]", (els) => els.map((e) => e.getAttribute("name")));
   for (const name of ["paper", "text-size", "font", "justify"]) {
@@ -82,6 +110,77 @@ try {
   await page.click(".template-options button[value='save']");
   await page.waitForFunction(() => document.querySelector(".page svg")?.getAttribute("viewBox")?.includes("419.5"), { timeout: 10_000 });
   console.log(`welcome page works (default template, Inter from the store, ${defaults.length} options, A5 applied)`);
+  // Contents panel: the headings in a column beside the document, once the
+  // editor pane is wide enough (not in split view at this width).
+  const panelShown = () =>
+    page.evaluate(() => {
+      const panel = document.querySelector(".contents-panel");
+      return !!panel && getComputedStyle(panel).display !== "none";
+    });
+  if (await panelShown()) throw new Error("the contents panel shows in a narrow editor pane");
+  await page.setViewport({ width: 1400, height: 600 });
+  await page.click(".modes button:nth-child(1)");
+  await page.waitForFunction(
+    () => {
+      const panel = document.querySelector(".contents-panel");
+      return !!panel && getComputedStyle(panel).display !== "none";
+    },
+    { timeout: 5_000 },
+  );
+  const panelEntries = () => page.$$eval('nav[aria-label="Contents"] .contents-entry', (els) => els.map((e) => e.textContent?.trim()));
+  const welcomeHeadings = ["Welcome to Mycel", "Writing", "Tasks", "A live plugin"];
+  if (JSON.stringify(await panelEntries()) !== JSON.stringify(welcomeHeadings)) throw new Error(`contents panel lists ${await panelEntries()}`);
+  const spied = (text: string) =>
+    page.waitForFunction(
+      (want) => document.querySelector('.contents-entry[aria-current="location"]')?.textContent?.trim() === want,
+      { timeout: 5_000 },
+      text,
+    );
+  await spied("Welcome to Mycel");
+  // Clicking an entry scrolls to the heading, puts the caret there and marks it.
+  await page.click(".contents-panel li:nth-child(3) .contents-entry");
+  await page.waitForFunction(
+    () => {
+      const block = document.querySelector(".doc-editor .mycel-revealed");
+      const anchor = document.getSelection()?.anchorNode;
+      return block?.textContent === "Tasks" && !!anchor && block.contains(anchor);
+    },
+    { timeout: 5_000 },
+  );
+  await spied("Tasks");
+  await page.screenshot({ path: `${shots}/contents-panel.png` });
+  // Scrolling by hand moves the mark: the top is the first heading, the end the last.
+  const paneBox = (await (await page.$(".editor-pane"))!.boundingBox())!;
+  await page.mouse.move(paneBox.x + paneBox.width / 2, paneBox.y + paneBox.height / 2);
+  await page.mouse.wheel({ deltaY: -5000 });
+  await spied("Welcome to Mycel");
+  await page.mouse.wheel({ deltaY: 5000 });
+  await spied("A live plugin");
+  // The zoom bar stays clear of the column, and zoom doesn't scale it.
+  const widthAt = () => page.$eval(".contents-panel", (el) => Math.round(el.getBoundingClientRect().width));
+  const overlap = await page.evaluate(() => {
+    const [a, b] = [".zoom-bar", ".contents-panel"].map((s) => document.querySelector(s)!.getBoundingClientRect());
+    return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  });
+  if (overlap) throw new Error("the contents panel overlaps the zoom bar");
+  const panelWidth = await widthAt();
+  await page.click('.zoom-bar button[aria-label="Zoom in"]');
+  await page.click('.zoom-bar button[aria-label="Zoom in"]');
+  await page.waitForFunction(() => document.querySelector(".document")?.getAttribute("style")?.includes("zoom: 1.") === true, { timeout: 5_000 });
+  if ((await widthAt()) !== panelWidth) throw new Error("zooming the document scaled the contents panel");
+  await page.click(".zoom-bar button:nth-child(2)");
+  await page.waitForFunction(() => document.querySelector(".document")?.getAttribute("style")?.includes("zoom: 1;") === true, { timeout: 5_000 });
+  // The toggle hides the column and is remembered (`mycel:contents`).
+  const remembered = () => page.evaluate(() => localStorage.getItem("mycel:contents"));
+  await page.click(".contents-toggle");
+  await page.waitForFunction(() => !document.querySelector('nav[aria-label="Contents"]')?.checkVisibility(), { timeout: 5_000 });
+  if ((await remembered()) !== "0") throw new Error(`hiding the contents left mycel:contents = ${await remembered()}`);
+  await page.click(".contents-toggle");
+  await page.waitForFunction(() => !!document.querySelector('nav[aria-label="Contents"]')?.checkVisibility(), { timeout: 5_000 });
+  if ((await remembered()) !== null) throw new Error(`showing the contents left mycel:contents = ${await remembered()}`);
+  await page.click(".modes button:nth-child(2)");
+  await page.setViewport({ width: 1400, height: 900 });
+  console.log("contents panel works (headings beside the document, click moves the caret, follows scrolling, zoom-proof, toggle remembered)");
   // The live plugin (built-in `@mycel/github-card`) and display math show their part of the page render in the editor.
   await page.waitForSelector('.doc-editor [data-function-block="repo-card"] .block-render-crop img', { timeout: 15_000 });
   await page.waitForSelector('.doc-editor div[data-source-view="mathBlock"] .block-render-crop img', { timeout: 15_000 });
@@ -145,9 +244,9 @@ try {
 
   // Plugins: the built-in GitHub card is listed with what it may fetch, and
   // its command in the # menu inserts the import and the call.
-  await pageAction("plugins");
-  await page.waitForSelector(".plugins-dialog[open] .plugin-entry", { timeout: 10_000 });
-  const pluginList = await page.$eval(".plugins-dialog[open]", (el) => el.textContent ?? "");
+  await openLibrary("plugins");
+  await page.waitForSelector(".library-dialog[open] .plugin-entry", { timeout: 10_000 });
+  const pluginList = await page.$eval(".library-dialog[open]", (el) => el.textContent ?? "");
   if (!pluginList.includes("@mycel/github-card:0.1.0") || !pluginList.includes("api.github.com")) {
     throw new Error(`built-in plugin not listed: ${pluginList}`);
   }
@@ -178,11 +277,11 @@ try {
   await page.waitForFunction(() => document.querySelector(".blocked-host")?.textContent?.includes("blocked.example"), { timeout: 15_000 });
   await page.click(".blocked-host .allow-host");
   await page.waitForFunction(() => !document.querySelector(".blocked-host"), { timeout: 5_000 });
-  await pageAction("plugins");
-  await page.waitForSelector(".plugins-dialog[open] .allowed-host", { timeout: 5_000 });
-  const allowed = await page.$eval(".plugins-dialog[open] .allowed-host", (el) => el.textContent ?? "");
+  await openLibrary("plugins");
+  await page.waitForSelector(".library-dialog[open] .allowed-host", { timeout: 5_000 });
+  const allowed = await page.$eval(".library-dialog[open] .allowed-host", (el) => el.textContent ?? "");
   if (!allowed.includes("blocked.example")) throw new Error(`allowed hosts: ${allowed}`);
-  await page.click('.plugins-dialog[open] [aria-label="Stop allowing blocked.example"]');
+  await page.click('.library-dialog[open] [aria-label="Stop allowing blocked.example"]');
   await page.keyboard.press("Escape");
   console.log("plugins work (built-in card listed, # command inserts it, unknown host blocked and allowed on request)");
   // Delete it: the IEEE sample opens, and the rest of the test runs on that.
@@ -204,6 +303,18 @@ try {
   if (!storeFonts.some((f) => f.startsWith("texgyretermes"))) throw new Error(`no TeX Gyre Termes from the font store: ${storeFonts}`);
   console.log(`font store works (${storeFonts.length} files: ${storeFonts.join(", ")})`);
   await page.screenshot({ path: `${shots}/web-split.png` });
+  // The contents panel keeps the numbers Typst prints (the IEEE template numbers its headings).
+  await page.click(".modes button:nth-child(1)");
+  await page.waitForFunction(
+    () => {
+      const entries = [...document.querySelectorAll('nav[aria-label="Contents"] .contents-entry')];
+      return entries.length >= 2 && entries.every((e) => e.querySelector(".contents-number")?.textContent?.trim());
+    },
+    { timeout: 10_000 },
+  );
+  const numbered = await page.$$eval('nav[aria-label="Contents"] .contents-entry', (els) => els.map((e) => e.textContent?.trim()));
+  console.log(`contents panel keeps Typst's heading numbers (${numbered.join(" | ")})`);
+  await page.click(".modes button:nth-child(2)");
 
   // Click-to-block: clicking text in the preview selects and highlights its
   // block. Glyphs are `<use>` elements; the title comes from the template
@@ -306,7 +417,7 @@ try {
   const downloads = await mkdtemp(join(tmpdir(), "mycel-pdf-"));
   const cdp = await page.createCDPSession();
   await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });
-  await pageAction("pdf");
+  await pageAction("export-pdf");
   await page.waitForFunction(
     () => /^Exported PDF/.test(document.querySelector(".status")?.textContent ?? ""),
     { timeout: 10_000 },
@@ -321,7 +432,7 @@ try {
 
   // Template options: the form lists the template's named parameters; saving
   // rewrites `#show: ieee.with(..)`.
-  await pageAction("options");
+  await pageAction("template-options");
   await page.waitForSelector(".template-options[open] [name='title']", { timeout: 20_000 });
   const fields = await page.$$eval(".template-options [name]", (els) => els.map((e) => e.getAttribute("name")));
   for (const name of ["title", "authors", "abstract", "paper-size"]) {
@@ -811,7 +922,7 @@ try {
   });
   // Moves are announced through the one live region, not the status line's.
   await page.waitForFunction(() => document.querySelector(".announcer")?.textContent?.startsWith("Moved "), { timeout: 5_000 });
-  if (await page.$(".status[role], [role=status]:not(.announcer, .template-gallery *, .template-options *)"))
+  if (await page.$(".status[role], [role=status]:not(.announcer, .template-gallery *, .template-options *, .library-dialog *)"))
     throw new Error("a second live region is back");
   console.log(`dragging works (Esc cancels, drop into a folder, Move out from the menu; announced: ${await page.$eval(".announcer", (e) => e.textContent)})`);
   await page.click(".doc-editor .tiptap");
@@ -919,7 +1030,7 @@ try {
   console.log("images work (paste, drop, slash Image item; stored and compiled)");
 
   // Export .typ: a page with files downloads as a zip of main.typ and the files.
-  await pageAction("typst");
+  await pageAction("export-typst");
   await page.waitForFunction(() => /^Exported Field notes\.zip/.test(document.querySelector(".status")?.textContent ?? ""), { timeout: 10_000 });
   const zipPath = join(downloads, "Field notes.zip");
   for (let i = 0; i < 50 && !existsSync(zipPath); i++) await new Promise((r) => setTimeout(r, 100));
@@ -1030,14 +1141,24 @@ try {
     }),
   );
   await page.click(".gallery-button");
-  await page.waitForSelector(".template-gallery[open] .gallery-upload-zip", { timeout: 10_000 });
-  const [pkgChooser] = await Promise.all([page.waitForFileChooser(), page.click(".template-gallery .gallery-upload-zip")]);
+  await page.waitForSelector(".template-gallery[open] .gallery-manage", { timeout: 10_000 });
+  // Upload and remove live in the Library; the gallery's link opens its Templates tab.
+  await page.click(".template-gallery .gallery-manage");
+  await page.waitForSelector(".library-dialog[open] [role=tab][data-tab=templates][aria-selected=true]", { timeout: 5_000 });
+  if (await page.$(".template-gallery[open]")) throw new Error("the gallery stayed open behind the Library");
+  const [pkgChooser] = await Promise.all([page.waitForFileChooser(), page.click(".library-dialog .upload-zip")]);
   await pkgChooser.accept([pkgZip]);
   await page.waitForFunction(
-    () => document.querySelector(".gallery-upload-status")?.textContent?.startsWith("Added demo-thesis 0.1.0"),
+    () => document.querySelector(".library-dialog .templates-status")?.textContent?.startsWith("Added demo-thesis 0.1.0"),
     { timeout: 15_000 },
   );
+  if (!(await page.$(".library-dialog .library-template[data-spec='@local/demo-thesis:0.1.0']"))) throw new Error("the upload isn't listed");
   await page.screenshot({ path: `${shots}/web-my-templates.png` });
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector(".library-dialog[open]"), { timeout: 5_000 });
+  // The gallery still starts pages from My templates.
+  await page.click(".gallery-button");
+  await page.waitForSelector(".template-gallery[open] .gallery-card[data-spec='@local/demo-thesis:0.1.0']", { timeout: 10_000 });
   await page.click(".gallery-card[data-spec='@local/demo-thesis:0.1.0']");
   const localCompiled = async () =>
     String(
@@ -1067,10 +1188,12 @@ try {
   await page.waitForFunction(() => (document.querySelector(".source pre")?.textContent ?? "").includes("title: [My thesis draft]"), {
     timeout: 10_000,
   });
-  const contents = await page.$$eval(".front-contents .contents-entry", (els) => els.map((e) => e.textContent?.trim()));
-  if (contents.join() !== "1.Introduction") throw new Error(`contents list shows ${contents.join(", ")}`);
+  // The contents list lives in the editor's contents panel now, which a one-heading page doesn't get.
+  if (await page.$(".front-contents")) throw new Error("the front matter still has a contents list");
+  if ((await page.$$eval(".doc-editor h1", (els) => els.length)) !== 1) throw new Error("the starter page doesn't have exactly one heading");
+  if (await page.$(".contents-panel")) throw new Error("a page with one heading has a contents panel");
   await page.screenshot({ path: `${shots}/web-front-matter.png` });
-  console.log("front matter works (title edited as rich text, contents list)");
+  console.log("front matter works (title edited as rich text; no contents panel for one heading)");
   // References read as Typst printed them (the default style numbers citations);
   // `@` searches the bibliography and labels. Headings show their numbers.
   await page.waitForFunction(
@@ -1141,20 +1264,43 @@ try {
   await page.waitForFunction(() => document.querySelector(".doc-editor a[href^='mycel://page/']") !== null, { timeout: 10_000 });
   console.log("backlinks work (labelled heading and bibliography in the document, [[ page link, Ctrl-click, linked from)");
   // The template's options come from the uploaded package.
-  await pageAction("options");
+  await pageAction("template-options");
   await page.waitForSelector(".template-options[open] [name='title']", { timeout: 10_000 });
   await page.keyboard.press("Escape");
   console.log("my templates work (zip upload, stale starter version pinned, options form, survives a reload)");
 
   // Fonts: add a font file to the workspace.
-  await pageAction("fonts");
-  await page.waitForSelector(".fonts-dialog[open] .add-fonts", { timeout: 5_000 });
+  await openLibrary("fonts");
+  await page.waitForSelector(".library-dialog[open] .add-fonts", { timeout: 5_000 });
   const fontDir = fileURLToPath(new URL("../public/fonts/", import.meta.url));
   const fontFile = join(fontDir, readdirSync(fontDir).find((n) => n.endsWith(".ttf")) ?? "");
-  const [fontChooser] = await Promise.all([page.waitForFileChooser(), page.click(".fonts-dialog .add-fonts")]);
+  const [fontChooser] = await Promise.all([page.waitForFileChooser(), page.click(".library-dialog .add-fonts")]);
   await fontChooser.accept([fontFile]);
   await page.waitForFunction(() => document.querySelector(".fonts-status")?.textContent === "Added 1 font file.", { timeout: 10_000 });
-  if (!(await page.$(".fonts-dialog .library-font"))) throw new Error("the added font isn't listed");
+  if (!(await page.$(".library-dialog .library-font"))) throw new Error("the added font isn't listed");
+  // Tabs: arrow keys move between them (wrapping), Home/End jump, and focus follows.
+  const activeTab = () =>
+    page.$eval(".library-dialog [role=tab][aria-selected=true]", (el) => ({
+      tab: el.getAttribute("data-tab"),
+      focused: document.activeElement === el,
+      tabindexes: [...document.querySelectorAll(".library-dialog [role=tab]")].map((t) => t.getAttribute("tabindex")).join(),
+    }));
+  await page.focus(".library-dialog [role=tab][data-tab=fonts]");
+  for (const [key, expected] of [
+    ["ArrowRight", "plugins"],
+    ["ArrowRight", "templates"],
+    ["ArrowLeft", "plugins"],
+    ["Home", "templates"],
+    ["End", "plugins"],
+    ["ArrowLeft", "fonts"],
+  ] as const) {
+    await page.keyboard.press(key);
+    const now = await activeTab();
+    if (now.tab !== expected || !now.focused || now.tabindexes !== (expected === "templates" ? "0,-1,-1" : expected === "fonts" ? "-1,0,-1" : "-1,-1,0"))
+      throw new Error(`${key} gave ${JSON.stringify(now)}, wanted ${expected}`);
+  }
+  if (!(await page.$eval(".library-dialog [data-panel=fonts]", (el) => el.checkVisibility()))) throw new Error("the Fonts panel is hidden");
+  if (await page.$eval(".library-dialog [data-panel=plugins]", (el) => el.checkVisibility())) throw new Error("the Plugins panel shows on the Fonts tab");
   await page.keyboard.press("Escape");
   console.log("fonts work (added a .ttf to the workspace)");
 

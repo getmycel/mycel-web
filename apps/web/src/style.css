@@ -91,7 +91,7 @@
     color: var(--text);
     overflow-wrap: break-word;
   }
-  /* Header, the blocked-host prompt (empty when nothing asks), the shell. */
+  /* Header, the notice bars (`.app-notices`, empty when nothing to say), the shell. */
   #app { display: grid; grid-template-rows: auto auto 1fr; height: 100dvh; }
 }
 

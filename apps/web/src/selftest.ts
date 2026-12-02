@@ -22,6 +22,21 @@ const TINY_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYP
 type Step = { name: string; ok: boolean; detail: string; millis: number };
 
 export async function runSelftest(): Promise<void> {
+  // A built app runs under the desktop CSP (`tauri.conf.json`); anything it blocks fails the test.
+  const violations: string[] = [];
+  // Whether a CSP is in force at all: it blocks eval (the dev server serves none).
+  let cspActive = false;
+  try {
+    new Function("");
+  } catch {
+    cspActive = true;
+  }
+  let probeReports = cspActive ? 1 : 0;
+  document.addEventListener("securitypolicyviolation", (event) => {
+    // The probe's own report, once.
+    if (event.blockedURI === "eval" && probeReports > 0) return void probeReports--;
+    violations.push(`${event.effectiveDirective} blocked ${event.blockedURI || "inline"}`);
+  });
   const waiters: ((message: FromWorker) => boolean)[] = [];
   const engine = connectEngine((message) => {
     const i = waiters.findIndex((accept) => accept(message));
@@ -153,9 +168,12 @@ export async function runSelftest(): Promise<void> {
     return `${m.millis} ms; missing file reported`;
   });
 
-  const report = { userAgent: navigator.userAgent, backend, ok: steps.every((s) => s.ok), steps };
-  await fetch("/__bench?selftest", { method: "POST", body: JSON.stringify(report, null, 2) });
-  document.title = report.ok ? "selftest passed" : "selftest failed";
+  const ok = steps.every((s) => s.ok) && violations.length === 0;
+  const report = { userAgent: navigator.userAgent, backend, ok, cspActive, steps, violations };
+  // Only the dev server takes the report; a built app shows it in the title and the page.
+  await fetch("/__bench?selftest", { method: "POST", body: JSON.stringify(report, null, 2) }).catch(() => undefined);
+  const failed = [...steps.filter((s) => !s.ok).map((s) => s.name), ...violations];
+  document.title = ok ? "selftest passed" : `selftest failed: ${failed.join("; ")}`;
   document.body.textContent = JSON.stringify(report, null, 2);
   engine.close();
 }

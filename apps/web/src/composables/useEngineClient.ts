@@ -16,6 +16,9 @@ export type RenderedMessage = Extract<FromWorker, { type: "rendered" }>;
 type RegionsMessage = Extract<FromWorker, { type: "regions" }>;
 
 /** A page SVG's width in points, from its `viewBox`. */
+/** How long a page image no crop uses any more stays valid (see `handleRegions`). */
+const STALE_IMAGE_MS = 5_000;
+
 /** A page SVG as an image for block crops. */
 interface PageImage {
   url: string;
@@ -143,8 +146,11 @@ export function useEngineClient(): EngineClient {
       }
       return { path, crops };
     });
-    // Pages no render uses any more.
-    for (const [key, { url }] of pageImages) if (!images.has(key)) URL.revokeObjectURL(url);
+    // Pages no render uses any more. Their images stay valid a little longer:
+    // the editor keeps showing the old crop until the new one has decoded
+    // (`showRender`), so it never shows a revoked (blank) image.
+    const stale = [...pageImages].filter(([key]) => !images.has(key)).map(([, { url }]) => url);
+    if (stale.length) setTimeout(() => stale.forEach((url) => URL.revokeObjectURL(url)), STALE_IMAGE_MS);
     pageImages = images;
   }
   const errors = computed(() =>

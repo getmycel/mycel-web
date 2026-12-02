@@ -200,6 +200,34 @@ try {
   await page.waitForSelector('.doc-editor div[data-source-view="mathBlock"].ProseMirror-selectednode', { timeout: 5_000 });
   if ((await blockCount()) !== blocksBefore) throw new Error(`Escape changed the document: ${blocksBefore} → ${await blockCount()} blocks`);
   console.log(`block renders work (live plugin ${pluginCrop.width}×${pluginCrop.height}, display math; click opens the source)`);
+  // Typing elsewhere on the page recompiles it, so the crops get new page
+  // images; they must swap without a blank frame (an image shown before it
+  // has loaded) and never disappear.
+  await page.evaluate(() => {
+    const flags = { blank: 0, empty: 0, swaps: 0 };
+    (window as unknown as { cropFlags: typeof flags }).cropFlags = flags;
+    const watch = (selector: string) => {
+      const target = document.querySelector(selector);
+      if (!target) return;
+      new MutationObserver(() => {
+        const images = [...target.querySelectorAll<HTMLImageElement>(".block-render-crop img")];
+        if (!images.length) flags.empty++;
+        flags.swaps++;
+        if (images.some((img) => !img.complete || img.naturalWidth === 0)) flags.blank++;
+      }).observe(target, { childList: true, subtree: true });
+    };
+    watch('.doc-editor [data-function-block="repo-card"] .function-call');
+    watch('.doc-editor div[data-source-view="mathBlock"] .source-display');
+  });
+  await page.click(".doc-editor .tiptap h1");
+  await page.keyboard.press("End");
+  await page.keyboard.type(" again", { delay: 60 });
+  await page.waitForFunction(() => (document.querySelector(".source pre")?.textContent ?? "").includes("Welcome to Mycel again"), { timeout: 10_000 });
+  await new Promise((r) => setTimeout(r, 1500));
+  const cropFlags = await page.evaluate(() => (window as unknown as { cropFlags: { blank: number; empty: number; swaps: number } }).cropFlags);
+  if (cropFlags.blank || cropFlags.empty) throw new Error(`crops flickered while typing elsewhere: ${JSON.stringify(cropFlags)}`);
+  for (let i = 0; i < " again".length; i++) await page.keyboard.press("Backspace");
+  console.log(`crops swap without flicker while typing elsewhere (${cropFlags.swaps} swaps, none blank)`);
   // A rendered call edits as Typst source: it becomes a raw block with the
   // call, its rendering stays above, edits go live, and Escape puts the source back.
   await page.click('.doc-editor [data-function-block="repo-card"] .function-call');

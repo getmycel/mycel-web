@@ -240,6 +240,11 @@ export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (mess
         post({ type: "imported", doc: await engine.typstToBlocks(message.source) });
         return;
       }
+      if (message.type === "highlight") {
+        const html = await engine.highlight(message.source, message.math).catch(() => null);
+        post({ type: "highlighted", id: message.id, html });
+        return;
+      }
       if (message.type === "parse") {
         let doc: BlockDoc | null = null;
         try {

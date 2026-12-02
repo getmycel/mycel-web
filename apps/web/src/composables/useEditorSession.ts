@@ -8,6 +8,7 @@ import {
   LinkShortcut,
   TypstPaste,
   TypstCode,
+  SourceHighlight,
   type LinkablePage,
   PageLinks,
   ReferenceMenu,
@@ -51,6 +52,8 @@ export interface EditorSessionOptions {
   addImages(files: readonly File[]): Promise<ImageAttrs[]>;
   /** Import pasted Typst source into blocks. */
   parseTypst(source: string): Promise<BlockDoc | null>;
+  /** Typst source as highlighted HTML for the source fields (`null` if it couldn't). */
+  highlightTypst(source: string, math: boolean): Promise<string | null>;
   /** Mod-K: open the link editor. */
   onLinkRequest(): void;
   /** Ctrl/⌘-click on a reference or a click on a backlink: show the block at `path`. */
@@ -152,6 +155,7 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
         HeadingLookExtension,
         TypstPaste.configure({ parse: options.parseTypst }),
         TypstCode.configure({ parse: options.parseTypst }),
+        SourceHighlight.configure({ highlight: options.highlightTypst }),
         LinkShortcut.configure({ onRequest: options.onLinkRequest }),
         References.configure({ onJump: (path) => options.onReferenceJump(path) }),
         Extension.create({

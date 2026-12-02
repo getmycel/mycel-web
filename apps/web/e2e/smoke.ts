@@ -105,6 +105,20 @@ try {
   const callText = await page.$eval(callField, (f) => (f as HTMLTextAreaElement).value);
   if (!callText.startsWith("#when-ready(\n  request(")) throw new Error(`call source isn't laid out per argument:\n${callText}`);
   await page.waitForSelector('.doc-editor div[data-source-view="rawTypst"].is-editing .block-render-crop img', { timeout: 15_000 });
+  // Typst's own highlighter colours the source under the transparent textarea.
+  await page.waitForSelector('.doc-editor div[data-source-view="rawTypst"] .source-highlight .typ-func', { timeout: 5_000 });
+  // The copy must line up with the textarea's (transparent) text exactly.
+  const mismatch = await page.$eval('.doc-editor div[data-source-view="rawTypst"] .source-editor', (box) => {
+    const copy = box.querySelector("pre")!;
+    const field = box.querySelector("textarea")!;
+    const [a, b] = [getComputedStyle(copy), getComputedStyle(field)];
+    const keys = ["paddingTop", "paddingLeft", "borderTopWidth", "borderLeftWidth", "fontFamily", "fontSize", "lineHeight", "letterSpacing", "whiteSpace"] as const;
+    const differs = keys.filter((k) => a[k] !== b[k]).map((k) => `${k}: ${a[k]} vs ${b[k]}`);
+    const [r, s] = [copy.getBoundingClientRect(), field.getBoundingClientRect()];
+    if (Math.abs(r.top - s.top) > 0.5 || Math.abs(r.left - s.left) > 0.5 || Math.abs(r.width - s.width) > 0.5) differs.push("box");
+    return differs;
+  });
+  if (mismatch.length) throw new Error(`highlighted copy doesn't line up with the source field: ${mismatch.join("; ")}`);
   await page.keyboard.down("Control");
   await page.keyboard.press("End");
   await page.keyboard.up("Control");

@@ -17,6 +17,8 @@ export type ToWorker =
   | { type: "import"; source: string }
   /** Import pasted Typst source into blocks (answered with "parsed"; no page is made). */
   | { type: "parse"; id: number; source: string }
+  /** Highlight Typst source for a source field (answered with "highlighted"); `math` for an equation's inside. */
+  | { type: "highlight"; id: number; source: string; math: boolean }
   | { type: "render"; seq: number; doc: BlockDoc }
   /** A click on preview page `page` (zero-based) at `x`/`y` points. */
   | { type: "jump"; page: number; x: number; y: number }
@@ -64,6 +66,8 @@ export type FromWorker =
   | { type: "typst"; source: string; id?: number }
   /** Blocks for a "parse"; `null` when the source couldn't be imported. */
   | { type: "parsed"; id: number; doc: BlockDoc | null }
+  /** HTML for a "highlight" (escaped text, `typ-…` spans); `null` if it failed. */
+  | { type: "highlighted"; id: number; html: string | null }
   | {
       type: "rendered";
       seq: number;

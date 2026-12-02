@@ -44,6 +44,8 @@ export interface EngineClient {
   scheduleRender(getDoc: () => BlockDoc | undefined, delay?: number): void;
   /** Import Typst source into blocks without making a page (pasted Typst). */
   parse(source: string): Promise<BlockDoc | null>;
+  /** Typst source as highlighted HTML for a source field; `null` if the engine couldn't. */
+  highlight(source: string, math: boolean): Promise<string | null>;
   /** Serialize a block document as portable Typst (to save a linked file). */
   serialize(doc: BlockDoc): Promise<string>;
   /** Apply a render result unless a newer compile has superseded it. */
@@ -159,12 +161,20 @@ export function useEngineClient(): EngineClient {
   const parses = new Map<number, (doc: BlockDoc | null) => void>();
   /** Pending "typst" replies by id (see `serialize`). */
   const serializations = new Map<number, { resolve: (source: string) => void; reject: (error: Error) => void }>();
+  /** Pending "highlight" replies by id. */
+  const highlights = new Map<number, (html: string | null) => void>();
   let parseId = 0;
   let serializeId = 0;
+  let highlightId = 0;
   const connection: EngineConnection = connectEngine((message) => {
     if (message.type === "parsed") {
       parses.get(message.id)?.(message.doc);
       parses.delete(message.id);
+      return;
+    }
+    if (message.type === "highlighted") {
+      highlights.get(message.id)?.(message.html);
+      highlights.delete(message.id);
       return;
     }
     if (message.type === "regions") {
@@ -184,6 +194,15 @@ export function useEngineClient(): EngineClient {
     return new Promise((resolve) => {
       parses.set(id, resolve);
       send({ type: "parse", id, source });
+    });
+  }
+
+  /** Typst source as highlighted HTML (Typst's own grammar), or `null` if the engine couldn't. */
+  function highlight(source: string, math: boolean): Promise<string | null> {
+    const id = ++highlightId;
+    return new Promise((resolve) => {
+      highlights.set(id, resolve);
+      send({ type: "highlight", id, source, math });
     });
   }
 
@@ -251,6 +270,8 @@ export function useEngineClient(): EngineClient {
     pageImages.clear();
     for (const resolve of parses.values()) resolve(null);
     parses.clear();
+    for (const resolve of highlights.values()) resolve(null);
+    highlights.clear();
     const closed = new Error("the engine closed before answering");
     for (const { reject } of serializations.values()) reject(closed);
     serializations.clear();
@@ -261,6 +282,7 @@ export function useEngineClient(): EngineClient {
     send,
     subscribe,
     parse,
+    highlight,
     serialize,
     scheduleRender,
     handleRendered,

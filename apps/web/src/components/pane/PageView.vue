@@ -96,6 +96,7 @@ const editorSession = useEditorSession({
   resolveImage: pageFiles.resolve,
   addImages: pageFiles.addImages,
   parseTypst: engine.parse,
+  highlightTypst: engine.highlight,
   onLinkRequest: () => bubble.editLink(),
   onReferenceJump: (path) => void preview.reveal(path),
   linkablePages,

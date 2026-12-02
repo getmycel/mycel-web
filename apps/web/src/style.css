@@ -48,6 +48,16 @@
     --code: light-dark(var(--code-light), var(--code-dark));
   }
 
+  /* Typst syntax colours for source fields (contrast checked on --surface). */
+  --syntax-func: #2f5fb3;    --syntax-key: #7b3fb8;    --syntax-str: #2f6f3e;
+  --syntax-num: #a64b00;     --syntax-comment: #6e6e73; --syntax-punct: #5f5f64;
+  --syntax-op: #b0336f;      --syntax-ref: #2f6f5e;    --syntax-var: #8a5a00;
+  @media (prefers-color-scheme: dark) {
+    --syntax-func: #7fb2ff;  --syntax-key: #c59bff;    --syntax-str: #8fd49c;
+    --syntax-num: #ffb070;   --syntax-comment: #9a9aa2; --syntax-punct: #a3a3ab;
+    --syntax-op: #ff8cc6;    --syntax-ref: #6cc3a8;    --syntax-var: #f2c86b;
+  }
+
   --target-size: 24px;
   @media (pointer: coarse) { --target-size: 44px; }
 
@@ -328,6 +338,38 @@
   .editor div[data-source-view] > .source-field {
     display: block; width: 100%; min-block-size: 2lh; max-block-size: 20lh; tab-size: 2;
   }
+  /* Syntax highlighting (`SourceHighlight`): the textarea's text is
+     transparent over a highlighted copy with exactly the same box and text
+     metrics; the textarea scrolls, the copy follows. */
+  .editor .source-editor { position: relative; display: block; }
+  .editor span[data-source-view] > .source-editor { display: inline-block; vertical-align: baseline; max-inline-size: 100%; }
+  /* Both reserve the scrollbar's gutter, so lines wrap at the same width when the field scrolls. */
+  .editor .source-editor > .source-field.is-highlighted {
+    position: relative; z-index: 1; color: transparent; background: transparent; scrollbar-gutter: stable;
+  }
+  /* More specific than `.editor .tiptap pre` (code blocks), whose padding and font would shift the copy. */
+  .editor .source-editor > pre.source-highlight {
+    position: absolute; inset: 0; margin: 0; overflow: hidden; scrollbar-gutter: stable; pointer-events: none;
+    font: 0.95em/1.4 ui-monospace, monospace; tab-size: 2;
+    padding: 0.2em 0.4em; border: 1px solid transparent; border-radius: 4px;
+    background: var(--surface); color: var(--text);
+    white-space: pre-wrap; overflow-wrap: break-word;
+  }
+  .editor .source-editor > pre.source-highlight > code { font: inherit; background: none; padding: 0; border-radius: 0; color: inherit; }
+  .editor .source-highlight .typ-comment { color: var(--syntax-comment); font-style: italic; }
+  .editor .source-highlight :is(.typ-punct, .typ-math-delim, .typ-math-group) { color: var(--syntax-punct); }
+  .editor .source-highlight :is(.typ-escape, .typ-marker, .typ-term, .typ-math-op, .typ-op) { color: var(--syntax-op); }
+  .editor .source-highlight .typ-strong { font-weight: 700; }
+  .editor .source-highlight .typ-emph { font-style: italic; }
+  .editor .source-highlight :is(.typ-link, .typ-label, .typ-ref) { color: var(--syntax-ref); }
+  .editor .source-highlight .typ-raw { color: var(--syntax-str); }
+  .editor .source-highlight .typ-heading { font-weight: 700; color: var(--syntax-func); }
+  .editor .source-highlight .typ-key { color: var(--syntax-key); }
+  .editor .source-highlight .typ-num { color: var(--syntax-num); }
+  .editor .source-highlight .typ-str { color: var(--syntax-str); }
+  .editor .source-highlight .typ-func { color: var(--syntax-func); }
+  .editor .source-highlight .typ-pol { color: var(--syntax-var); }
+  .editor .source-highlight .typ-error { text-decoration: wavy underline var(--danger, red); }
   /* Editing a rendered block: the render stays above as a live preview. */
   .editor div[data-source-view].is-editing > .source-display.has-render { cursor: default; margin-block-end: 0.4rem; opacity: 0.9; }
   /* Images (`MycelImage`): at the start of the line like a bare `#image` in
@@ -412,6 +454,8 @@
    unlayered CSS wins over Tailwind's layers. Keep these overrides unlayered so
    a focused node-view field still shows its caret and selection. */
 .ProseMirror-hideselection :is(input, textarea) { caret-color: auto; }
+/* A highlighted source field's own text is transparent, so `auto` would hide the caret. */
+.editor .source-field.is-highlighted, .ProseMirror-hideselection .source-field.is-highlighted { caret-color: var(--text); }
 .ProseMirror-hideselection :is(input, textarea)::selection {
   background: Highlight; color: HighlightText;
 }

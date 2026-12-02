@@ -292,20 +292,20 @@
   .editor .backlinks .backlink-none { font-style: italic; }
 
   /* Blocks shown as they render (`BlockRenders`): a strip of the real page,
-     scaled to the column and blended into the editor so it reads as part of
-     the text rather than a pasted page. Light: multiply drops the paper
-     white and keeps the ink. Dark: invert (hue turned back, so red stays
-     red) makes the paper black and the ink light, and screen drops the
-     black. The preview keeps the true paper colours. */
+     scaled to the column, so it reads as part of the text rather than a
+     pasted page. The crop images have no white paper (`withoutWhitePaper`),
+     so they are ink over the editor's background. Dark: invert (hue turned
+     back, so red stays red) makes the ink light. No blend modes: WebKitGTK
+     sometimes composites the image on its own layer, and a blend there
+     shows the paper as a black box. A template's coloured paper is kept
+     (`data-opaque`) and shown as it is. The preview keeps the true colours. */
   .editor .block-render { display: grid; gap: 2px; inline-size: 100%; }
   .editor .block-render-crop {
     display: block; overflow: hidden; inline-size: 100%; max-inline-size: 100%; border-radius: 4px;
   }
-  .editor .block-render-crop > img {
-    display: block; max-inline-size: none; block-size: auto; mix-blend-mode: multiply;
-  }
+  .editor .block-render-crop > img { display: block; max-inline-size: none; block-size: auto; }
   @media (prefers-color-scheme: dark) {
-    .editor .block-render-crop > img { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; }
+    .editor .block-render-crop:not([data-opaque]) > img { filter: invert(1) hue-rotate(180deg); }
   }
   .editor .source-display.has-render,
   .editor div[data-source-view="mathBlock"] > .source-display.has-render,

@@ -8,6 +8,7 @@ import type { BlockDoc, Diagnostic, TextStyle } from "@mycel/engine";
 import { computed, shallowRef, type ComputedRef, type Ref } from "vue";
 import { connectEngine, type EngineConnection } from "../connect";
 import type { FromWorker, ToWorker } from "../protocol";
+import { withoutWhitePaper } from "../utils/pageSvg";
 
 export type EngineBackend = "native" | "wasm";
 
@@ -15,6 +16,14 @@ export type RenderedMessage = Extract<FromWorker, { type: "rendered" }>;
 type RegionsMessage = Extract<FromWorker, { type: "regions" }>;
 
 /** A page SVG's width in points, from its `viewBox`. */
+/** A page SVG as an image for block crops. */
+interface PageImage {
+  url: string;
+  width: number;
+  /** The white paper was removed (otherwise the page keeps its own fill). */
+  transparent: boolean;
+}
+
 function svgWidth(svg: string): number | undefined {
   const box = /viewBox="([^"]+)"/.exec(svg.slice(0, 500))?.[1]?.trim().split(/[\s,]+/);
   const width = Number(box?.[2]);
@@ -94,16 +103,17 @@ export function useEngineClient(): EngineClient {
   const renderedReferences = shallowRef<readonly RenderedReference[]>([]);
   const bodyStyle = shallowRef<TextStyle | null>(null);
   /** Object URLs of page SVGs used by block renders, by page key. */
-  let pageImages = new Map<string, { url: string; width: number }>();
+  let pageImages = new Map<string, PageImage>();
 
-  /** The image of the page with `key`, made from the cached SVG on first use. */
-  function pageImage(key: string, images: Map<string, { url: string; width: number }>) {
+  /** The image of the page with `key` (without white paper), made from the cached SVG on first use. */
+  function pageImage(key: string, images: Map<string, PageImage>): PageImage | undefined {
     const known = images.get(key) ?? pageImages.get(key);
     if (known) return known;
-    const svg = pageCache.get(key);
-    const width = svg && svgWidth(svg);
-    if (!svg || !width) return undefined;
-    return { url: URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })), width };
+    const page = pageCache.get(key);
+    const width = page && svgWidth(page);
+    if (!page || !width) return undefined;
+    const { svg, transparent } = withoutWhitePaper(page);
+    return { url: URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })), width, transparent };
   }
 
   function handleRegions(message: RegionsMessage) {
@@ -111,7 +121,7 @@ export function useEngineClient(): EngineClient {
     headingLooks.value = { headings: message.headings, bodySize: message.body?.size ?? null };
     if (message.body?.family !== bodyStyle.value?.family) bodyStyle.value = message.body;
     renderedReferences.value = message.references;
-    const images = new Map<string, { url: string; width: number }>();
+    const images = new Map<string, PageImage>();
     blockRenders.value = message.blocks.map(({ path, rects }) => {
       const crops: RenderCrop[] = [];
       for (const rect of rects) {
@@ -119,7 +129,15 @@ export function useEngineClient(): EngineClient {
         const image = key === undefined ? undefined : pageImage(key, images);
         if (!key || !image) continue;
         images.set(key, image);
-        crops.push({ url: image.url, pageWidth: image.width, x: rect.x, y: rect.y, width: rect.width, height: rect.height });
+        crops.push({
+          url: image.url,
+          pageWidth: image.width,
+          x: rect.x,
+          y: rect.y,
+          width: rect.width,
+          height: rect.height,
+          opaque: !image.transparent,
+        });
       }
       return { path, crops };
     });

@@ -332,10 +332,13 @@
     font: 0.95em/1.4 ui-monospace, monospace; color: inherit; background: var(--surface);
     border: 1px solid var(--accent); border-radius: 4px; padding: 0.2em 0.4em;
   }
-  .editor span[data-source-view] > .source-field {
+  /* The field is the view's child, or its grandchild inside `.source-editor` when highlighted. */
+  .editor span[data-source-view] > .source-field,
+  .editor span[data-source-view] > .source-editor > .source-field {
     width: auto; min-inline-size: 6ch; max-inline-size: 100%; vertical-align: baseline;
   }
-  .editor div[data-source-view] > .source-field {
+  .editor div[data-source-view] > .source-field,
+  .editor div[data-source-view] > .source-editor > .source-field {
     display: block; width: 100%; min-block-size: 2lh; max-block-size: 20lh; tab-size: 2;
   }
   /* Syntax highlighting (`SourceHighlight`): the textarea's text is

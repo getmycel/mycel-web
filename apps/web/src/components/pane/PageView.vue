@@ -36,7 +36,7 @@ import { defaultTemplateEditorStyle } from "../../default-template";
 import { loadDocumentFonts } from "../../document-fonts";
 import type { FromWorker } from "../../protocol";
 import type { ViewMode } from "../../types";
-import { exportArchive, fileStem } from "../../utils/projectFiles";
+import { exportArchive, exportBundle, fileStem } from "../../utils/projectFiles";
 import { ignoredInHtml, withStyle } from "../../utils/htmlExport";
 import EditorPane from "../editor/EditorPane.vue";
 import FormatBubble from "../editor/FormatBubble.vue";
@@ -355,6 +355,11 @@ async function onEngineMessage(message: FromWorker) {
     case "pdf":
       await context.saveExport(`${fileStem(page.value?.title)}.pdf`, message.bytes, "application/pdf");
       break;
+    case "bundle": {
+      const file = exportBundle(page.value?.title, message.source, await pageFiles.list(), message.packages);
+      await context.saveExport(file.name, file.bytes, file.type);
+      break;
+    }
     case "html": {
       if (message.html === null) {
         const error = message.diagnostics.find((d) => d.severity === "error");

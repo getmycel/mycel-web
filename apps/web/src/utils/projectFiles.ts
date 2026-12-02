@@ -12,7 +12,7 @@ export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 /** An import stops unpacking a zip beyond this many bytes in all (zip bombs). */
 export const MAX_IMPORT_BYTES = 200 * 1024 * 1024;
 /** Files a document may use, offered next to `.typ` and `.zip` in a chooser. */
-export const IMPORT_ACCEPT = ".typ,.zip,.bib,.yml,.yaml,.csv,.json,.toml,.txt,.xml,.svg,image/*";
+export const IMPORT_ACCEPT = ".mycel,.typ,.zip,.bib,.yml,.yaml,.csv,.json,.toml,.txt,.xml,.svg,image/*";
 
 /** Folders that are never project files. */
 const SKIPPED_DIRS = new Set([".git", "node_modules", ".DS_Store", "__MACOSX"]);
@@ -46,7 +46,9 @@ export async function expandZips(entries: readonly ImportEntry[]): Promise<Impor
   const out: ImportEntry[] = [];
   let total = 0;
   for (const entry of entries) {
-    if (!entry.path.toLowerCase().endsWith(".zip")) {
+    const lower = entry.path.toLowerCase();
+    const bundle = lower.endsWith(".mycel");
+    if (!bundle && !lower.endsWith(".zip")) {
       out.push(entry);
       continue;
     }
@@ -58,6 +60,8 @@ export async function expandZips(entries: readonly ImportEntry[]): Promise<Impor
         return total <= MAX_IMPORT_BYTES;
       },
     });
+    // A .mycel file's manifest describes the file; it isn't one of the page's files.
+    if (bundle) delete unpacked[BUNDLE_MANIFEST];
     const names = Object.keys(unpacked);
     const tops = new Set(names.map((name) => (name.includes("/") ? name.slice(0, name.indexOf("/")) : "")));
     const prefix = tops.size === 1 && !tops.has("") ? "" : `${stem(basename(entry.path))}/`;
@@ -67,6 +71,50 @@ export async function expandZips(entries: readonly ImportEntry[]): Promise<Impor
     }
   }
   return out;
+}
+
+/** The manifest at the top of a `.mycel` file. */
+export const BUNDLE_MANIFEST = "mycel.json";
+
+/** A package to bundle, with its files relative to its own folder. */
+export interface BundledPackage {
+  spec: string;
+  files: readonly { path: string; data: Uint8Array }[];
+}
+
+/** `@preview/charged-ieee:0.1.4` → `packages/preview/charged-ieee/0.1.4` (`typst --package-path` layout). */
+export function bundledPackageDir(spec: string): string | undefined {
+  const match = /^@([\w-]+)\/([\w-]+):([\w.+-]+)$/.exec(spec);
+  return match ? `packages/${match[1]}/${match[2]}/${match[3]}` : undefined;
+}
+
+/**
+ * A page as one `.mycel` file, like a `.docx`: a zip with `main.typ`, the
+ * page's files at their paths, every package the document uses under
+ * `packages/<namespace>/<name>/<version>/` (so `typst compile
+ * --package-path packages main.typ` works offline after unzipping) and a
+ * `mycel.json` manifest. Packages the page already carries aren't repeated.
+ */
+export function exportBundle(
+  title: string | undefined,
+  source: string,
+  files: readonly ProjectFile[],
+  packages: readonly BundledPackage[],
+): { name: string; type: string; bytes: Uint8Array<ArrayBuffer> } {
+  const name = fileStem(title);
+  const entries: Record<string, Uint8Array> = { "main.typ": strToU8(source) };
+  for (const file of files) if (file.path !== "main.typ" && file.path !== BUNDLE_MANIFEST) entries[file.path] = file.data;
+  const specs: string[] = [];
+  for (const pkg of packages) {
+    const dir = bundledPackageDir(pkg.spec);
+    if (!dir) continue;
+    specs.push(pkg.spec);
+    if (Object.keys(entries).some((path) => path.startsWith(`${dir}/`))) continue;
+    for (const file of pkg.files) entries[`${dir}/${file.path}`] = file.data;
+  }
+  const manifest = { format: "mycel", version: 1, main: "main.typ", title: title ?? name, packages: specs };
+  entries[BUNDLE_MANIFEST] = strToU8(`${JSON.stringify(manifest, null, 2)}\n`);
+  return { name: `${name}.mycel`, type: "application/vnd.mycel+zip", bytes: zipSync(entries) as Uint8Array<ArrayBuffer> };
 }
 
 /** What importing some files means: the main document and the files next to it. */

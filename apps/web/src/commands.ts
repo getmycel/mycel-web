@@ -31,6 +31,7 @@ export const COMMANDS = {
   files: { id: "files", label: "Files…", scope: "page" },
   "export-pdf": { id: "export-pdf", label: "Export PDF", scope: "page" },
   "export-html": { id: "export-html", label: "Export HTML", scope: "page" },
+  "export-mycel": { id: "export-mycel", label: "Export .mycel", scope: "page" },
   "export-typst": { id: "export-typst", label: "Export .typ", scope: "page" },
   save: { id: "save", label: "Save to file", scope: "page", keys: `${mod}S`, desktop: true },
   "save-as": { id: "save-as", label: "Save as…", scope: "page", keys: `${mod}${mac ? "⇧" : "Shift+"}S`, desktop: true },
@@ -69,7 +70,7 @@ export function menuItems(groups: readonly (readonly CommandId[])[], hide: (comm
  */
 export const PAGE_MENU: readonly (readonly CommandId[])[] = [
   ["template-options", "files"],
-  ["export-pdf", "export-html", "export-typst"],
+  ["export-mycel", "export-pdf", "export-html", "export-typst"],
   ["delete"],
 ];
 

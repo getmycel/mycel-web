@@ -452,6 +452,10 @@ async function onMenuCommand(id: string) {
       pane?.engine.flushRender();
       pane?.engine.send({ type: "pdf" });
       break;
+    case "export-mycel":
+      pane?.engine.flushRender();
+      pane?.engine.send({ type: "bundle" });
+      break;
     case "export-html":
       pane?.engine.flushRender();
       pane?.engine.send({ type: "html" });

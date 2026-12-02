@@ -405,6 +405,18 @@ export function createEngineHost(
         await renderSnippets(engine, message);
         return;
       }
+      if (message.type === "bundle") {
+        await rendering;
+        const packages = (await engine.usedPackages()).map(({ spec, files }) => ({
+          spec,
+          files: files.map(({ path, data }) => ({ path, data: Uint8Array.from(data) })),
+        }));
+        post(
+          { type: "bundle", source: new TextDecoder().decode(shownSource), packages },
+          packages.flatMap((pkg) => pkg.files.map((file) => file.data.buffer)),
+        );
+        return;
+      }
       if (message.type === "html") {
         await rendering;
         post({ type: "html", ...(await engine.html()) });

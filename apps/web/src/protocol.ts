@@ -51,6 +51,8 @@ export type ToWorker =
   | { type: "pdf" }
   /** Export the current sources through Typst's HTML target. */
   | { type: "html" }
+  /** The last compile's source and the packages it used, for a `.mycel` file ("bundle"). */
+  | { type: "bundle" }
   /** List Universe's templates for the gallery. */
   | { type: "catalog" }
   /** Start over from a template's starter (answered with "imported"). */
@@ -160,6 +162,8 @@ export type FromWorker =
   | { type: "catalog"; templates: TemplateEntry[]; error?: string; savedAt?: number; refreshing?: boolean }
   /** The PDF's bytes (transferred, not copied). */
   | { type: "pdf"; bytes: Uint8Array<ArrayBuffer> }
+  /** The source and packages of a `.mycel` file (package file bytes transferred). */
+  | { type: "bundle"; source: string; packages: { spec: string; files: { path: string; data: Uint8Array<ArrayBuffer> }[] }[] }
   /** The HTML page (`null` if export failed) and what Typst reported. */
   | { type: "html"; html: string | null; diagnostics: Diagnostic[] }
   | { type: "error"; message: string };

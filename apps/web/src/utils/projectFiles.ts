@@ -117,6 +117,33 @@ export function exportBundle(
   return { name: `${name}.mycel`, type: "application/vnd.mycel+zip", bytes: zipSync(entries) as Uint8Array<ArrayBuffer> };
 }
 
+/**
+ * A `.mycel` file's contents: its main source (`mycel.json`'s `main`, else
+ * `main.typ`), its title and its other files (bundled packages included,
+ * under `packages/`), ready to become a page.
+ */
+export function unpackBundle(fileName: string, bytes: Uint8Array): { title: string; source: string; files: ProjectFile[] } {
+  const entries = unzipSync(bytes);
+  let manifest: { main?: unknown; title?: unknown } = {};
+  try {
+    const raw = entries[BUNDLE_MANIFEST];
+    if (raw) manifest = JSON.parse(new TextDecoder().decode(raw));
+  } catch {
+    // A broken manifest: fall back to the defaults.
+  }
+  const main = typeof manifest.main === "string" && entries[manifest.main] ? manifest.main : "main.typ";
+  const files: ProjectFile[] = [];
+  for (const [path, data] of Object.entries(entries)) {
+    if (path === main || path === BUNDLE_MANIFEST || path.endsWith("/") || !isProjectPath(path)) continue;
+    files.push({ path, data: data as Uint8Array<ArrayBuffer> });
+  }
+  return {
+    title: typeof manifest.title === "string" && manifest.title ? manifest.title : stem(basename(fileName)),
+    source: new TextDecoder().decode(entries[main] ?? new Uint8Array()),
+    files,
+  };
+}
+
 /** What importing some files means: the main document and the files next to it. */
 export interface ImportPlan {
   main: ImportEntry;

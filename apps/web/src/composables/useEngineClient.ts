@@ -9,6 +9,7 @@ import { computed, shallowRef, type ComputedRef, type Ref } from "vue";
 import { connectEngine, type EngineConnection } from "../connect";
 import type { FromWorker, ToWorker } from "../protocol";
 import { withoutWhitePaper } from "../utils/pageSvg";
+import type { BundledPackage } from "../utils/projectFiles";
 
 export type EngineBackend = "native" | "wasm";
 
@@ -68,6 +69,8 @@ export interface EngineClient {
   scheduleBlockRenders(getDoc: () => BlockDoc | undefined, delay?: number): void;
   /** Send a scheduled render now (before an export, or when the preview opens). */
   flushRender(): void;
+  /** The packages the document uses, with their files, for a `.mycel` file (after any pending render). */
+  requestPackages(): Promise<BundledPackage[]>;
   /**
    * The open page's looks (its last compile's preview, heading looks, body
    * font, references and block renders), taken out of the client so `clear`
@@ -232,6 +235,10 @@ export function useEngineClient(): EngineClient {
       handleBlockRenders(message);
       return;
     }
+    if (message.type === "bundle" && packageRequests.length) {
+      packageRequests.shift()?.(message.packages);
+      return;
+    }
     if (message.type === "typst" && message.id !== undefined) {
       serializations.get(message.id)?.resolve(message.source);
       serializations.delete(message.id);
@@ -291,6 +298,16 @@ export function useEngineClient(): EngineClient {
   }
   function flushRender() {
     if (scheduled) sendRender();
+  }
+
+  /** Callers waiting for "bundle" answers, in the order they asked. */
+  const packageRequests: ((packages: BundledPackage[]) => void)[] = [];
+  function requestPackages(): Promise<BundledPackage[]> {
+    flushRender();
+    return new Promise((resolve) => {
+      packageRequests.push(resolve);
+      send({ type: "bundle" });
+    });
   }
 
   let snippetSeq = 0;
@@ -428,6 +445,7 @@ export function useEngineClient(): EngineClient {
     scheduleRender,
     scheduleBlockRenders,
     flushRender,
+    requestPackages,
     takeLooks,
     restoreLooks,
     disposeLooks,

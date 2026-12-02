@@ -6,8 +6,10 @@ import {
   MAX_FILE_BYTES,
   expandZips,
   exportArchive,
+  exportBundle,
   fileStem,
   planImport,
+  unpackBundle,
 } from "../src/utils/projectFiles";
 
 /** An entry to import: `path` with a `/` comes from a folder. */
@@ -109,5 +111,44 @@ describe("exportArchive", () => {
 
   test("should_fall_back_to_document_for_an_empty_title", () => {
     expect(fileStem("***")).toBe("document");
+  });
+});
+
+describe(".mycel files", () => {
+  const png = new Uint8Array([137, 80, 78, 71]);
+  const pkg = { spec: "@preview/demo:0.1.0", files: [{ path: "typst.toml", data: strToU8("[package]") }, { path: "lib.typ", data: strToU8("#let x = 1") }] };
+
+  test("export_should_bundle_source_files_packages_and_a_manifest", () => {
+    const file = exportBundle("Thesis", "= Hi", [{ path: "fig.png", data: png }], [pkg]);
+    const entries = unzipSync(file.bytes);
+    expect(file.name).toBe("Thesis.mycel");
+    expect(Object.keys(entries).sort()).toEqual([
+      "fig.png",
+      "main.typ",
+      "mycel.json",
+      "packages/preview/demo/0.1.0/lib.typ",
+      "packages/preview/demo/0.1.0/typst.toml",
+    ]);
+    expect(JSON.parse(strFromU8(entries["mycel.json"]!))).toMatchObject({ format: "mycel", version: 1, main: "main.typ", packages: ["@preview/demo:0.1.0"] });
+  });
+
+  test("export_should_not_repeat_a_package_the_page_already_carries", () => {
+    const carried = { path: "packages/preview/demo/0.1.0/lib.typ", data: strToU8("#let x = 2") };
+    const entries = unzipSync(exportBundle("T", "x", [carried], [pkg]).bytes);
+    expect(strFromU8(entries["packages/preview/demo/0.1.0/lib.typ"]!)).toBe("#let x = 2");
+    expect(entries["packages/preview/demo/0.1.0/typst.toml"]).toBeUndefined();
+  });
+
+  test("unpack_should_give_back_title_source_and_files_without_the_manifest", () => {
+    const bytes = exportBundle("My thesis", "= Hi", [{ path: "fig.png", data: png }], [pkg]).bytes;
+    const unpacked = unpackBundle("/home/me/My thesis.mycel", bytes);
+    expect(unpacked.title).toBe("My thesis");
+    expect(unpacked.source).toBe("= Hi");
+    expect(unpacked.files.map((f) => f.path).sort()).toEqual(["fig.png", "packages/preview/demo/0.1.0/lib.typ", "packages/preview/demo/0.1.0/typst.toml"]);
+  });
+
+  test("unpack_should_fall_back_to_main_typ_and_the_file_name", () => {
+    const bytes = zipSync({ "main.typ": strToU8("Body"), "mycel.json": strToU8("not json") });
+    expect(unpackBundle("notes.mycel", bytes)).toMatchObject({ title: "notes", source: "Body", files: [] });
   });
 });

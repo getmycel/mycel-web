@@ -356,7 +356,10 @@ async function onEngineMessage(message: FromWorker) {
       await context.saveExport(`${fileStem(page.value?.title)}.pdf`, message.bytes, "application/pdf");
       break;
     case "bundle": {
-      const file = exportBundle(page.value?.title, message.source, await pageFiles.list(), message.packages);
+      // The document as it is now (the last compile may have been an older, error-free one).
+      const doc = editor.value?.getJSON() as BlockDoc | undefined;
+      if (!doc) break;
+      const file = exportBundle(page.value?.title, await engine.serialize(doc), await pageFiles.list(), message.packages);
       await context.saveExport(file.name, file.bytes, file.type);
       break;
     }

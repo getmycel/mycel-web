@@ -412,7 +412,7 @@ export function createEngineHost(
           files: files.map(({ path, data }) => ({ path, data: Uint8Array.from(data) })),
         }));
         post(
-          { type: "bundle", source: new TextDecoder().decode(shownSource), packages },
+          { type: "bundle", packages },
           packages.flatMap((pkg) => pkg.files.map((file) => file.data.buffer)),
         );
         return;

@@ -163,7 +163,7 @@ export type FromWorker =
   /** The PDF's bytes (transferred, not copied). */
   | { type: "pdf"; bytes: Uint8Array<ArrayBuffer> }
   /** The source and packages of a `.mycel` file (package file bytes transferred). */
-  | { type: "bundle"; source: string; packages: { spec: string; files: { path: string; data: Uint8Array<ArrayBuffer> }[] }[] }
+  | { type: "bundle"; packages: { spec: string; files: { path: string; data: Uint8Array<ArrayBuffer> }[] }[] }
   /** The HTML page (`null` if export failed) and what Typst reported. */
   | { type: "html"; html: string | null; diagnostics: Diagnostic[] }
   | { type: "error"; message: string };

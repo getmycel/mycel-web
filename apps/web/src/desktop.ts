@@ -23,6 +23,8 @@ export interface OpenedFile {
   source: string;
   /** Files next to it that the document refers to, relative to its folder. */
   files: string[];
+  /** A `.mycel` file: `source` and `files` are empty; unpack `openedBytes(path)`. */
+  bundle: boolean;
 }
 
 /** A page's link to a file. */
@@ -79,9 +81,26 @@ export const onLinkedFileChanged = (handler: (pageId: string) => void) =>
 export const linkOpened = (pageId: string, path: string, saved: string) =>
   invoke<void>("link_opened", { pageId, path, saved });
 
-/** Write the page's source to its file; `changed` (nothing written) when the file changed on disk, unless `force`. */
-export const saveLinked = (pageId: string, source: string, force: boolean) =>
-  invokeBytes<SaveOutcome>("file_save", new TextEncoder().encode(source), { page: pageId, force: force ? 1 : 0 });
+/**
+ * Write the page to its file; `changed` (nothing written) when the file
+ * changed on disk, unless `force`. A `.mycel` link writes `bundle` (the zip)
+ * and remembers `source`; a `.typ` link writes `source`.
+ */
+export function saveLinked(pageId: string, source: string, force: boolean, bundle?: Uint8Array) {
+  const text = new TextEncoder().encode(source);
+  const headers = { page: pageId, force: force ? 1 : 0 };
+  if (!bundle) return invokeBytes<SaveOutcome>("file_save", text, headers);
+  // The body: the source's length (4 bytes, little-endian), the source, the zip.
+  const body = new Uint8Array(4 + text.length + bundle.length);
+  new DataView(body.buffer).setUint32(0, text.length, true);
+  body.set(text, 4);
+  body.set(bundle, 4 + text.length);
+  return invokeBytes<SaveOutcome>("file_save", body, { ...headers, format: "mycel" });
+}
+
+/** The bytes of a file opened this session (a `.mycel` to unpack). */
+export const openedBytes = (path: string) =>
+  invoke<ArrayBuffer>("file_opened_bytes", { path }).then((data) => new Uint8Array(data));
 
 /** Which of `paths` don't exist next to the page's file. */
 export const missingFiles = (pageId: string, paths: string[]) => invoke<string[]>("file_missing", { pageId, paths });

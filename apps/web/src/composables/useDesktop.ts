@@ -12,7 +12,7 @@ import type { BlockDoc } from "@mycel/engine";
 import { computed, onBeforeUnmount, shallowRef, watch, watchEffect, type ComputedRef, type Ref } from "vue";
 import { isTauriDesktop } from "../connect";
 import type { ProjectFile } from "../protocol";
-import { fileStem } from "../utils/projectFiles";
+import { exportBundle, fileStem, unpackBundle } from "../utils/projectFiles";
 import type { PaneHandle } from "../components/pane/context";
 import type { WorkspaceState } from "./useWorkspace";
 
@@ -95,6 +95,22 @@ export function useDesktop(options: DesktopOptions): Desktop {
   let unlistenLinked: (() => void) | undefined;
   let unlistenClose: (() => void) | undefined;
 
+  /** Whether a linked or opened path is a `.mycel` file. */
+  const isBundlePath = (path: string) => path.toLowerCase().endsWith(".mycel");
+
+  /** The page in `pane` as `.mycel` bytes: `source`, its files and the packages it uses. */
+  async function bundleOf(pane: PaneHandle, source: string): Promise<Uint8Array> {
+    const [files, packages] = await Promise.all([pane.pageFiles.list(), pane.engine.requestPackages()]);
+    const title = options.workspace.get(pane.documents.pageId.value ?? "")?.title;
+    return exportBundle(title, source, files, packages).bytes;
+  }
+
+  /** An opened file's document: a `.typ` with the files it refers to, or an unpacked `.mycel`. */
+  async function contentsOf(m: Glue, file: OpenedFile): Promise<{ title: string; source: string; files: ProjectFile[] }> {
+    if (!file.bundle) return { title: file.title, source: file.source, files: await readReferenced(m, file) };
+    return unpackBundle(file.path, await m.openedBytes(file.path));
+  }
+
   /** Read the files next to an opened `.typ` that the document refers to. */
   async function readReferenced(m: Glue, file: OpenedFile): Promise<ProjectFile[]> {
     const files = await Promise.all(
@@ -132,10 +148,11 @@ export function useDesktop(options: DesktopOptions): Desktop {
       if (existing.changed) await reviewLinked(m, existing.pageId);
       return;
     }
-    const id = await pane.documents.createPage(file.title);
+    const contents = await contentsOf(m, file);
+    const id = await pane.documents.createPage(contents.title);
     if (!id) return;
-    await pane.pageFiles.addFiles(await readReferenced(m, file));
-    await pane.documents.importInto(id, file.source);
+    await pane.pageFiles.addFiles(contents.files);
+    await pane.documents.importInto(id, contents.source);
     await m.linkOpened(id, file.path, await options.serialize());
     await refreshLink();
     options.notify(`Opened ${basename(file.path)}`);
@@ -239,14 +256,15 @@ export function useDesktop(options: DesktopOptions): Desktop {
       options.notify(`Didn't load ${name}: its page is no longer open. Open the page to be asked again`);
       return;
     }
-    await pane.pageFiles.addFiles(await readReferenced(m, file));
+    const contents = await contentsOf(m, file);
+    await pane.pageFiles.addFiles(contents.files);
     // A failed import never answers; don't leave this page unreviewable.
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timedOut = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new Error("the import timed out")), 20_000);
     });
     try {
-      await Promise.race([pane.documents.importInto(id, file.source), timedOut]);
+      await Promise.race([pane.documents.importInto(id, contents.source), timedOut]);
     } finally {
       clearTimeout(timer);
     }
@@ -308,10 +326,11 @@ export function useDesktop(options: DesktopOptions): Desktop {
       if (!pane) return;
       const file = await m.openDialog(true);
       if (!file) return;
-      const id = await pane.documents.createPage(file.title);
+      const contents = await contentsOf(m, file);
+      const id = await pane.documents.createPage(contents.title);
       if (!id) return;
-      await pane.pageFiles.addFiles(await readReferenced(m, file));
-      await pane.documents.importInto(id, file.source);
+      await pane.pageFiles.addFiles(contents.files);
+      await pane.documents.importInto(id, contents.source);
       options.notify(`Imported ${basename(file.path)}`);
     } catch (error) {
       options.notify(`Couldn't import the file: ${message(error)}`);
@@ -340,7 +359,10 @@ export function useDesktop(options: DesktopOptions): Desktop {
 
   /** Write the open page `source` to `path` (its link), asking before overwriting a changed file. */
   async function write(m: Glue, pageId: string, path: string, source: string) {
-    let outcome = await m.saveLinked(pageId, source, false);
+    const pane = options.pane();
+    // A .mycel file holds everything; a .typ gets its files written next to it.
+    const bundle = isBundlePath(path) && pane ? await bundleOf(pane, source) : undefined;
+    let outcome = await m.saveLinked(pageId, source, false, bundle);
     if (outcome === "changed") {
       const overwrite = await options.confirm(
         `${basename(path)} changed on disk since Mycel last saved it. Overwrite it with this page?`,
@@ -351,9 +373,9 @@ export function useDesktop(options: DesktopOptions): Desktop {
         options.notify(`Not saved: ${basename(path)} changed on disk`);
         return;
       }
-      outcome = await m.saveLinked(pageId, source, true);
+      outcome = await m.saveLinked(pageId, source, true, bundle);
     }
-    const extra = await writeMissing(m, pageId);
+    const extra = bundle ? 0 : await writeMissing(m, pageId);
     await refreshLink();
     const also = extra === 1 ? " and 1 file" : extra ? ` and ${extra} files` : "";
     options.notify(`Saved ${basename(path)}${also}`);
@@ -381,7 +403,8 @@ export function useDesktop(options: DesktopOptions): Desktop {
     const page = currentPage();
     if (!m || !id || !page) return;
     try {
-      const path = await m.saveAsDialog(id, `${fileStem(page.title)}.typ`);
+      // A .mycel file by default (one file, like a .docx); .typ is in the dialog's types.
+      const path = await m.saveAsDialog(id, `${fileStem(page.title)}.mycel`);
       if (!path) return;
       const source = await options.serialize();
       if (pageId() === id) await write(m, id, path, source);

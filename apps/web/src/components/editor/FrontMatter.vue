@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * The front matter above the document: the template arguments the page sets
- * (title, author, abstract, …) as fields. Templates build their title page,
+ * (title, author, abstract, …) as fields, under a line naming the template. Templates build their title page,
  * abstract and table of contents from these, so without this they only show
  * in the preview. Other template parameters stay in the Template options
  * dialog; the headings' contents list is the editor's `ContentsPanel`.
@@ -28,6 +28,14 @@ const emit = defineEmits<{
 }>();
 
 const id = useId();
+
+/** Where the template comes from: `@preview/charged-ieee:0.1.4` → "charged-ieee 0.1.4". */
+const source = computed(() => {
+  const match = /^@([^/]+)\/([^:]+):(.+)$/.exec(props.template.package);
+  if (!match) return props.template.package;
+  const [, namespace, name, version] = match;
+  return `${name} ${version}${namespace === "local" ? " · My templates" : ""}`;
+});
 
 /** Named arguments the header sets, with how each is edited. */
 const fields = computed(() =>
@@ -67,9 +75,26 @@ function changeCode(index: number, event: Event) {
 </script>
 
 <template>
+  <div
+    class="front-template mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3"
+    :title="props.template.package"
+  >
+    <p class="m-0 flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm">
+      <span class="text-muted">Template</span>
+      <span class="front-template-name font-semibold">{{ paramLabel(props.template.name) }}</span>
+      <span class="truncate text-muted">{{ source }}</span>
+    </p>
+    <button
+      type="button"
+      class="cursor-pointer border-0 bg-transparent p-0 text-sm text-muted underline [font:inherit] hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      @click="emit('openOptions')"
+    >
+      Options…
+    </button>
+  </div>
   <details open class="front-matter group mb-8">
     <summary
-      class="mb-4 flex cursor-pointer items-baseline justify-between gap-4 group-not-open:mb-0 [&::-webkit-details-marker]:hidden"
+      class="mb-4 flex cursor-pointer items-baseline gap-4 group-not-open:mb-0 [&::-webkit-details-marker]:hidden"
     >
       <h2
         class="front-matter-title m-0 text-xs font-semibold tracking-wide text-muted uppercase"
@@ -81,13 +106,6 @@ function changeCode(index: number, event: Event) {
         >
         Document details
       </h2>
-      <button
-        type="button"
-        class="cursor-pointer border-0 bg-transparent p-0 text-sm text-muted underline [font:inherit] hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        @click="emit('openOptions')"
-      >
-        All template options…
-      </button>
     </summary>
     <div class="flex flex-col gap-4">
       <div

@@ -1040,22 +1040,45 @@ try {
   await putImage("drop", PNG_GREEN, "dropped photo.png");
   await compiled('#image("assets/dropped-photo.png")', "dropped image");
 
-  // The slash menu's Image item opens the file chooser.
-  await page.click(".doc-editor .tiptap h1");
-  await page.keyboard.press("End");
-  await page.keyboard.press("Enter");
-  await page.keyboard.type("/image");
-  await page.waitForSelector("#slash-menu [role=option]", { timeout: 5_000 });
+  // The slash menu's Image item: the page has images, so it offers them
+  // (with "Upload new…") before any file chooser.
+  const imageItem = async () => {
+    await page.click(".doc-editor .tiptap h1");
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("/image");
+    await page.waitForSelector("#slash-menu [role=option]", { timeout: 5_000 });
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(".image-picker[open] .image-choice", { timeout: 5_000 });
+  };
+  await imageItem();
+  const offered = await page.$$eval(".image-picker[open] .image-choice", (els) => els.map((el) => el.getAttribute("data-path")));
+  if (!offered.includes("assets/image.png") || !offered.includes("assets/dropped-photo.png")) {
+    throw new Error(`the picker offers ${offered}`);
+  }
+  const pickerFocus = await page.evaluate(() => document.activeElement?.getAttribute("data-path"));
+  if (pickerFocus !== offered[0]) throw new Error(`the picker should focus its first image, not ${pickerFocus}`);
+  await page.screenshot({ path: `${shots}/image-picker.png` });
   const pickedPath = join(project, "picked.png");
   writeFileSync(pickedPath, Buffer.from(PNG_RED, "base64"));
-  const [imageChooser] = await Promise.all([page.waitForFileChooser(), page.keyboard.press("Enter")]);
+  const [imageChooser] = await Promise.all([page.waitForFileChooser(), page.click(".image-picker[open] .upload-image")]);
   await imageChooser.accept([pickedPath]);
   // Same bytes as the folder's fig.png, but that isn't under assets/: a new path.
-  const withImages = await compiled('#image("assets/picked.png")', "picked image");
+  await compiled('#image("assets/picked.png")', "picked image");
+  // Choosing one of the page's images inserts it again, no upload.
+  await imageItem();
+  await page.click('.image-picker[open] .image-choice[data-path="assets/image.png"]');
+  const withImages = await page.waitForFunction(
+    () => {
+      const src = document.querySelector(".source pre")?.textContent ?? "";
+      return src.split('#image("assets/image.png")').length === 3 ? src : false;
+    },
+    { timeout: 10_000 },
+  );
   const images = (await shownImage()).length;
-  if (images !== 4) throw new Error(`expected 4 images in the editor, found ${images}:\n${withImages}`);
+  if (images !== 5) throw new Error(`expected 5 images in the editor, found ${images}:\n${await withImages.jsonValue()}`);
   await page.screenshot({ path: `${shots}/web-images.png` });
-  console.log("images work (paste, drop, slash Image item; stored and compiled)");
+  console.log(`images work (paste, drop, Image item: picker of ${offered.length} page images, upload new, reuse one)`);
 
   // Export .typ: a page with files downloads as a zip of main.typ and the files.
   await pageAction("export-typst");
@@ -1070,7 +1093,7 @@ try {
   // The files survive a reload (assets in IndexedDB, paths in the page).
   await page.reload();
   await compiled('#image("assets/picked.png")', "reloaded page with files");
-  await page.waitForFunction(() => document.querySelectorAll(".doc-editor div[data-image-view] > img").length === 4, { timeout: 10_000 });
+  await page.waitForFunction(() => document.querySelectorAll(".doc-editor div[data-image-view] > img").length === 5, { timeout: 10_000 });
   console.log("page files survive a reload");
 
   // Import the exported zip: a second "Field notes" page with all the files.
@@ -1079,7 +1102,7 @@ try {
   await zipChooser.accept([zipPath]);
   await page.waitForFunction(() => document.querySelector(".announcer")?.textContent === "Imported Field notes with 5 files", { timeout: 10_000 });
   await compiled('#image("assets/picked.png")', "imported zip");
-  await page.waitForFunction(() => document.querySelectorAll(".doc-editor div[data-image-view] > img").length === 4, { timeout: 10_000 });
+  await page.waitForFunction(() => document.querySelectorAll(".doc-editor div[data-image-view] > img").length === 5, { timeout: 10_000 });
   const pagesAfter = await page.$$eval(".page-link", (links) => links.length);
   if (pagesAfter !== pagesBefore + 1) throw new Error(`the zip import didn't make one new page (${pagesBefore} → ${pagesAfter})`);
   console.log("importing the exported zip works (round trip)");

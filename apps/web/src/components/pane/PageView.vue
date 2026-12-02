@@ -20,7 +20,9 @@ import {
   setRenderedReferences,
 } from "@mycel/editor";
 import { type BlockDoc, type LocatedDiagnostic, locateDiagnostics } from "@mycel/engine";
-import { computed, inject, onBeforeUnmount, shallowRef, watch } from "vue";
+import { computed, inject, onBeforeUnmount, shallowRef, useTemplateRef, watch } from "vue";
+import type { ImageAttrs } from "@mycel/editor";
+import { pickFiles } from "../../utils/pickFiles";
 import { useBenchmark } from "../../composables/useBenchmark";
 import { useDocumentOutline } from "../../composables/useDocumentOutline";
 import { useDocumentSession } from "../../composables/useDocumentSession";
@@ -39,6 +41,7 @@ import EditorPane from "../editor/EditorPane.vue";
 import FormatBubble from "../editor/FormatBubble.vue";
 import FrontMatter from "../editor/FrontMatter.vue";
 import PageBacklinks from "../editor/PageBacklinks.vue";
+import ImagePicker from "../editor/ImagePicker.vue";
 import SlashMenu from "../editor/SlashMenu.vue";
 import PreviewPane from "../preview/PreviewPane.vue";
 import Icon from "../ui/Icon.vue";
@@ -87,6 +90,27 @@ const page = computed(() => workspace.pageList.value.find((p) => p.id === pageId
 
 /** The block menu popup's id; the first pane keeps the plain one. */
 const listboxId = props.paneKey === 0 ? "slash-menu" : `slash-menu-pane${props.paneKey}`;
+
+const imagePicker = useTemplateRef<InstanceType<typeof ImagePicker>>("imagePicker");
+const IMAGE_FILE = /\.(png|jpe?g|gif|webp|svg)$/i;
+
+async function uploadImages(): Promise<ImageAttrs[]> {
+  const files = await pickFiles({ accept: "image/*", multiple: true });
+  return files.length ? pageFiles.addImages(files) : [];
+}
+
+/**
+ * The block menu's Image item: the page's images to pick from (with
+ * "Upload new…"), or straight to uploading when the page has none.
+ */
+async function pickImages(): Promise<ImageAttrs[]> {
+  const paths = pageFiles.entries.value.map((f) => f.path).filter((path) => IMAGE_FILE.test(path));
+  if (!paths.length || !imagePicker.value) return uploadImages();
+  const pick = await imagePicker.value.open(paths);
+  if (pick === "upload") return uploadImages();
+  return pick ? pick.map((src) => ({ src, alt: null })) : [];
+}
+
 const editorSession = useEditorSession({
   listboxId,
   currentId: pageId,
@@ -101,6 +125,7 @@ const editorSession = useEditorSession({
   touch: (id, title) => workspace.workspace.value?.touch(id, title),
   resolveImage: pageFiles.resolve,
   addImages: pageFiles.addImages,
+  pickImages,
   parseTypst: engine.parse,
   highlightTypst: engine.highlight,
   onLinkRequest: () => bubble.editLink(),
@@ -416,5 +441,6 @@ const title = computed(() => page.value?.title || "Untitled");
       :page-title="(id) => workspace.get(id)?.title"
       @open-page="openLinkedPage"
     />
+    <ImagePicker ref="imagePicker" :resolve="pageFiles.resolve" />
   </section>
 </template>

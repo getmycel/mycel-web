@@ -50,6 +50,11 @@ export interface EditorSessionOptions {
   resolveImage(src: string): Promise<string | undefined>;
   /** Store image files with the page; returns the images to insert. */
   addImages(files: readonly File[]): Promise<ImageAttrs[]>;
+  /**
+   * The block menu's Image item: choose images to insert (the page's own or
+   * new uploads). Without it, the item asks for files to upload.
+   */
+  pickImages?(): Promise<ImageAttrs[]>;
   /** Import pasted Typst source into blocks. */
   parseTypst(source: string): Promise<BlockDoc | null>;
   /** Typst source as highlighted HTML for the source fields (`null` if it couldn't). */
@@ -140,6 +145,7 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
 
   function create(page: OpenPage): Editor {
     const imageItem = imageSlashItem(async () => {
+      if (options.pickImages) return options.pickImages();
       const files = await pickFiles({ accept: "image/*", multiple: true });
       return files.length ? options.addImages(files) : [];
     });

@@ -22,6 +22,14 @@ function invokeBytes<T>(command: string, data: Uint8Array, headers: Record<strin
   return invoke<T>(command, data, { headers: encoded });
 }
 
+/**
+ * A bytes reply: an `ArrayBuffer`, or (where Tauri replies through `eval`
+ * instead of a channel) the same bytes as an array of numbers.
+ */
+export function replyBytes(reply: ArrayBuffer | number[]): ArrayBuffer {
+  return Array.isArray(reply) ? new Uint8Array(reply).buffer : reply;
+}
+
 /** Loading a document with more updates than this compacts them into one. */
 const COMPACT_AFTER = 64;
 
@@ -47,7 +55,7 @@ export function decodeUpdates(buffer: ArrayBuffer): { lastSeq: number; updates: 
 export function nativeDocStorage(): DocStorage {
   return {
     async open(name, doc) {
-      const loaded = decodeUpdates(await invoke<ArrayBuffer>("store_doc_load", { name }));
+      const loaded = decodeUpdates(replyBytes(await invoke<ArrayBuffer | number[]>("store_doc_load", { name })));
       doc.transact(() => {
         for (const update of loaded.updates) Y.applyUpdate(doc, update, FROM_STORAGE);
       }, FROM_STORAGE);
@@ -101,7 +109,7 @@ export function nativeAssets(): AssetStore {
     },
     async get(key) {
       try {
-        return { bytes: new Uint8Array(await invoke<ArrayBuffer>("store_asset_get", { key })) };
+        return { bytes: new Uint8Array(replyBytes(await invoke<ArrayBuffer | number[]>("store_asset_get", { key }))) };
       } catch (error) {
         if (error === "missing") return undefined;
         throw error;

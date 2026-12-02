@@ -326,8 +326,10 @@
     width: auto; min-inline-size: 6ch; max-inline-size: 100%; vertical-align: baseline;
   }
   .editor div[data-source-view] > .source-field {
-    display: block; width: 100%; min-block-size: 2lh; max-block-size: 20lh;
+    display: block; width: 100%; min-block-size: 2lh; max-block-size: 20lh; tab-size: 2;
   }
+  /* Editing a rendered block: the render stays above as a live preview. */
+  .editor div[data-source-view].is-editing > .source-display.has-render { cursor: default; margin-block-end: 0.4rem; opacity: 0.9; }
   /* Images (`MycelImage`): at the start of the line like a bare `#image` in
      Typst, outlined when selected. */
   .editor div[data-image-view] { margin-block: 0.75rem; text-align: start; }

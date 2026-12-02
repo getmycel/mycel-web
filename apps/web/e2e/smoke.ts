@@ -96,6 +96,31 @@ try {
   await page.waitForSelector('.doc-editor div[data-source-view="mathBlock"] .source-field', { timeout: 5_000 });
   await page.keyboard.press("Escape");
   console.log(`block renders work (live plugin ${pluginCrop.width}×${pluginCrop.height}, display math; click opens the source)`);
+  // A rendered call edits as Typst source: it becomes a raw block with the
+  // call laid out per argument, its rendering stays above, edits go live, and
+  // Escape puts the source back.
+  await page.click('.doc-editor [data-function-block="when-ready"] .function-call');
+  const callField = '.doc-editor div[data-source-view="rawTypst"] .source-field';
+  await page.waitForSelector(callField, { timeout: 5_000 });
+  const callText = await page.$eval(callField, (f) => (f as HTMLTextAreaElement).value);
+  if (!callText.startsWith("#when-ready(\n  request(")) throw new Error(`call source isn't laid out per argument:\n${callText}`);
+  await page.waitForSelector('.doc-editor div[data-source-view="rawTypst"].is-editing .block-render-crop img', { timeout: 15_000 });
+  await page.keyboard.down("Control");
+  await page.keyboard.press("End");
+  await page.keyboard.up("Control");
+  await page.keyboard.type("\n#v(1pt)");
+  await page.waitForFunction(() => (document.querySelector(".source pre")?.textContent ?? "").includes("#v(1pt)"), { timeout: 10_000 });
+  if (!(await page.$(callField))) throw new Error("the source editor closed on a live update");
+  await (await page.$('.doc-editor div[data-source-view="rawTypst"].is-editing'))?.screenshot({ path: `${shots}/source-edit.png` });
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(
+    () => {
+      const src = document.querySelector(".source pre")?.textContent ?? "";
+      return src.includes("#when-ready(\n  request(") && !src.includes("#v(1pt)");
+    },
+    { timeout: 10_000 },
+  );
+  console.log("rendered calls edit as source (render above, live updates, Escape restores)");
   // Delete it: the IEEE sample opens, and the rest of the test runs on that.
   await pageAction("delete");
   await page.waitForSelector(".confirm-dialog[open]", { timeout: 5_000 });

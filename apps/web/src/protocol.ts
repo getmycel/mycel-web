@@ -1,5 +1,5 @@
 /** Messages between the UI thread and the engine worker. */
-import type { BlockDoc, BlockSpan, Diagnostic, FunctionInfo, Jump, PagePoint, PageRect, PluginManifest, SnippetPage, TemplateEntry, TextStyle } from "@mycel/engine";
+import type { BlockDoc, BlockSpan, Diagnostic, FunctionInfo, Jump, PagePoint, PageRect, PluginManifest, SnippetPage, TemplateChoice, TemplateEntry, TextStyle } from "@mycel/engine";
 
 /** Where a block's output is on the pages (one rectangle per page it reaches). */
 export interface BlockRegion {
@@ -56,7 +56,8 @@ export type ToWorker =
   /** List Universe's templates for the gallery. */
   | { type: "catalog" }
   /** Start over from a template's starter (answered with "imported"). */
-  | { type: "newFromTemplate"; spec: string }
+  /** Start a page from template `spec`; `entrypoint` picks one of several starters (else "templateStarters" asks). */
+  | { type: "newFromTemplate"; spec: string; entrypoint?: string }
   /**
    * The open page's other project files (images, bibliographies, chapters),
    * replacing the previous page's. Later renders compile with them.
@@ -84,6 +85,8 @@ export type FromWorker =
   | { type: "ready"; fonts: number; backend: "native" | "wasm" }
   /** `files`: a template starter's other files, to keep with the new page. */
   | { type: "imported"; doc: BlockDoc; files?: ProjectFile[] }
+  /** A template with several starters: ask which (then "newFromTemplate" with its entrypoint). */
+  | { type: "templateStarters"; spec: string; starters: TemplateChoice[] }
   | { type: "typst"; source: string; id?: number }
   /** Blocks for a "parse"; `null` when the source couldn't be imported. */
   | { type: "parsed"; id: number; doc: BlockDoc | null }

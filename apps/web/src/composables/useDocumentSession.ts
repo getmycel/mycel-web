@@ -45,7 +45,7 @@ export interface DocumentSession {
   /** Create a page and open it here. */
   createPage(title?: string, parentId?: string | null): Promise<string | undefined>;
   /** Start a page from a template; the page is made once the starter loads. */
-  newFromTemplate(spec: string): void;
+  newFromTemplate(spec: string, entrypoint?: string, title?: string): void;
   /** The engine failed: a pending template makes no page (e.g. offline). */
   cancelTemplate(): void;
   /** Apply an "imported" document; `files` (a template starter's) are kept with the page. */
@@ -166,10 +166,11 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
     return id;
   }
 
-  function newFromTemplate(spec: string) {
-    pendingTemplate = /^@[^/]+\/([^:]+):/.exec(spec)?.[1] ?? "Untitled";
+  /** Start a page from template `spec`; `entrypoint` and `title` pick one of its starters. */
+  function newFromTemplate(spec: string, entrypoint?: string, title?: string) {
+    pendingTemplate = title ?? /^@[^/]+\/([^:]+):/.exec(spec)?.[1] ?? "Untitled";
     engine.status.value = `Loading ${spec}…`;
-    engine.send({ type: "newFromTemplate", spec });
+    engine.send({ type: "newFromTemplate", spec, entrypoint });
   }
 
   function cancelTemplate() {

@@ -336,6 +336,16 @@ async function onEngineMessage(message: FromWorker) {
     case "imported":
       await documents.applyImport(message.doc, message.files);
       break;
+    case "templateStarters": {
+      const entrypoint = await context.chooseStarter(message.spec, message.starters);
+      const choice = message.starters.find((starter) => starter.entrypoint === entrypoint);
+      if (choice) documents.newFromTemplate(message.spec, choice.entrypoint, choice.name);
+      else {
+        documents.cancelTemplate();
+        engine.status.value = "";
+      }
+      break;
+    }
     case "rendered":
       if (!engine.handleRendered(message)) return;
       showDiagnostics(message);

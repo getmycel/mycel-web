@@ -239,6 +239,7 @@ provide(WorkspaceContextKey, {
   ready,
   notify,
   saveExport,
+  chooseStarter: (spec, starters) => dialogs.value?.chooseStarter(spec, starters) ?? Promise.resolve(null),
   openOptions,
   register,
 });

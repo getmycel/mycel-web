@@ -390,7 +390,11 @@ export function createEngineHost(
       }
       if (message.type === "newFromTemplate") {
         await librarySet;
-        const starter = await engine.templateStarter(message.spec);
+        const starter = await engine.templateStarter(message.spec, message.entrypoint);
+        if (!message.entrypoint && starter.starters.length > 1) {
+          post({ type: "templateStarters", spec: message.spec, starters: starter.starters });
+          return;
+        }
         // The starter's bibliographies, images and chapters sit next to its
         // main file, which becomes /doc.typ. The new page keeps them as its
         // files and sends them back with "files".

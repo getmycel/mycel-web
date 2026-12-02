@@ -62,7 +62,7 @@ export function nativeCore(engine: number): EngineCore {
     packageFunctions: (spec) => call("engine_package_functions", { spec }),
     pluginManifest: (spec) => call("engine_plugin_manifest", { spec }),
     builtinPlugins: () => invoke("engine_builtin_plugins"),
-    templateStarter: (spec) => call("engine_template_starter", { spec }),
+    templateStarter: (spec, entrypoint) => call("engine_template_starter", { spec, entrypoint }),
     templateFile: (spec, path) =>
       call<ArrayBuffer>("engine_template_file", { spec, path }).then(
         (data) => new Uint8Array(data),

@@ -3,6 +3,7 @@
  * The app provides `WorkspaceContext`; each `PageView` registers a
  * `PaneHandle`, so the header, dialogs and menus act on the focused pane.
  */
+import type { TemplateChoice } from "@mycel/engine";
 import type { Editor } from "@tiptap/vue-3";
 import type { InjectionKey, ShallowRef } from "vue";
 import type { DocumentSession } from "../../composables/useDocumentSession";
@@ -48,6 +49,8 @@ export interface WorkspaceContext {
   saveExport(name: string, bytes: Uint8Array<ArrayBuffer>, type: string): Promise<void>;
   /** Open the template options dialog (for the focused pane). */
   openOptions(): void;
+  /** Which of a template's starters to begin with; `null` when cancelled. */
+  chooseStarter(spec: string, starters: readonly TemplateChoice[]): Promise<string | null>;
   /** Make the pane with `key` known to the app; returns the function that forgets it. */
   register(key: number, pane: PaneHandle): () => void;
 }

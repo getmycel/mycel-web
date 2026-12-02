@@ -13,6 +13,8 @@ import LibraryDialog, { type LibraryTab } from "./LibraryDialog.vue";
 import PageFilesDialog from "./PageFilesDialog.vue";
 import ShortcutsDialog from "./ShortcutsDialog.vue";
 import ExportDialog, { type ExportFormat } from "./ExportDialog.vue";
+import StarterDialog from "./StarterDialog.vue";
+import type { TemplateChoice } from "@mycel/engine";
 
 const props = defineProps<{
   pages: readonly PageMeta[];
@@ -55,6 +57,12 @@ const deleteDialog = useTemplateRef<InstanceType<typeof ConfirmDialog>>("deleteD
 const askDialog = useTemplateRef<InstanceType<typeof ConfirmDialog>>("askDialog");
 const shortcutsDialog = useTemplateRef<InstanceType<typeof ShortcutsDialog>>("shortcutsDialog");
 const exportDialog = useTemplateRef<InstanceType<typeof ExportDialog>>("exportDialog");
+const starterDialog = useTemplateRef<InstanceType<typeof StarterDialog>>("starterDialog");
+
+/** Which of a template's starters to begin with; `null` when cancelled. */
+function chooseStarter(spec: string, starters: readonly TemplateChoice[]): Promise<string | null> {
+  return starterDialog.value?.pick(spec, starters) ?? Promise.resolve(null);
+}
 const filesDialog = useTemplateRef<InstanceType<typeof PageFilesDialog>>("filesDialog");
 const libraryDialog = useTemplateRef<InstanceType<typeof LibraryDialog>>("libraryDialog");
 const deleting = ref<PageMeta>();
@@ -137,7 +145,7 @@ function openPlugins() {
   openLibrary("plugins");
 }
 
-defineExpose({ openGallery, openOptions, openExport, openShortcuts, openFiles, openLibrary, openFonts, openPlugins, confirmDelete, confirm, choose });
+defineExpose({ chooseStarter, openGallery, openOptions, openExport, openShortcuts, openFiles, openLibrary, openFonts, openPlugins, confirmDelete, confirm, choose });
 </script>
 
 <template>
@@ -203,4 +211,5 @@ defineExpose({ openGallery, openOptions, openExport, openShortcuts, openFiles, o
   />
   <ShortcutsDialog ref="shortcutsDialog" />
   <ExportDialog ref="exportDialog" @export="(format) => emit('export', format)" />
+  <StarterDialog ref="starterDialog" />
 </template>

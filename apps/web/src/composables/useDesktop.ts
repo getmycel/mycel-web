@@ -88,6 +88,7 @@ export function useDesktop(options: DesktopOptions): Desktop {
   let disposed = false;
   let unlistenMenu: (() => void) | undefined;
   let unlistenFiles: (() => void) | undefined;
+  let unlistenNotify: (() => void) | undefined;
   let unlistenClose: (() => void) | undefined;
 
   /** Read the files next to an opened `.typ` that the document refers to. */
@@ -186,7 +187,7 @@ export function useDesktop(options: DesktopOptions): Desktop {
       await options.ready();
       const pane = options.pane();
       if (!pane) return;
-      const file = await m.openDialog();
+      const file = await m.openDialog(true);
       if (!file) return;
       const id = await pane.documents.createPage(file.title);
       if (!id) return;
@@ -306,6 +307,7 @@ export function useDesktop(options: DesktopOptions): Desktop {
           else void runCommand(id);
         });
         unlistenFiles = await m.onFilesOpened(() => void takeOpened());
+        unlistenNotify = await m.onNotify((text) => options.notify(text));
         // The page lives in the store either way; this is about the file.
         // `window.confirm` is never shown in WebKitGTK, so ask natively.
         unlistenClose = await m.onCloseRequested(async () => {
@@ -358,6 +360,7 @@ export function useDesktop(options: DesktopOptions): Desktop {
     disposed = true;
     unlistenMenu?.();
     unlistenFiles?.();
+    unlistenNotify?.();
     unlistenClose?.();
   });
 

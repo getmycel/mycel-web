@@ -34,8 +34,11 @@ export interface FileLink {
 
 export type SaveOutcome = "saved" | "changed";
 
-/** Pick a `.typ` file; `null` when cancelled. */
-export const openDialog = () => invoke<OpenedFile | null>("file_open_dialog");
+/**
+ * Pick a `.typ` file; `null` when cancelled. Opened files join the native
+ * Open Recent list, except with `forImport` (a copy, nothing is linked).
+ */
+export const openDialog = (forImport = false) => invoke<OpenedFile | null>("file_open_dialog", { forImport });
 
 /** Files opened from outside since the last call. */
 export const takeOpened = () => invoke<OpenedFile[]>("file_take_opened");
@@ -86,6 +89,9 @@ export const onMenu = (handler: (id: string) => void) => listen<string>("menu", 
 
 /** Call `handler` when files are opened from outside (then `takeOpened`). */
 export const onFilesOpened = (handler: () => void) => listen("files-opened", () => handler());
+
+/** Call `handler` with each message the app wants shown (e.g. a recent file that no longer exists). */
+export const onNotify = (handler: (text: string) => void) => listen<string>("notify", (event) => handler(event.payload));
 
 /** Ask `handler` before the window closes; `false` keeps it open. */
 export const onCloseRequested = (handler: () => boolean | Promise<boolean>) =>

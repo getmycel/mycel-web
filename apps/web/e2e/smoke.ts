@@ -91,10 +91,15 @@ try {
   });
   if (pluginCrop.height < 20 || pluginCrop.width < 200) throw new Error(`plugin render has an odd size: ${JSON.stringify(pluginCrop)}`);
   await page.screenshot({ path: `${shots}/block-renders.png` });
-  // Clicking a rendered block still opens its source.
+  // Clicking a rendered block still opens its source; Escape closes it
+  // without touching the document (no new line) and leaves the block selected.
+  const blockCount = () => page.$eval(".doc-editor .tiptap", (el) => el.children.length);
+  const blocksBefore = await blockCount();
   await page.click('.doc-editor div[data-source-view="mathBlock"] .source-display');
   await page.waitForSelector('.doc-editor div[data-source-view="mathBlock"] .source-field', { timeout: 5_000 });
   await page.keyboard.press("Escape");
+  await page.waitForSelector('.doc-editor div[data-source-view="mathBlock"].ProseMirror-selectednode', { timeout: 5_000 });
+  if ((await blockCount()) !== blocksBefore) throw new Error(`Escape changed the document: ${blocksBefore} → ${await blockCount()} blocks`);
   console.log(`block renders work (live plugin ${pluginCrop.width}×${pluginCrop.height}, display math; click opens the source)`);
   // A rendered call edits as Typst source: it becomes a raw block with the
   // call, its rendering stays above, edits go live, and Escape puts the source back.

@@ -1,0 +1,11 @@
+// app.getmycel.dev: the web app, static assets only.
+// Deploy: `bun run build && bunx wrangler deploy` (build adds _headers to ../web/dist).
+// (cloudflare.config.ts says the same for the cf CLI.)
+{
+  "name": "mycel-app",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "../web/dist" },
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "app.getmycel.dev", "custom_domain": true }]
+}

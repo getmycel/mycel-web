@@ -1,13 +1,12 @@
 <script setup lang="ts">
 /**
  * The front matter above the document: the template arguments the page sets
- * (title, author, abstract, …) as fields, and a contents list of its
- * headings. Templates build their title page, abstract and table of
- * contents from these, so without this they only show in the preview.
- * Other template parameters stay in the Template options dialog.
+ * (title, author, abstract, …) as fields. Templates build their title page,
+ * abstract and table of contents from these, so without this they only show
+ * in the preview. Other template parameters stay in the Template options
+ * dialog; the headings' contents list is the editor's `ContentsPanel`.
  */
 import {
-  type OutlineEntry,
   type TemplateAttr,
   argKind,
   paramLabel,
@@ -20,14 +19,11 @@ import ContentField from "./ContentField.vue";
 
 const props = defineProps<{
   template: TemplateAttr;
-  /** The document's headings (see `documentOutline`). */
-  outline: readonly OutlineEntry[];
   parse: (source: string) => Promise<BlockDoc | null>;
   serialize: (doc: BlockDoc) => Promise<string>;
 }>();
 const emit = defineEmits<{
   save: [args: TemplateAttr["args"]];
-  jump: [path: number[]];
   openOptions: [];
 }>();
 
@@ -145,32 +141,5 @@ function changeCode(index: number, event: Event) {
         />
       </div>
     </div>
-  </details>
-  <details
-    v-if="props.outline.length"
-    open
-    class="front-contents flex flex-col gap-1 mb-8 border-b border-line pb-6"
-  >
-    <summary class="cursor-pointer text-sm font-semibold text-muted">
-      Contents
-    </summary>
-    <nav :aria-label="`Contents`">
-      <ol class="m-0 mt-1 list-none p-0">
-        <li
-          v-for="entry in props.outline"
-          :key="entry.path.join('.')"
-          :style="{ paddingInlineStart: `${(entry.level - 1) * 1.25}rem` }"
-        >
-          <button
-            type="button"
-            class="contents-entry min-h-target w-full cursor-pointer truncate rounded border-0 bg-transparent px-1 text-start text-ink [font:inherit] hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-            :class="entry.level === 1 ? 'font-semibold' : ''"
-            @click="emit('jump', entry.path)"
-          >
-            <span v-if="entry.number" class="contents-number me-2 text-muted tabular-nums">{{ entry.number }}</span>{{ entry.text }}
-          </button>
-        </li>
-      </ol>
-    </nav>
   </details>
 </template>

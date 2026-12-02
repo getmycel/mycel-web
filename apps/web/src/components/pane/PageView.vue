@@ -166,7 +166,7 @@ watch([workspace.pageList, editor], ([, ed]) => {
 // ---- What the engine found ----------------------------------------------------
 
 const outline = useDocumentOutline(editor);
-/** The contents list with the numbers Typst gave the headings. */
+/** The contents panel's list: the headings with the numbers Typst gave them. */
 const numberedOutline = computed(() => {
   // The number is the printed heading minus its text as compiled (not as typed since).
   const printed = new Map(engine.headingLooks.value.headings.map((h) => [h.path.join("."), h]));
@@ -374,16 +374,16 @@ const title = computed(() => page.value?.title || "Untitled");
         :source="engine.source.value"
         :visible="mode !== 'preview'"
         :document-style="documentLook.style"
+        :outline="numberedOutline"
+        @jump="preview.reveal"
       >
         <template #before>
           <FrontMatter
             v-if="templates.template.value && editor"
             :template="templates.template.value"
-            :outline="numberedOutline"
             :parse="engine.parse"
             :serialize="engine.serialize"
             @save="(args) => templates.saveArgs(args, editor)"
-            @jump="preview.reveal"
             @open-options="context.openOptions()"
           />
         </template>

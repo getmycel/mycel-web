@@ -16,7 +16,8 @@ const props = defineProps<{
     | "template"
     | "open"
     | "close"
-    | "split";
+    | "split"
+    | "contents";
 }>();
 
 const paths: Record<typeof props.name, string> = {
@@ -32,6 +33,7 @@ const paths: Record<typeof props.name, string> = {
   open: "M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v1M3 18.5V6.5M3 18.5l3-7.5h16l-3 7.5A1.5 1.5 0 0 1 17.6 20H4.5A1.5 1.5 0 0 1 3 18.5z",
   close: "M6 6l12 12M18 6L6 18",
   split: "M4 5h16v14H4zM12 5v14",
+  contents: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01",
 };
 </script>
 

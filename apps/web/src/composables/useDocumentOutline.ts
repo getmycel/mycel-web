@@ -1,6 +1,6 @@
 /**
  * The open document's headings, kept current as the editor changes, for the
- * front matter's contents list.
+ * contents panel.
  */
 import { type OutlineEntry, documentOutline } from "@mycel/editor";
 import type { Editor } from "@tiptap/vue-3";

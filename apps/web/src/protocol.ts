@@ -110,7 +110,8 @@ export type FromWorker =
       pageKeys: string[];
       blocks: BlockRegion[];
       /** Every heading as Typst set it: its text with the number, and its style. */
-      headings: { path: number[]; text: string; style: TextStyle | null }[];
+      /** `text` as printed (number included); `own`, the heading's text in the compiled document. */
+      headings: { path: number[]; text: string; own: string; style: TextStyle | null }[];
       /** Every `@reference`, the `index`-th in the block at `path`, as Typst printed it. */
       references: { path: number[]; index: number; text: string }[];
       /** How body text is set (the first paragraph's longest run), to match the editor's text and scale headings. */

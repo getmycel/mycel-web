@@ -161,8 +161,12 @@ watch([workspace.pageList, editor], ([, ed]) => {
 const outline = useDocumentOutline(editor);
 /** The contents list with the numbers Typst gave the headings. */
 const numberedOutline = computed(() => {
-  const printed = new Map(engine.headingLooks.value.headings.map((h) => [h.path.join("."), h.text]));
-  return outline.value.map((entry) => ({ ...entry, number: headingNumber(printed.get(entry.path.join(".")) ?? "", entry.text) }));
+  // The number is the printed heading minus its text as compiled (not as typed since).
+  const printed = new Map(engine.headingLooks.value.headings.map((h) => [h.path.join("."), h]));
+  return outline.value.map((entry) => {
+    const look = printed.get(entry.path.join("."));
+    return { ...entry, number: look ? headingNumber(look.text, look.own ?? entry.text) : "" };
+  });
 });
 
 /** The last compile's errors, with the block each points at (for the preview's list). */

@@ -103,6 +103,13 @@ interface JsonNode {
   type?: string;
   attrs?: Record<string, unknown>;
   content?: JsonNode[];
+  text?: string;
+}
+
+/** The text of `node`'s text nodes, like ProseMirror's `textContent`. */
+function textContent(node: JsonNode | undefined): string {
+  if (!node) return "";
+  return node.text ?? (node.content ?? []).map(textContent).join("");
 }
 
 /** The node at `path` (child indices from the root) of a block document. */
@@ -343,6 +350,7 @@ export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (mess
                 headings: wanted.headings.map((h, i) => ({
                   path: h.path,
                   text: headingTexts[i]?.text ?? "",
+                  own: textContent(nodeAtPath(message.doc, h.path)),
                   style: headingTexts[i]?.style ?? null,
                 })),
                 references: wanted.references.map((r, i) => ({ path: r.path, index: r.index, text: referenceTexts[i]?.text ?? "" })),

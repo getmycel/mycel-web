@@ -49,6 +49,7 @@ const emit = defineEmits<{
 const gallery = useTemplateRef<InstanceType<typeof TemplateGallery>>("gallery");
 const optionsDialog = useTemplateRef<InstanceType<typeof TemplateOptions>>("optionsDialog");
 const deleteDialog = useTemplateRef<InstanceType<typeof ConfirmDialog>>("deleteDialog");
+const askDialog = useTemplateRef<InstanceType<typeof ConfirmDialog>>("askDialog");
 const shortcutsDialog = useTemplateRef<InstanceType<typeof ShortcutsDialog>>("shortcutsDialog");
 const filesDialog = useTemplateRef<InstanceType<typeof PageFilesDialog>>("filesDialog");
 const libraryDialog = useTemplateRef<InstanceType<typeof LibraryDialog>>("libraryDialog");
@@ -75,6 +76,24 @@ function openGallery() {
 
 function openOptions() {
   optionsDialog.value?.open();
+}
+
+/** The question `askDialog` shows now. */
+const question = ref({ title: "", message: "", ok: "" });
+/** Questions wait for the one before them: a modal dialog can't be opened twice. */
+let asking: Promise<unknown> = Promise.resolve();
+
+/**
+ * Ask a yes/no question in the app (the desktop app's "file changed on disk"
+ * and "unsaved changes" prompts); `true` when the user chooses `ok`.
+ */
+function confirm(message: string, ok: string, title: string): Promise<boolean> {
+  const answer = asking.then(async () => {
+    question.value = { title, message, ok };
+    return (await askDialog.value?.ask()) ?? false;
+  });
+  asking = answer.catch(() => undefined);
+  return answer;
 }
 
 async function confirmDelete(target: PageMeta): Promise<boolean> {
@@ -105,7 +124,7 @@ function openPlugins() {
   openLibrary("plugins");
 }
 
-defineExpose({ openGallery, openOptions, openShortcuts, openFiles, openLibrary, openFonts, openPlugins, confirmDelete });
+defineExpose({ openGallery, openOptions, openShortcuts, openFiles, openLibrary, openFonts, openPlugins, confirmDelete, confirm });
 </script>
 
 <template>
@@ -125,6 +144,9 @@ defineExpose({ openGallery, openOptions, openShortcuts, openFiles, openLibrary, 
     :signature="props.signature"
     @save="(args) => emit('save', args)"
   />
+  <ConfirmDialog ref="askDialog" class="ask-dialog" :title="question.title" :confirm-label="question.ok">
+    <p class="m-0">{{ question.message }}</p>
+  </ConfirmDialog>
   <ConfirmDialog
     ref="deleteDialog"
     :title="deleting?.kind === 'folder' ? 'Delete this folder?' : 'Delete this page?'"

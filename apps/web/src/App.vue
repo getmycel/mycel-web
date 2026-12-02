@@ -254,6 +254,7 @@ const desktop = useDesktop({
     if (!pane || !editor) throw new Error("no page is open");
     return pane.engine.serialize(editor.getJSON() as BlockDoc);
   },
+  confirm: (message, ok, title) => dialogs.value?.confirm(message, ok, title) ?? Promise.resolve(false),
   command: onMenuCommand,
   notify,
 });

@@ -102,10 +102,6 @@ export const setWindowTitle = (title: string) => getCurrentWindow().setTitle(tit
 /** Ask before closing the window; resolving `false` (or rejecting) keeps it open. */
 export const requestClose = () => getCurrentWindow().close();
 
-/** Ask a yes/no question in a native dialog; `false` when cancelled. */
-export const confirm = (message: string, ok: string, title: string) =>
-  invoke<boolean>("confirm_dialog", { message, ok, title });
-
 /** Call `handler` with each chosen menu item's id; resolves to an unsubscribe function. */
 export const onMenu = (handler: (id: string) => void) => listen<string>("menu", (event) => handler(event.payload));
 

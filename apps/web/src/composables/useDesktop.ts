@@ -36,6 +36,8 @@ export interface DesktopOptions {
   ready(): Promise<void>;
   /** Serialize the focused pane's document as portable Typst (exactly what a save writes). */
   serialize(): Promise<string>;
+  /** Ask a yes/no question in the app; `true` when the user chooses `ok`. */
+  confirm(message: string, ok: string, title: string): Promise<boolean>;
   /** Run a menu item's command (the root maps ids to its actions). */
   command(id: string): void | Promise<void>;
   /** Show `text` in the status line and announce it. */
@@ -212,7 +214,7 @@ export function useDesktop(options: DesktopOptions): Desktop {
       return;
     }
     announcedMissing.delete(id);
-    const load = await m.confirm(
+    const load = await options.confirm(
       `${name} changed on disk since Mycel last saved it. Load the version on disk? ` +
         "Changes made in Mycel to that page are replaced. Cancel keeps Mycel's version, " +
         "and the next save overwrites the file.",
@@ -340,7 +342,7 @@ export function useDesktop(options: DesktopOptions): Desktop {
   async function write(m: Glue, pageId: string, path: string, source: string) {
     let outcome = await m.saveLinked(pageId, source, false);
     if (outcome === "changed") {
-      const overwrite = await m.confirm(
+      const overwrite = await options.confirm(
         `${basename(path)} changed on disk since Mycel last saved it. Overwrite it with this page?`,
         "Overwrite",
         "File changed on disk",
@@ -427,7 +429,7 @@ export function useDesktop(options: DesktopOptions): Desktop {
         unlistenNotify = await m.onNotify((text) => options.notify(text));
         unlistenLinked = await m.onLinkedFileChanged((id) => void reviewLinked(m, id));
         // The page lives in the store either way; this is about the file.
-        // `window.confirm` is never shown in WebKitGTK, so ask natively.
+        // `window.confirm` is never shown in WebKitGTK; the app asks itself.
         unlistenClose = await m.onCloseRequested(async () => {
           try {
             const unsaved = await unsavedPages(m);
@@ -437,7 +439,7 @@ export function useDesktop(options: DesktopOptions): Desktop {
                 ? `${unsaved[0]!.title} has changes that aren't saved to ${unsaved[0]!.file}.`
                 : `${unsaved.length} pages have changes that aren't saved to their files: ` +
                   `${unsaved.map((page) => `${page.title} (${page.file})`).join(", ")}.`;
-            return await m.confirm(`${text} Close anyway?`, "Close", "Unsaved changes");
+            return await options.confirm(`${text} Close anyway?`, "Close", "Unsaved changes");
           } catch (error) {
             options.notify(`Couldn't ask before closing: ${message(error)}`);
             return false;

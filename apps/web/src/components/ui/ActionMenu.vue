@@ -119,7 +119,7 @@ onMounted(() => {
         ? props.triggerClass
         : props.text
         ? 'min-h-target px-3 py-1'
-        : 'icon-button size-7 p-0 text-muted hover:bg-[color-mix(in_srgb,var(--text)_10%,transparent)] hover:text-ink focus-visible:-outline-offset-2'
+        : 'icon-button p-0 text-muted hover:bg-[color-mix(in_srgb,var(--text)_10%,transparent)] hover:text-ink focus-visible:-outline-offset-2'
     "
     aria-haspopup="menu"
     :aria-expanded="expanded"

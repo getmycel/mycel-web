@@ -23,6 +23,9 @@ import AppHeader from "./components/layout/AppHeader.vue";
 import BlockedHostPrompt from "./components/layout/BlockedHostPrompt.vue";
 import MissingFontsNotice from "./components/layout/MissingFontsNotice.vue";
 import SidebarPanel from "./components/page-tree/SidebarPanel.vue";
+import DesktopLayout from "./layouts/DesktopLayout.vue";
+import MobileLayout from "./layouts/MobileLayout.vue";
+import { layoutKind } from "./composables/useLayoutKind";
 import { type PaneHandle, WorkspaceContextKey } from "./components/pane/context";
 import PageView from "./components/pane/PageView.vue";
 import SplitDivider from "./components/pane/SplitDivider.vue";
@@ -55,6 +58,11 @@ const layout = useSplitLayout();
 const { panes: slots, focusedKey, ratio, split } = layout;
 const catalog = useTemplateCatalog((message) => focusedPane.value?.engine.send(message));
 const sidebar = useSidebarVisibility();
+/** Phone or desktop chrome, chosen once (see `useLayoutKind`). */
+const mobile = layoutKind() === "mobile";
+document.documentElement.dataset.layout = mobile ? "mobile" : "desktop";
+/** On a phone there's no room for split mode: a page left in it shows its editor. */
+const shownMode = (mode: ViewMode): ViewMode => (mobile && mode === "split" ? "edit" : mode);
 const announcer = useAnnouncer();
 const online = useOnline();
 useFileDropGuard();
@@ -551,83 +559,98 @@ const workspaceStyle = computed(() =>
 </script>
 
 <template>
-  <AppHeader
-    :sidebar-open="sidebar.open.value"
-    :path="focusedPath"
-    :current-page="focusedPage"
-    :status="status"
-    :offline="!online"
-    :page-actions="pageActions"
-    :workspace-actions="workspaceActions"
-    :split="split"
-    :mode="layout.focused.value.mode"
-    @toggle-sidebar="sidebar.toggle"
-    @open-page="openPage"
-    @action="(id) => void onMenuCommand(id)"
-    @toggle-star="void onMenuCommand('star')"
-    @split="toggleSplit"
-    @update:mode="setFocusedMode"
-  />
-  <!-- One grid row for the notice bars (empty when there's nothing to say). -->
-  <div class="app-notices">
-    <BlockedHostPrompt />
-    <MissingFontsNotice :missing="missingFonts" @add-font="void onMenuCommand('fonts')" />
-  </div>
-
-  <div
-    class="shell grid min-h-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] shell:grid-cols-[16rem_minmax(0,1fr)] shell:grid-rows-1"
-    :class="{ 'shell:grid-cols-[minmax(0,1fr)]': !sidebar.open.value }"
-    :data-sidebar="sidebar.open.value ? 'open' : 'closed'"
+  <component
+    :is="mobile ? MobileLayout : DesktopLayout"
+    v-bind="
+      mobile
+        ? {
+            currentPage: focusedPage,
+            status,
+            offline: !online,
+            pageActions,
+            workspaceActions,
+            mode: shownMode(layout.focused.value.mode),
+            'onUpdate:mode': setFocusedMode,
+            onAction: (id: string) => void onMenuCommand(id),
+            onToggleStar: () => void onMenuCommand('star'),
+          }
+        : { sidebarOpen: sidebar.open.value }
+    "
   >
-    <SidebarPanel
-      :visible="sidebar.open.value"
-      :pages="workspace.pageList.value"
-      :current-id="focusedPageId"
-      :path="focusedPath"
-      @open="openPage"
-      @open-to-side="openToSide"
-      @add="actions.addNode"
-      @from-template="dialogs?.openGallery()"
-      @import="importEntries"
-      @rename="actions.renameNode"
-      @star="(id, starred) => workspace.setStarred(id, starred)"
-      @remove="deletePage"
-      @move="actions.moveNode"
-    />
-
-    <main
-      id="workspace"
-      class="workspace grid min-h-0 min-w-0 grid-cols-1"
-      :class="split ? 'max-shell:flex max-shell:flex-col' : ''"
-      :style="workspaceStyle"
-      :data-panes="slots.length"
-    >
-      <template v-for="(pane, index) in slots" :key="pane.key">
-        <PageView
-          :pane-key="pane.key"
+    <template #header>
+      <AppHeader
+          :sidebar-open="sidebar.open.value"
+          :path="focusedPath"
+          :current-page="focusedPage"
+          :status="status"
+          :offline="!online"
+          :page-actions="pageActions"
+          :workspace-actions="workspaceActions"
           :split="split"
-          :focused="focusedKey === pane.key"
-          :benchmark="Boolean(benchSize) && pane.key === 0"
-          :mode="pane.mode"
-          :class="
-            split
-              ? focusedKey === pane.key
-                ? 'max-shell:order-2 max-shell:flex-1'
-                : 'max-shell:order-1'
-              : ''
-          "
-          @update:mode="setPaneMode(pane.key, $event)"
-          @focus="focusPane(pane.key)"
-          @close="closePane(pane.key)"
+          :mode="shownMode(layout.focused.value.mode)"
+          @toggle-sidebar="sidebar.toggle"
+          @open-page="openPage"
+          @action="(id) => void onMenuCommand(id)"
+          @toggle-star="void onMenuCommand('star')"
+          @split="toggleSplit"
+          @update:mode="setFocusedMode"
         />
-        <SplitDivider
-          v-if="split && index === 0"
-          v-model="ratio"
-          @commit="saveLayout"
-        />
-      </template>
-    </main>
-  </div>
+    </template>
+    <template #notices>
+      <BlockedHostPrompt />
+      <MissingFontsNotice :missing="missingFonts" @add-font="void onMenuCommand('fonts')" />
+    </template>
+    <template #sidebar>
+      <SidebarPanel
+            :visible="mobile || sidebar.open.value"
+            :class="mobile ? 'max-h-none! flex-1 border-b-0!' : ''"
+            :pages="workspace.pageList.value"
+            :current-id="focusedPageId"
+            :path="focusedPath"
+            @open="openPage"
+            @open-to-side="openToSide"
+            @add="actions.addNode"
+            @from-template="dialogs?.openGallery()"
+            @import="importEntries"
+            @rename="actions.renameNode"
+            @star="(id, starred) => workspace.setStarred(id, starred)"
+            @remove="deletePage"
+            @move="actions.moveNode"
+          />
+    </template>
+      <main
+        id="workspace"
+        class="workspace grid min-h-0 min-w-0 grid-cols-1"
+        :class="split ? 'max-shell:flex max-shell:flex-col' : ''"
+        :style="workspaceStyle"
+        :data-panes="slots.length"
+      >
+        <template v-for="(pane, index) in slots" :key="pane.key">
+          <PageView
+            :pane-key="pane.key"
+            :split="split"
+            :focused="focusedKey === pane.key"
+            :benchmark="Boolean(benchSize) && pane.key === 0"
+            :mode="shownMode(pane.mode)"
+            :class="
+              split
+                ? focusedKey === pane.key
+                  ? 'max-shell:order-2 max-shell:flex-1'
+                  : 'max-shell:order-1'
+                : ''
+            "
+            @update:mode="setPaneMode(pane.key, $event)"
+            @focus="focusPane(pane.key)"
+            @close="closePane(pane.key)"
+          />
+          <SplitDivider
+            v-if="split && index === 0"
+            v-model="ratio"
+            @commit="saveLayout"
+          />
+        </template>
+      </main>
+  </component>
 
   <AppDialogs
     ref="dialogs"

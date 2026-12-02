@@ -92,7 +92,7 @@
     overflow-wrap: break-word;
   }
   /* Header, the notice bars (`.app-notices`, empty when nothing to say), the shell. */
-  #app { display: grid; grid-template-rows: auto auto 1fr; height: 100dvh; }
+  #app { display: grid; grid-template-rows: auto auto 1fr; grid-template-columns: minmax(0, 1fr); height: 100dvh; }
 }
 
 @layer components {
@@ -102,6 +102,12 @@
     border: 0; border-radius: 5px; background: transparent;
     color: var(--muted); cursor: pointer;
   }
+  /* Fingers need bigger targets than a mouse pointer. */
+  @media (pointer: coarse) {
+    .icon-button { inline-size: var(--target-size); block-size: var(--target-size); }
+  }
+  /* Phones pinch to zoom; the editor's zoom bar would only cover the text. */
+  :root[data-layout="mobile"] .zoom-bar[aria-label="Editor zoom"] { display: none !important; }
 
   /* Quiet tree and sidebar rows: no borders, a soft hover, the open page tinted. */
   :is(.side-button, .tree-link, .icon-button, .crumb):focus-visible {

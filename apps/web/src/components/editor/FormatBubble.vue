@@ -4,7 +4,7 @@
  * caret (open, edit, remove) and the link editor. Alt+F10 in the editor
  * moves focus here; Escape goes back.
  */
-import { FORMAT_MARKS, type FormatMark, pageLinkId } from "@mycel/editor";
+import { FORMAT_MARKS, type FormatMark, TYPST_COLORS, pageLinkId, typstColorCss } from "@mycel/editor";
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import type { FormatBubble } from "../../composables/useFormatBubble";
 import { useRovingToolbar } from "../../composables/useRovingToolbar";
@@ -27,6 +27,7 @@ const markButtons: Record<FormatMark, { label: string; glyph: string; keys: stri
   italic: { label: "Italic", glyph: "I", keys: `${mod}I`, class: "italic font-serif" },
   underline: { label: "Underline", glyph: "U", keys: `${mod}U`, class: "underline" },
   strike: { label: "Strikethrough", glyph: "S", keys: `${mod}Shift+X`, class: "line-through" },
+  highlight: { label: "Highlight", glyph: "H", keys: "", class: "bg-[rgba(255,253,17,0.63)] text-black rounded-sm" },
   code: { label: "Code", glyph: "</>", keys: `${mod}E`, class: "font-mono text-xs" },
 };
 
@@ -117,12 +118,23 @@ function openLink() {
         class="format-button"
         :class="markButtons[mark].class"
         :aria-label="markButtons[mark].label"
-        :aria-keyshortcuts="markButtons[mark].keys.replace('⌘', 'Meta+')"
+        :aria-keyshortcuts="markButtons[mark].keys.replace('⌘', 'Meta+') || undefined"
         :aria-pressed="state.active[mark]"
         @mousedown.prevent
         @click="props.bubble.toggle(mark)"
       >
         {{ markButtons[mark].glyph }}
+      </button>
+      <button
+        type="button"
+        class="format-button"
+        aria-label="Text colour"
+        :aria-pressed="Boolean(state.color)"
+        :style="state.color ? { color: typstColorCss(state.color) } : undefined"
+        @mousedown.prevent
+        @click="props.bubble.pickColor()"
+      >
+        <span class="font-bold underline decoration-2 underline-offset-2">A</span>
       </button>
       <button
         type="button"
@@ -134,6 +146,30 @@ function openLink() {
       >
         Link
       </button>
+    </div>
+
+    <div
+      v-else-if="mode === 'color'"
+      ref="bar"
+      class="flex max-w-80 flex-wrap items-center gap-0.5"
+      role="toolbar"
+      aria-label="Text colour"
+      v-bind="{ focusgroup: 'toolbar wrap' }"
+    >
+      <button
+        v-for="color in TYPST_COLORS"
+        :key="color"
+        type="button"
+        class="format-button"
+        :aria-label="color"
+        :title="`#text(${color})`"
+        :aria-pressed="state.color === color"
+        @mousedown.prevent
+        @click="props.bubble.setColor(color)"
+      >
+        <span class="block size-4 rounded-full border border-line" :style="{ background: typstColorCss(color) }" />
+      </button>
+      <button type="button" class="format-button px-2" @mousedown.prevent @click="props.bubble.setColor(null)">None</button>
     </div>
 
     <div v-else-if="mode === 'link'" ref="bar" class="flex items-center gap-1" role="toolbar" aria-label="Link">

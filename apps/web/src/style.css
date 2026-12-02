@@ -169,6 +169,11 @@
      (`src/default-template.typ`, where 1rem = its `base`), so a page without
      a template breaks its lines in the same places in the preview. Keep the
      numbers in sync. Its first heading is the page's title. */
+  /* ProseMirror needs whitespace kept (its own stylesheet's rule; Tiptap
+     doesn't inject it here). Without it the browser types a space at the
+     end of a text run as a no-break space (Typst `~`) and drops spaces next
+     to inline nodes. */
+  .tiptap { white-space: pre-wrap; white-space: break-spaces; overflow-wrap: break-word; }
   .editor .tiptap {
     outline: none; max-width: 44rem; margin-inline: auto;
     font: 1rem/var(--doc-line-height, 1.55) var(--doc-font, Inter), system-ui, sans-serif; color: var(--text);

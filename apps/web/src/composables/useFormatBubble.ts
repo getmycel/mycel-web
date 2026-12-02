@@ -7,7 +7,7 @@ import { type FormatMark, type FormatState, applyLink, formatState } from "@myce
 import type { Editor } from "@tiptap/vue-3";
 import { computed, onBeforeUnmount, ref, shallowRef, watch, type ComputedRef, type Ref, type ShallowRef } from "vue";
 
-export type BubbleMode = "format" | "link" | "edit";
+export type BubbleMode = "format" | "link" | "edit" | "color";
 
 export interface FormatBubble {
   /** What the bubble shows, or `undefined` when it's hidden. */
@@ -18,6 +18,10 @@ export interface FormatBubble {
   /** Focus moved into the bubble (it stays open while the editor is blurred). */
   setBubbleFocus(inside: boolean): void;
   toggle(mark: FormatMark): void;
+  /** Show the text colours (Typst's named colours). */
+  pickColor(): void;
+  /** Colour the selection (Typst code such as `purple`), or remove its colour with `null`. */
+  setColor(color: string | null): void;
   /** Open the link editor (Mod-K, the Link button, Edit on a link). */
   editLink(): void;
   /** Set the link to `href`, or remove it when empty; back to the editor. */
@@ -36,6 +40,7 @@ export function useFormatBubble(editor: ShallowRef<Editor | undefined>): FormatB
   const editorFocused = ref(false);
   const bubbleFocused = ref(false);
   const editing = ref(false);
+  const picking = ref(false);
   const focusRequests = ref(0);
 
   function refresh() {
@@ -48,6 +53,7 @@ export function useFormatBubble(editor: ShallowRef<Editor | undefined>): FormatB
     state.value = next;
     // A selection change elsewhere ends link editing.
     if (!next.canFormat && !next.link) editing.value = false;
+    if (!next.canFormat) picking.value = false;
     const start = ed.view.coordsAtPos(next.from);
     const end = ed.view.coordsAtPos(next.to, -1);
     anchor.value = {
@@ -62,6 +68,7 @@ export function useFormatBubble(editor: ShallowRef<Editor | undefined>): FormatB
     (ed, _old, onCleanup) => {
       state.value = undefined;
       editing.value = false;
+      picking.value = false;
       if (!ed) return;
       editorFocused.value = ed.isFocused;
       const onFocus = () => {
@@ -87,7 +94,7 @@ export function useFormatBubble(editor: ShallowRef<Editor | undefined>): FormatB
     const s = state.value;
     if (!s || !(editorFocused.value || bubbleFocused.value)) return undefined;
     if (editing.value) return "edit";
-    if (s.canFormat) return "format";
+    if (s.canFormat) return picking.value ? "color" : "format";
     if (s.link && s.empty) return "link";
     return undefined;
   });
@@ -113,6 +120,17 @@ export function useFormatBubble(editor: ShallowRef<Editor | undefined>): FormatB
     editor.value?.chain().focus().toggleMark(mark).run();
   }
 
+  function pickColor() {
+    if (state.value?.canFormat) picking.value = true;
+  }
+
+  function setColor(color: string | null) {
+    picking.value = false;
+    const chain = editor.value?.chain().focus();
+    if (!chain) return;
+    (color ? chain.setMark("color", { color }) : chain.unsetMark("color")).run();
+  }
+
   function editLink() {
     if (!state.value?.canFormat && !state.value?.link) return;
     editing.value = true;
@@ -131,6 +149,7 @@ export function useFormatBubble(editor: ShallowRef<Editor | undefined>): FormatB
 
   function cancel() {
     editing.value = false;
+    picking.value = false;
     focusEditor();
   }
 
@@ -148,6 +167,8 @@ export function useFormatBubble(editor: ShallowRef<Editor | undefined>): FormatB
       bubbleFocused.value = inside;
     },
     toggle,
+    pickColor,
+    setColor,
     editLink,
     saveLink,
     removeLink,

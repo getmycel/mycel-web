@@ -12,3 +12,5 @@ apps/web/selftest-results.json
 .agents
 # graft's local graph cache — regenerable, not committed (run `graft build`).
 /graft/
+# Smoke-test screenshots (bun run smoke); README images live in docs/images/.
+screenshots/

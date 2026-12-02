@@ -517,13 +517,15 @@ async function onMenuCommand(id: string) {
 /** Ctrl+/ (⌘/) opens the shortcut list; Ctrl+Alt+P (⌘⌥P) shows the caret in the preview. */
 function onKeydown(event: KeyboardEvent) {
   const mod = event.ctrlKey || event.metaKey;
-  if (mod && !event.altKey && !event.shiftKey && event.key === "/") {
+  // By character for "/" (Shift+7 on Nordic layouts); "\" also by physical key
+  // (the US key; on layouts where "\" needs AltGr the character still matches).
+  if (mod && !event.altKey && event.key === "/") {
     event.preventDefault();
     dialogs.value?.openShortcuts();
   } else if (mod && event.altKey && !event.shiftKey && event.code === "KeyP") {
     event.preventDefault();
     focusedPane.value?.preview.showCaret();
-  } else if (mod && !event.altKey && !event.shiftKey && event.code === "Backslash") {
+  } else if (mod && ((!event.altKey && !event.shiftKey && event.code === "Backslash") || event.key === "\\")) {
     event.preventDefault();
     toggleSplit();
   }

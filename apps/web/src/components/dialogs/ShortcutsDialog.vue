@@ -1,12 +1,14 @@
 <script setup lang="ts">
 /** Keyboard shortcuts and Typst typing shortcuts, opened with Ctrl+/ (⌘/) or the page menu. */
 import { ref, useId } from "vue";
+import { isTauriDesktop } from "../../connect";
 
 const id = useId();
 const dialog = ref<HTMLDialogElement>();
 const mac = /Mac|iPhone|iPad/.test(navigator.platform);
 const mod = mac ? "⌘" : "Ctrl";
 const alt = mac ? "⌥" : "Alt";
+const desktop = isTauriDesktop();
 
 interface Shortcut {
   keys: string[];
@@ -20,20 +22,35 @@ const groups: { title: string; items: Shortcut[] }[] = [
       { keys: [mod, "B"], action: "Bold" },
       { keys: [mod, "I"], action: "Emphasis (italic)" },
       { keys: [mod, "U"], action: "Underline" },
-      { keys: [mod, "Shift", "S"], action: "Strikethrough" },
+      { keys: [mod, "Shift", "X"], action: "Strikethrough" },
       { keys: [mod, "E"], action: "Inline code" },
       { keys: [mod, "K"], action: "Add or edit a link" },
       { keys: ["Alt", "F10"], action: "Move to the formatting toolbar (Esc goes back)" },
     ],
   },
   {
+    title: "Blocks",
+    items: [
+      { keys: [mod, alt, "1–6"], action: "Heading level 1–6" },
+      { keys: [mod, "Shift", "7"], action: "Numbered list" },
+      { keys: [mod, "Shift", "8"], action: "Bulleted list" },
+      { keys: [mod, "Shift", "9"], action: "Task list" },
+      { keys: [mod, "Shift", "B"], action: "Quote" },
+      { keys: [mod, alt, "C"], action: "Code block" },
+      { keys: ["Tab"], action: "Indent a list item (Shift+Tab outdents)" },
+      { keys: ["Shift", "Enter"], action: "Line break inside a paragraph" },
+    ],
+  },
+  {
     title: "Editing",
     items: [
       { keys: ["#"], action: "Insert a block (in an empty line; / works too)" },
-      { keys: ["Enter"], action: "Edit the selected math or Typst code" },
-      { keys: [mod, "Enter"], action: "Finish editing math or Typst code" },
+      { keys: ["@"], action: "Insert a reference or citation" },
+      { keys: ["[["], action: "Link to another page" },
+      { keys: ["Enter"], action: "In an open menu, choose (Tab too); on selected math or Typst code, edit it" },
+      { keys: [mod, "Enter"], action: "Finish editing math or Typst code (Enter for inline)" },
       { keys: [mod, "Z"], action: "Undo" },
-      { keys: [mod, "Shift", "Z"], action: "Redo" },
+      { keys: [mod, "Shift", "Z"], action: "Redo (or " + mod + "+Y)" },
       { keys: [mod, "V"], action: "Paste; Typst source becomes blocks" },
       { keys: [mod, "Shift", "V"], action: "Paste as plain text" },
     ],
@@ -58,12 +75,27 @@ const groups: { title: string; items: Shortcut[] }[] = [
       { keys: [mod, alt, "B"], action: "Show or hide the sidebar" },
       { keys: [mod, "\\"], action: "Split the editor; again focuses the other pane" },
       { keys: [mod, alt, "P"], action: "Show the caret's place in the preview" },
-      { keys: [mod, "+"], action: "Zoom the editor or preview in (the one with focus, or Ctrl + wheel over it)" },
+      { keys: [mod, "+"], action: `Zoom the editor or preview in (the one with focus, or ${mod} + wheel over it)` },
       { keys: [mod, "−"], action: "Zoom it out" },
       { keys: [mod, "0"], action: "Editor back to 100%; preview fits its pane" },
       { keys: [mod, "/"], action: "This list" },
     ],
   },
+  ...(desktop
+    ? [
+        {
+          title: "Files (desktop)",
+          items: [
+            { keys: [mod, "N"], action: "New page" },
+            { keys: [mod, "O"], action: "Open a .typ file" },
+            { keys: [mod, "S"], action: "Save to the linked file" },
+            { keys: [mod, "Shift", "S"], action: "Save as…" },
+            { keys: [mod, "W"], action: "Close the window" },
+            { keys: [mod, "Q"], action: "Quit" },
+          ],
+        },
+      ]
+    : []),
 ];
 
 function open() {

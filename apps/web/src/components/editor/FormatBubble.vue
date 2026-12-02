@@ -26,7 +26,7 @@ const markButtons: Record<FormatMark, { label: string; glyph: string; keys: stri
   bold: { label: "Bold", glyph: "B", keys: `${mod}B`, class: "font-bold" },
   italic: { label: "Italic", glyph: "I", keys: `${mod}I`, class: "italic font-serif" },
   underline: { label: "Underline", glyph: "U", keys: `${mod}U`, class: "underline" },
-  strike: { label: "Strikethrough", glyph: "S", keys: `${mod}Shift+S`, class: "line-through" },
+  strike: { label: "Strikethrough", glyph: "S", keys: `${mod}Shift+X`, class: "line-through" },
   code: { label: "Code", glyph: "</>", keys: `${mod}E`, class: "font-mono text-xs" },
 };
 

@@ -58,14 +58,22 @@ function isFont(data: Uint8Array): boolean {
   return tag === "OTTO" || tag === "true" || tag === "ttcf" || tag === "\0\x01\0\0";
 }
 
-/** `mirrors.ctan.org` redirects each request to some mirror; retry bad answers. */
+/**
+ * `mirrors.ctan.org` redirects each request to some mirror; retry bad answers
+ * and failed connections (a mirror with a broken TLS chain, a reset), since
+ * the next attempt usually lands on another mirror.
+ */
 async function download(path: string, attempts = 6): Promise<Uint8Array> {
   let problem = "";
   for (let attempt = 1; attempt <= attempts; attempt++) {
-    const response = await fetch(`${CTAN}/${path}`);
-    const data = new Uint8Array(await response.arrayBuffer());
-    if (response.ok && isFont(data)) return data;
-    problem = response.ok ? `not a font (from ${response.url})` : `HTTP ${response.status}`;
+    try {
+      const response = await fetch(`${CTAN}/${path}`);
+      const data = new Uint8Array(await response.arrayBuffer());
+      if (response.ok && isFont(data)) return data;
+      problem = response.ok ? `not a font (from ${response.url})` : `HTTP ${response.status}`;
+    } catch (error) {
+      problem = String(error);
+    }
     await new Promise((r) => setTimeout(r, 500 * attempt));
   }
   throw new Error(`${path}: ${problem} after ${attempts} attempts`);

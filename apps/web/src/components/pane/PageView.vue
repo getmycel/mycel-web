@@ -10,6 +10,7 @@ import {
   type LinkablePage,
   type ReferenceTarget,
   headingNumber,
+  pluginCommandItem,
   parseBibtex,
   refreshPageLinks,
   setBlockDiagnostics,
@@ -66,6 +67,7 @@ const { workspace, notify } = context;
 
 const engine = useEngineClient();
 const library = context.library.connect(engine.send);
+const pluginConnection = context.plugins.connect(engine.send);
 
 function render(delay = 120) {
   engine.scheduleRender(() => editor.value?.getJSON() as BlockDoc | undefined, delay);
@@ -88,7 +90,11 @@ const listboxId = props.paneKey === 0 ? "slash-menu" : `slash-menu-pane${props.p
 const editorSession = useEditorSession({
   listboxId,
   currentId: pageId,
-  templateItems: templates.slashItems,
+  // The template's functions, then the plugins' commands.
+  templateItems: computed(() => [
+    ...templates.slashItems.value,
+    ...context.plugins.commands.value.map(({ spec, command }) => pluginCommandItem(spec, command)),
+  ]),
   getTemplate: () => templates.template.value,
   onTemplateSync: () => templates.sync(editor.value),
   render,
@@ -246,6 +252,7 @@ watch(
 const benchmark = useBenchmark(engine.status, render);
 
 async function onEngineMessage(message: FromWorker) {
+  if (context.plugins.handle(message)) return;
   switch (message.type) {
     case "ready":
       engine.status.value =
@@ -311,6 +318,7 @@ onBeforeUnmount(() => {
   unregister();
   documents.dispose();
   library.disconnect();
+  pluginConnection.disconnect();
   context.catalog.abandon();
   engine.close();
 });

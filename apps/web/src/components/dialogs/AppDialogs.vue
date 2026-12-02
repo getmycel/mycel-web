@@ -11,6 +11,7 @@ import type { PageFileEntry } from "../../composables/usePageFiles";
 import type { ImportEntry } from "../../utils/projectFiles";
 import FontsDialog from "./FontsDialog.vue";
 import PageFilesDialog from "./PageFilesDialog.vue";
+import PluginsDialog from "./PluginsDialog.vue";
 import ShortcutsDialog from "./ShortcutsDialog.vue";
 
 const props = defineProps<{
@@ -52,6 +53,7 @@ const deleteDialog = useTemplateRef<InstanceType<typeof ConfirmDialog>>("deleteD
 const shortcutsDialog = useTemplateRef<InstanceType<typeof ShortcutsDialog>>("shortcutsDialog");
 const filesDialog = useTemplateRef<InstanceType<typeof PageFilesDialog>>("filesDialog");
 const fontsDialog = useTemplateRef<InstanceType<typeof FontsDialog>>("fontsDialog");
+const pluginsDialog = useTemplateRef<InstanceType<typeof PluginsDialog>>("pluginsDialog");
 const deleting = ref<PageMeta>();
 
 /** Descendants of the page being deleted, plus the page itself. */
@@ -96,7 +98,11 @@ function openFonts() {
   fontsDialog.value?.open();
 }
 
-defineExpose({ openGallery, openOptions, openShortcuts, openFiles, openFonts, confirmDelete });
+function openPlugins() {
+  pluginsDialog.value?.open();
+}
+
+defineExpose({ openGallery, openOptions, openShortcuts, openFiles, openFonts, openPlugins, confirmDelete });
 </script>
 
 <template>
@@ -150,4 +156,5 @@ defineExpose({ openGallery, openOptions, openShortcuts, openFiles, openFonts, co
     @remove="(key) => emit('removeFont', key)"
   />
   <ShortcutsDialog ref="shortcutsDialog" />
+  <PluginsDialog ref="pluginsDialog" />
 </template>

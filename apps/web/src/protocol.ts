@@ -1,5 +1,5 @@
 /** Messages between the UI thread and the engine worker. */
-import type { BlockDoc, BlockSpan, Diagnostic, FunctionInfo, Jump, PagePoint, PageRect, TemplateEntry, TextStyle } from "@mycel/engine";
+import type { BlockDoc, BlockSpan, Diagnostic, FunctionInfo, Jump, PagePoint, PageRect, PluginManifest, TemplateEntry, TextStyle } from "@mycel/engine";
 
 /** Where a block's output is on the pages (one rectangle per page it reaches). */
 export interface BlockRegion {
@@ -17,6 +17,12 @@ export type ToWorker =
   | { type: "import"; source: string }
   /** Import pasted Typst source into blocks (answered with "parsed"; no page is made). */
   | { type: "parse"; id: number; source: string }
+  /** Hosts documents may fetch from besides built-in plugins' (installed plugins' and user-allowed). */
+  | { type: "permissions"; hosts: string[] }
+  /** Read a package's plugin manifest (answered with "plugin"; fetches the package first if needed). */
+  | { type: "plugin"; id: number; spec: string }
+  /** The built-in plugins' manifests (answered with "builtinPlugins"). */
+  | { type: "builtinPlugins" }
   /** Highlight Typst source for a source field (answered with "highlighted"); `math` for an equation's inside. */
   | { type: "highlight"; id: number; source: string; math: boolean }
   | { type: "render"; seq: number; doc: BlockDoc }
@@ -66,6 +72,12 @@ export type FromWorker =
   | { type: "typst"; source: string; id?: number }
   /** Blocks for a "parse"; `null` when the source couldn't be imported. */
   | { type: "parsed"; id: number; doc: BlockDoc | null }
+  /** A document asked to fetch from `host`, which isn't allowed (once per host until it is). */
+  | { type: "blocked"; host: string }
+  /** The manifest for a "plugin" request, or why the package isn't a usable plugin. */
+  | { type: "plugin"; id: number; manifest: PluginManifest | null; error: string | null }
+  /** Answer to "builtinPlugins". */
+  | { type: "builtinPlugins"; manifests: PluginManifest[] }
   /** HTML for a "highlight" (escaped text, `typ-…` spans); `null` if it failed. */
   | { type: "highlighted"; id: number; html: string | null }
   | {

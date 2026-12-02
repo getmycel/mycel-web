@@ -82,10 +82,10 @@ try {
   await page.click(".template-options button[value='save']");
   await page.waitForFunction(() => document.querySelector(".page svg")?.getAttribute("viewBox")?.includes("419.5"), { timeout: 10_000 });
   console.log(`welcome page works (default template, Inter from the store, ${defaults.length} options, A5 applied)`);
-  // The live plugin and display math show their part of the page render in the editor.
-  await page.waitForSelector('.doc-editor [data-function-block="when-ready"] .block-render-crop img', { timeout: 15_000 });
+  // The live plugin (built-in `@mycel/github-card`) and display math show their part of the page render in the editor.
+  await page.waitForSelector('.doc-editor [data-function-block="repo-card"] .block-render-crop img', { timeout: 15_000 });
   await page.waitForSelector('.doc-editor div[data-source-view="mathBlock"] .block-render-crop img', { timeout: 15_000 });
-  const pluginCrop = await page.$eval('.doc-editor [data-function-block="when-ready"] .block-render-crop', (el) => {
+  const pluginCrop = await page.$eval('.doc-editor [data-function-block="repo-card"] .block-render-crop', (el) => {
     const r = el.getBoundingClientRect();
     return { width: Math.round(r.width), height: Math.round(r.height) };
   });
@@ -97,25 +97,27 @@ try {
   await page.keyboard.press("Escape");
   console.log(`block renders work (live plugin ${pluginCrop.width}×${pluginCrop.height}, display math; click opens the source)`);
   // A rendered call edits as Typst source: it becomes a raw block with the
-  // call laid out per argument, its rendering stays above, edits go live, and
-  // Escape puts the source back.
-  await page.click('.doc-editor [data-function-block="when-ready"] .function-call');
-  const callField = '.doc-editor div[data-source-view="rawTypst"] .source-field';
+  // call, its rendering stays above, edits go live, and Escape puts the source back.
+  await page.click('.doc-editor [data-function-block="repo-card"] .function-call');
+  const callField = '.doc-editor div[data-source-view="rawTypst"].is-editing .source-field';
   await page.waitForSelector(callField, { timeout: 5_000 });
   const callText = await page.$eval(callField, (f) => (f as HTMLTextAreaElement).value);
-  if (!callText.startsWith("#when-ready(\n  request(")) throw new Error(`call source isn't laid out per argument:\n${callText}`);
+  if (callText !== '#repo-card("typst/typst")') throw new Error(`unexpected call source:\n${callText}`);
   await page.waitForSelector('.doc-editor div[data-source-view="rawTypst"].is-editing .block-render-crop img', { timeout: 15_000 });
   // Typst's own highlighter colours the source under the transparent textarea.
-  await page.waitForSelector('.doc-editor div[data-source-view="rawTypst"] .source-highlight .typ-func', { timeout: 5_000 });
+  await page.waitForSelector('.doc-editor div[data-source-view="rawTypst"].is-editing .source-highlight .typ-func', { timeout: 5_000 });
   // The copy must line up with the textarea's (transparent) text exactly.
-  const mismatch = await page.$eval('.doc-editor div[data-source-view="rawTypst"] .source-editor', (box) => {
+  const mismatch = await page.$eval('.doc-editor div[data-source-view="rawTypst"].is-editing .source-editor', (box) => {
     const copy = box.querySelector("pre")!;
     const field = box.querySelector("textarea")!;
     const [a, b] = [getComputedStyle(copy), getComputedStyle(field)];
     const keys = ["paddingTop", "paddingLeft", "borderTopWidth", "borderLeftWidth", "fontFamily", "fontSize", "lineHeight", "letterSpacing", "whiteSpace"] as const;
     const differs = keys.filter((k) => a[k] !== b[k]).map((k) => `${k}: ${a[k]} vs ${b[k]}`);
     const [r, s] = [copy.getBoundingClientRect(), field.getBoundingClientRect()];
-    if (Math.abs(r.top - s.top) > 0.5 || Math.abs(r.left - s.left) > 0.5 || Math.abs(r.width - s.width) > 0.5) differs.push("box");
+    if (Math.abs(r.top - s.top) > 0.5 || Math.abs(r.left - s.left) > 0.5 || Math.abs(r.width - s.width) > 0.5) {
+      const box = (b: DOMRect) => `${Math.round(b.left)},${Math.round(b.top)} ${Math.round(b.width)}×${Math.round(b.height)}`;
+      differs.push(`box: copy ${box(r)} vs field ${box(s)}`);
+    }
     return differs;
   });
   if (mismatch.length) throw new Error(`highlighted copy doesn't line up with the source field: ${mismatch.join("; ")}`);
@@ -130,11 +132,54 @@ try {
   await page.waitForFunction(
     () => {
       const src = document.querySelector(".source pre")?.textContent ?? "";
-      return src.includes("#when-ready(\n  request(") && !src.includes("#v(1pt)");
+      return src.includes('#repo-card("typst/typst")') && !src.includes("#v(1pt)");
     },
     { timeout: 10_000 },
   );
   console.log("rendered calls edit as source (render above, live updates, Escape restores)");
+
+  // Plugins: the built-in GitHub card is listed with what it may fetch, and
+  // its command in the # menu inserts the import and the call.
+  await pageAction("plugins");
+  await page.waitForSelector(".plugins-dialog[open] .plugin-entry", { timeout: 10_000 });
+  const pluginList = await page.$eval(".plugins-dialog[open]", (el) => el.textContent ?? "");
+  if (!pluginList.includes("@mycel/github-card:0.1.0") || !pluginList.includes("api.github.com")) {
+    throw new Error(`built-in plugin not listed: ${pluginList}`);
+  }
+  await page.keyboard.press("Escape");
+  await page.click(".doc-editor .tiptap h1");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/github");
+  await page.waitForSelector("#slash-menu [role=option]", { timeout: 5_000 });
+  const pluginOption = await page.$eval("#slash-menu [role=option][aria-selected=true]", (el) => el.textContent ?? "");
+  if (!pluginOption.includes("GitHub repo card")) throw new Error(`# menu offers ${pluginOption}`);
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(
+    () => (document.querySelector(".source pre")?.textContent ?? "").split('#import "@mycel/github-card:0.1.0": repo-card').length > 2,
+    { timeout: 10_000 },
+  );
+  // A fetch to a host no plugin was granted is blocked, and the app asks.
+  await page.keyboard.press("Escape");
+  await page.click(".doc-editor .tiptap h1");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  // Pasted, so the # menu doesn't take the keys.
+  await page.$eval(".doc-editor .tiptap", (el) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", '#import "@mycel/sdk:0.1.0": request\n\n#request("https://blocked.example/data").status');
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await page.waitForFunction(() => document.querySelector(".blocked-host")?.textContent?.includes("blocked.example"), { timeout: 15_000 });
+  await page.click(".blocked-host .allow-host");
+  await page.waitForFunction(() => !document.querySelector(".blocked-host"), { timeout: 5_000 });
+  await pageAction("plugins");
+  await page.waitForSelector(".plugins-dialog[open] .allowed-host", { timeout: 5_000 });
+  const allowed = await page.$eval(".plugins-dialog[open] .allowed-host", (el) => el.textContent ?? "");
+  if (!allowed.includes("blocked.example")) throw new Error(`allowed hosts: ${allowed}`);
+  await page.click('.plugins-dialog[open] [aria-label="Stop allowing blocked.example"]');
+  await page.keyboard.press("Escape");
+  console.log("plugins work (built-in card listed, # command inserts it, unknown host blocked and allowed on request)");
   // Delete it: the IEEE sample opens, and the rest of the test runs on that.
   await pageAction("delete");
   await page.waitForSelector(".confirm-dialog[open]", { timeout: 5_000 });

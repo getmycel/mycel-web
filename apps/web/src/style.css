@@ -91,7 +91,8 @@
     color: var(--text);
     overflow-wrap: break-word;
   }
-  #app { display: grid; grid-template-rows: auto 1fr; height: 100dvh; }
+  /* Header, the blocked-host prompt (empty when nothing asks), the shell. */
+  #app { display: grid; grid-template-rows: auto auto 1fr; height: 100dvh; }
 }
 
 @layer components {

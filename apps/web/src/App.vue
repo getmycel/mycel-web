@@ -20,6 +20,7 @@ import {
 import { benchSize } from "./bench";
 import AppDialogs from "./components/dialogs/AppDialogs.vue";
 import AppHeader from "./components/layout/AppHeader.vue";
+import BlockedHostPrompt from "./components/layout/BlockedHostPrompt.vue";
 import SidebarPanel from "./components/page-tree/SidebarPanel.vue";
 import { type PaneHandle, WorkspaceContextKey } from "./components/pane/context";
 import PageView from "./components/pane/PageView.vue";
@@ -30,6 +31,7 @@ import { useDesktop } from "./composables/useDesktop";
 import { useFileDropGuard } from "./composables/useFileDropGuard";
 import { useLibrary } from "./composables/useLibrary";
 import { useOnline } from "./composables/useOnline";
+import { usePlugins } from "./composables/usePlugins";
 import { useOpenPages } from "./composables/useOpenPages";
 import { useSidebarVisibility } from "./composables/useSidebarVisibility";
 import { useSplitLayout } from "./composables/useSplitLayout";
@@ -44,6 +46,8 @@ import { type ImportEntry, fileStem } from "./utils/projectFiles";
 
 const workspace = useWorkspace(Boolean(benchSize));
 const library = useLibrary({ assets: localStores(Boolean(benchSize)).assets });
+// Fetches a document was refused are retried once permissions change.
+const plugins = usePlugins({ onChange: () => renderAll() });
 const openPages = useOpenPages();
 const layout = useSplitLayout();
 const { panes: slots, focusedKey, ratio, split } = layout;
@@ -105,6 +109,7 @@ let readyPromise: Promise<void> | undefined;
 function ready(): Promise<void> {
   readyPromise ??= (async () => {
     const ws = await workspace.init();
+    plugins.attach(ws);
     await library
       .attach(ws)
       .catch((error) => notify(`Couldn't load My templates: ${String(error)}`));
@@ -218,6 +223,7 @@ function openOptions() {
 provide(WorkspaceContextKey, {
   workspace,
   library,
+  plugins,
   openPages,
   catalog,
   ready,
@@ -402,6 +408,7 @@ const pageActions = computed<MenuItem[]>(() => [
     : []),
   { id: "files", label: "Files…" },
   { id: "fonts", label: "Fonts…" },
+  { id: "plugins", label: "Plugins…" },
   {
     id: "star",
     label: focusedPage.value?.starred ? "Remove from starred" : "Add to starred",
@@ -429,6 +436,7 @@ function onPageAction(action: string) {
   else if (action === "shortcuts") dialogs.value?.openShortcuts();
   else if (action === "files") dialogs.value?.openFiles();
   else if (action === "fonts") dialogs.value?.openFonts();
+  else if (action === "plugins") dialogs.value?.openPlugins();
   else if (action === "star" && id) workspace.setStarred(id, !focusedPage.value?.starred);
   else if (action === "delete" && id) void deletePage(id);
 }
@@ -576,6 +584,7 @@ const workspaceStyle = computed(() =>
     @split="toggleSplit"
     @update:mode="setFocusedMode"
   />
+  <BlockedHostPrompt />
 
   <div
     class="shell grid min-h-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] shell:grid-cols-[16rem_minmax(0,1fr)] shell:grid-rows-1"

@@ -7,9 +7,9 @@
  * Bytes (package archives, files, fonts, PDFs) cross as raw IPC bodies, with
  * their names in percent-encoded headers, rather than as JSON number arrays.
  */
-import { type EngineCore, MycelEngine, cachedPackages, directFetcher, withFontStore } from "@mycel/engine";
+import { type EngineCore, MycelEngine } from "@mycel/engine";
 import { invoke } from "@tauri-apps/api/core";
-import { createEngineHost, prepareEngine } from "./engine-host";
+import { HostAllowlist, appFetcher, createEngineHost, prepareEngine } from "./engine-host";
 import type { FromWorker, ToWorker } from "./protocol";
 
 const header = (value: string | number) => encodeURIComponent(String(value));
@@ -51,6 +51,8 @@ export function nativeCore(engine: number): EngineCore {
     regions: (path, ranges, pad) => call("engine_regions", { path, ranges, pad }),
     texts: (path, ranges) => call("engine_texts", { path, ranges }),
     packageFunctions: (spec) => call("engine_package_functions", { spec }),
+    pluginManifest: (spec) => call("engine_plugin_manifest", { spec }),
+    builtinPlugins: () => invoke("engine_builtin_plugins"),
     templateStarter: (spec) => call("engine_template_starter", { spec }),
     templateFile: (spec, path) =>
       call<ArrayBuffer>("engine_template_file", { spec, path }).then(
@@ -77,6 +79,7 @@ export function startNativeHost(
   // Same thread: nothing to transfer, and the UI handles messages after the
   // current task, as it would a worker's.
   const post = (message: FromWorker) => queueMicrotask(() => onMessage(message));
-  const ready = prepareEngine(new MycelEngine(withFontStore(cachedPackages(directFetcher), "/fonts/store/"), nativeCore(engine)), post);
-  return createEngineHost(ready, post);
+  const allowlist = new HostAllowlist();
+  const ready = prepareEngine(new MycelEngine(appFetcher(allowlist, post), nativeCore(engine)), post, allowlist);
+  return createEngineHost(ready, post, allowlist);
 }

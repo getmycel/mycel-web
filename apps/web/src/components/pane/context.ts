@@ -11,6 +11,7 @@ import type { Library } from "../../composables/useLibrary";
 import type { OpenPages } from "../../composables/useOpenPages";
 import type { PageFiles } from "../../composables/usePageFiles";
 import type { PreviewJump } from "../../composables/usePreviewJump";
+import type { Plugins } from "../../composables/usePlugins";
 import type { TemplateCatalog } from "../../composables/useTemplateCatalog";
 import type { TemplateState } from "../../composables/useTemplateState";
 import type { WorkspaceState } from "../../composables/useWorkspace";
@@ -36,6 +37,7 @@ export interface PaneHandle {
 export interface WorkspaceContext {
   workspace: WorkspaceState;
   library: Library;
+  plugins: Plugins;
   openPages: OpenPages;
   catalog: TemplateCatalog;
   /** Resolves once the workspace and its library are open. */

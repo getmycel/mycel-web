@@ -16,9 +16,5 @@ $ sum_(i=1)^n i = (n (n + 1)) / 2 $
 - [ ] Mobile build
 
 == A live plugin
-#import "@mycel/sdk:0.1.0": request, when-ready
-#when-ready(request("https://api.github.com/repos/typst/typst"), res => box(stroke: 0.5pt, radius: 4pt, inset: 8pt, width: 100%)[
-  *#res.json.full_name* \
-  #res.json.description \
-  #text(gray)[★ #res.json.stargazers_count]
-])
+#import "@mycel/github-card:0.1.0": repo-card
+#repo-card("typst/typst")

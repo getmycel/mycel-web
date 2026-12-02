@@ -8,11 +8,16 @@
 import {
   type BlockDoc,
   type BlockSpan,
+  type Fetcher,
   type MycelEngine,
   UNIVERSE_INDEX_URL,
   blockAt,
+  cachedPackages,
   cursorOffset,
+  directFetcher,
   templateCatalog,
+  withFontStore,
+  withHostAllowlist,
 } from "@mycel/engine";
 import previewCheckboxes from "./preview-checkboxes.typ?raw";
 import { DEFAULT_ARGS_ATTR, defaultTemplateShow, defaultTemplateSource } from "./default-template";
@@ -75,10 +80,49 @@ function previewMain(doc: BlockDoc): string {
 export type Post = (message: FromWorker, transfer?: Transferable[]) => void;
 
 /**
+ * The hosts a document's `request()` may reach: the built-in plugins' (read
+ * from their manifests when the engine starts) and what the app sends in a
+ * "permissions" message (installed plugins' hosts and hosts the user allowed).
+ */
+export class HostAllowlist {
+  private builtin = new Set<string>();
+  private granted = new Set<string>();
+  readonly allows = (host: string): boolean => this.builtin.has(host) || this.granted.has(host);
+  setBuiltin(hosts: Iterable<string>): void {
+    this.builtin = new Set([...hosts].map((h) => h.toLowerCase()));
+  }
+  setGranted(hosts: Iterable<string>): void {
+    this.granted = new Set([...hosts].map((h) => h.toLowerCase()));
+  }
+}
+
+/**
+ * How engines fetch in the app: packages straight from Typst Universe (it
+ * sends CORS headers), kept in the Cache API so reloads don't download them
+ * again; fonts a document names from the app's font store; `request()` only
+ * to allowed hosts, any other reported as "blocked" so the app can ask.
+ * Later all of it goes through the Mycel server.
+ */
+export function appFetcher(allowlist: HostAllowlist, post: Post): Fetcher {
+  return withHostAllowlist(withFontStore(cachedPackages(directFetcher), "/fonts/store/"), allowlist.allows, (host) =>
+    post({ type: "blocked", host }),
+  );
+}
+
+/**
  * Load the default fonts (unless the engine has them built in) and the
  * page context, then report "ready".
  */
-export async function prepareEngine(engine: MycelEngine, post: Post): Promise<MycelEngine> {
+export async function prepareEngine(engine: MycelEngine, post: Post, allowlist?: HostAllowlist): Promise<MycelEngine> {
+  // Built-in plugins' hosts are always allowed (their manifests are in the engine).
+  if (allowlist) {
+    const hosts: string[] = [];
+    for (const spec of await engine.builtinPlugins()) {
+      const manifest = await engine.pluginManifest(spec).catch(() => undefined);
+      hosts.push(...(manifest?.permissions.http ?? []));
+    }
+    allowlist.setBuiltin(hosts);
+  }
   let fonts = 0;
   if (!engine.core.embedsFonts) {
     const names: string[] = await (await fetch("/fonts/fonts.json")).json();
@@ -174,7 +218,11 @@ function textRequests(doc: BlockDoc, spans: readonly BlockSpan[], source: Uint8A
 }
 
 /** A message handler for `ready`, the engine once it is prepared. */
-export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (message: ToWorker) => Promise<void> {
+export function createEngineHost(
+  ready: Promise<MycelEngine>,
+  post: Post,
+  allowlist?: HostAllowlist,
+): (message: ToWorker) => Promise<void> {
   /** Only the newest render request matters; older ones are skipped. */
   let latest = 0;
   /**
@@ -219,6 +267,11 @@ export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (mess
   }
 
   return async (message) => {
+    if (message.type === "permissions") {
+      // Synchronous, so the next render's fetches already see it.
+      allowlist?.setGranted(message.hosts);
+      return;
+    }
     if (message.type === "library") {
       // Chained before any await, like "files".
       librarySet = librarySet.then(async () => loadLibrary(await ready, message)).catch((error) => {
@@ -238,6 +291,20 @@ export function createEngineHost(ready: Promise<MycelEngine>, post: Post): (mess
       const engine = await ready;
       if (message.type === "import") {
         post({ type: "imported", doc: await engine.typstToBlocks(message.source) });
+        return;
+      }
+      if (message.type === "plugin") {
+        try {
+          post({ type: "plugin", id: message.id, manifest: await engine.pluginManifest(message.spec), error: null });
+        } catch (error) {
+          post({ type: "plugin", id: message.id, manifest: null, error: error instanceof Error ? error.message : String(error) });
+        }
+        return;
+      }
+      if (message.type === "builtinPlugins") {
+        const specs = await engine.builtinPlugins();
+        const manifests = await Promise.all(specs.map((spec) => engine.pluginManifest(spec)));
+        post({ type: "builtinPlugins", manifests });
         return;
       }
       if (message.type === "highlight") {

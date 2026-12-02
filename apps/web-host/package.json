@@ -1,0 +1,16 @@
+{
+  "name": "@mycel/web-host",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "description": "Serves the web app (apps/web build) at app.getmycel.dev: static assets on a Worker.",
+  "scripts": {
+    "build": "bun run --cwd ../web build && cp _headers ../web/dist/_headers",
+    "deploy": "bun run build && bun \"$HOME/.claude/LIFEOS/TOOLS/CfEnv.ts\" deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.70.2",
+    "cf": "1.0.0-beta.5",
+    "vite": "^8.4.0"
+  }
+}

@@ -1,10 +1,16 @@
 /** Messages between the UI thread and the engine worker. */
-import type { BlockDoc, BlockSpan, Diagnostic, FunctionInfo, Jump, PagePoint, PageRect, PluginManifest, TemplateEntry, TextStyle } from "@mycel/engine";
+import type { BlockDoc, BlockSpan, Diagnostic, FunctionInfo, Jump, PagePoint, PageRect, PluginManifest, SnippetPage, TemplateEntry, TextStyle } from "@mycel/engine";
 
 /** Where a block's output is on the pages (one rectangle per page it reaches). */
 export interface BlockRegion {
   path: number[];
   rects: PageRect[];
+}
+
+/** A block rendered on its own, before the next full compile (see "blockRenders"). */
+export interface BlockSnippet {
+  path: number[];
+  pages: SnippetPage[];
 }
 
 /** A project file next to `/doc.typ`; `path` is relative (`assets/photo.png`). */
@@ -26,6 +32,11 @@ export type ToWorker =
   /** Highlight Typst source for a source field (answered with "highlighted"); `math` for an equation's inside. */
   | { type: "highlight"; id: number; source: string; math: boolean }
   | { type: "render"; seq: number; doc: BlockDoc }
+  /**
+   * Render the rendered blocks (math, raw Typst, calls) that changed since
+   * the last full compile, each on its own; answered with "blockRenders".
+   */
+  | { type: "blockRenders"; seq: number; doc: BlockDoc }
   /** A click on preview page `page` (zero-based) at `x`/`y` points. */
   | { type: "jump"; page: number; x: number; y: number }
   /**
@@ -122,6 +133,8 @@ export type FromWorker =
    * calls without a body) are on the pages of a successful "rendered" pass;
    * sent right after it. `pageKeys` are that pass's, to find the page SVGs.
    */
+  /** Changed blocks rendered on their own; the next "regions" replaces them. */
+  | { type: "blockRenders"; seq: number; blocks: BlockSnippet[] }
   | {
       type: "regions";
       seq: number;

@@ -73,9 +73,28 @@ const engine = useEngineClient();
 const library = context.library.connect(engine.send);
 const pluginConnection = context.plugins.connect(engine.send);
 
-function render(delay = 120) {
-  engine.scheduleRender(() => editor.value?.getJSON() as BlockDoc | undefined, delay);
+/** With no preview shown (edit mode), the full compile waits for a pause in typing. */
+const IDLE_RENDER_MS = 1_500;
+
+/**
+ * Compile after an edit. While the preview is hidden only the blocks the
+ * editor shows rendered need to keep up, so those render on their own right
+ * away and the full compile waits for a pause; an explicit `delay` (opening a
+ * page, changed files) compiles as asked.
+ */
+function render(delay?: number) {
+  const getDoc = () => editor.value?.getJSON() as BlockDoc | undefined;
+  if (delay === undefined && mode.value === "edit") {
+    engine.scheduleBlockRenders(getDoc);
+    engine.scheduleRender(getDoc, IDLE_RENDER_MS);
+  } else {
+    engine.scheduleRender(getDoc, delay ?? 120);
+  }
 }
+// The preview needs the full compile now.
+watch(mode, (next) => {
+  if (next !== "edit") engine.flushRender();
+});
 
 const pageFiles = usePageFiles({
   send: engine.send,
@@ -87,6 +106,28 @@ const templates = useTemplateState(engine.send);
 
 /** This pane's page; set by the document session. */
 const pageId = computed(() => documents.pageId.value);
+
+/**
+ * A page opened without saved looks stays hidden (its layout kept) until its
+ * first compile gives it its template's look, or briefly at most, so it
+ * doesn't show the editor's default look and then change.
+ */
+const REVEAL_WAIT_MS = 400;
+const revealed = shallowRef(true);
+let revealTimer: ReturnType<typeof setTimeout> | undefined;
+watch(
+  () => engine.looksReady.value,
+  (ready) => {
+    clearTimeout(revealTimer);
+    if (ready) {
+      revealed.value = true;
+      return;
+    }
+    revealed.value = false;
+    revealTimer = setTimeout(() => (revealed.value = true), REVEAL_WAIT_MS);
+  },
+);
+onBeforeUnmount(() => clearTimeout(revealTimer));
 const page = computed(() => workspace.pageList.value.find((p) => p.id === pageId.value));
 
 /** The block menu popup's id; the first pane keeps the plain one. */
@@ -408,6 +449,7 @@ const title = computed(() => page.value?.title || "Untitled");
       :data-mode="mode"
     >
       <EditorPane
+        :class="{ 'opacity-0': !revealed }"
         :editor="editor"
         :source="engine.source.value"
         :visible="mode !== 'preview'"

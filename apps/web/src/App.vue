@@ -448,9 +448,12 @@ async function onMenuCommand(id: string) {
       await desktop.saveAs();
       break;
     case "export-pdf":
+      // A deferred compile (edit mode) goes first; the host waits for it.
+      pane?.engine.flushRender();
       pane?.engine.send({ type: "pdf" });
       break;
     case "export-html":
+      pane?.engine.flushRender();
       pane?.engine.send({ type: "html" });
       break;
     case "export-typst":

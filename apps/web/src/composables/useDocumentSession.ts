@@ -12,7 +12,7 @@ import ieeeSample from "../sample-ieee.typ?raw";
 import sample from "../sample.typ?raw";
 import type { ProjectFile } from "../protocol";
 import { type ImportEntry, expandZips, planImport } from "../utils/projectFiles";
-import type { EngineClient } from "./useEngineClient";
+import type { EngineClient, PageLooks } from "./useEngineClient";
 import type { EditorSession } from "./useEditorSession";
 import type { OpenPages } from "./useOpenPages";
 import type { PageFiles } from "./usePageFiles";
@@ -75,24 +75,58 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
   /** Resolves when the pending import has been applied (first run imports one page at a time). */
   let importDone: (() => void) | undefined;
 
-  /** Tear down the editor and forget the last page's compile results; returns the document to close. */
-  function release(): OpenPage | undefined {
+  /**
+   * Pages' looks from their last compile, so a page opened again shows its
+   * template's look at once (most recently left last).
+   */
+  const looks = new Map<string, PageLooks>();
+  const LOOKS_KEPT = 8;
+
+  function keepLooks(id: string | undefined) {
+    const taken = engine.takeLooks();
+    if (!id || !taken) return void (taken && engine.disposeLooks(taken));
+    const old = looks.get(id);
+    if (old) engine.disposeLooks(old);
+    looks.delete(id);
+    looks.set(id, taken);
+    while (looks.size > LOOKS_KEPT) {
+      const [oldest, entry] = looks.entries().next().value as [string, PageLooks];
+      engine.disposeLooks(entry);
+      looks.delete(oldest);
+    }
+  }
+
+  /** Tear down the editor and forget the last page's compile results. */
+  function teardown() {
     editor.destroy();
-    pageFiles.detach();
     editor.clearSlash();
     engine.clear();
     templates.reset();
+  }
+
+  /** Tear down and detach the open page; returns the document to close. */
+  function release(): OpenPage | undefined {
+    teardown();
+    pageFiles.detach();
     const page = openPage;
     openPage = undefined;
     return page;
   }
 
+  /** The page shown (read-only) while the next one loads, and its id. */
+  let leaving: { page: OpenPage; id: string | undefined } | undefined;
+
   async function open(id: string) {
     const ws = workspace.workspace.value;
     // Folders have no document; the sidebar expands them instead.
     if (!ws || id === pageId.value || workspace.get(id)?.kind !== "page") return;
-    // Saving continues in the background until the old page has let go.
-    void release()?.close();
+    // The current page stays on screen, read-only, until the next one is
+    // ready, and both swap in one step: no empty or unstyled frames.
+    if (openPage) {
+      leaving = { page: openPage, id: pageId.value };
+      openPage = undefined;
+      editor.editor.value?.setEditable(false);
+    }
     pageId.value = id;
     const [page] = await Promise.all([options.openPages.open(ws, id), options.libraryReady]);
     if (pageId.value !== id) return void page.close();
@@ -100,7 +134,18 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
     // The engine gets the page's files before its first render.
     await pageFiles.attach(page);
     if (openPage !== page) return;
+    const previous = leaving;
+    leaving = undefined;
+    keepLooks(previous?.id);
+    teardown();
+    // Saving continues in the background until the old page has let go.
+    void previous?.page.close();
     editor.create(page);
+    const saved = looks.get(id);
+    if (saved) {
+      looks.delete(id);
+      engine.restoreLooks(saved);
+    }
     // Document attributes arrive from Yjs right after the editor is built.
     await nextTick();
     templates.sync(editor.editor.value);
@@ -109,7 +154,9 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
 
   async function close() {
     pageId.value = undefined;
-    await release()?.close();
+    const previous = leaving;
+    leaving = undefined;
+    await Promise.all([release()?.close(), previous?.page.close()]);
   }
 
   async function createPage(title?: string, parentId: string | null = null) {
@@ -194,7 +241,11 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
 
   function dispose() {
     pageId.value = undefined;
+    void leaving?.page.close();
+    leaving = undefined;
     void release()?.close();
+    for (const entry of looks.values()) engine.disposeLooks(entry);
+    looks.clear();
   }
 
   return {

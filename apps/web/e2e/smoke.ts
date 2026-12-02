@@ -200,6 +200,37 @@ try {
   await page.waitForSelector('.doc-editor div[data-source-view="mathBlock"].ProseMirror-selectednode', { timeout: 5_000 });
   if ((await blockCount()) !== blocksBefore) throw new Error(`Escape changed the document: ${blocksBefore} → ${await blockCount()} blocks`);
   console.log(`block renders work (live plugin ${pluginCrop.width}×${pluginCrop.height}, display math; click opens the source)`);
+
+  // In edit mode (no preview) the full compile waits for a pause, and an
+  // edited math block renders on its own well before that.
+  await page.click(".modes button:nth-child(1)");
+  const mathImage = () => page.$eval('.doc-editor div[data-source-view="mathBlock"] .block-render-crop img', (img) => (img as HTMLImageElement).src);
+  const imageBefore = await mathImage();
+  const statusBefore = await status();
+  await page.click('.doc-editor div[data-source-view="mathBlock"] .source-display');
+  await page.waitForSelector('.doc-editor div[data-source-view="mathBlock"] .source-field', { timeout: 5_000 });
+  await page.keyboard.down("Control");
+  await page.keyboard.press("KeyA");
+  await page.keyboard.up("Control");
+  await page.keyboard.type("x^2 + y^2 = z^2");
+  const mathTyped = Date.now();
+  await page.waitForFunction(
+    (before) => {
+      const img = document.querySelector('.doc-editor div[data-source-view="mathBlock"] .block-render-crop img') as HTMLImageElement | null;
+      return !!img && img.src !== before && img.complete;
+    },
+    { timeout: 10_000 },
+    imageBefore,
+  );
+  const snippetMs = Date.now() - mathTyped;
+  const statusAtSnippet = await status();
+  await page.keyboard.down("Control");
+  await page.keyboard.press("Enter");
+  await page.keyboard.up("Control");
+  if (statusAtSnippet !== statusBefore) throw new Error(`a full compile ran before the math block re-rendered (${statusBefore} → ${statusAtSnippet})`);
+  if ((await mathImage()) === imageBefore) throw new Error("the edited math block kept its old render");
+  await page.click(".modes button:nth-child(2)");
+  console.log(`edit mode renders an edited block on its own (${snippetMs} ms after typing, before the deferred full compile)`);
   // Typing elsewhere on the page recompiles it, so the crops get new page
   // images; they must swap without a blank frame (an image shown before it
   // has loaded) and never disappear.

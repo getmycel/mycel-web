@@ -10,6 +10,7 @@ import {
   type BlockSpan,
   type Fetcher,
   type MycelEngine,
+  type SnippetPage,
   UNIVERSE_INDEX_URL,
   blockAt,
   cachedPackages,
@@ -138,6 +139,12 @@ export async function prepareEngine(engine: MycelEngine, post: Post, allowlist?:
 
 /** Points of page kept above and below a block's own output when it is shown in the editor. */
 const REGION_PAD = 3;
+/** How many blocks rendered on their own are kept, by source. */
+const SNIPPET_CACHE = 64;
+/** At most this many blocks are rendered on their own per request (the full compile catches up). */
+const SNIPPETS_PER_REQUEST = 8;
+/** The project file a block rendered on its own is compiled from. */
+const SNIPPET_PATH = "/block.typ";
 
 /** Block types the editor shows rendered (see `BlockRenders` in `@mycel/editor`). */
 const RENDERED_TYPES = new Set(["mathBlock", "rawTypst", "functionBlock"]);
@@ -225,6 +232,14 @@ export function createEngineHost(
 ): (message: ToWorker) => Promise<void> {
   /** Only the newest render request matters; older ones are skipped. */
   let latest = 0;
+  /** The render being compiled, so exports wait for it rather than use the one before. */
+  let rendering: Promise<unknown> = Promise.resolve();
+  /** The newest "blockRenders" request; older ones stop early. */
+  let latestSnippets = 0;
+  /** Sources of the rendered blocks the last successful full compile drew. */
+  let fullyRendered = new Set<string>();
+  /** Blocks rendered on their own, by source (least recently used first). */
+  const snippets = new Map<string, SnippetPage[]>();
   /**
    * Block spans of the last successful compile: the engine resolves clicks on
    * that document, which is also the one the preview shows.
@@ -264,6 +279,49 @@ export function createEngineHost(
     for (const path of projectFiles) if (!next.has(path)) await engine.removeFile(path);
     for (const file of files) await engine.setFile(`/${file.path}`, file.data);
     projectFiles = next;
+  }
+
+  /**
+   * Render each rendered block whose source the last full compile didn't
+   * draw, on its own: the document's preamble (its template import and show
+   * rule) plus the block, inside the same main file. Cheap, because it skips
+   * the rest of the page; numbering and later definitions settle with the
+   * next full compile.
+   */
+  async function renderSnippets(engine: MycelEngine, message: Extract<ToWorker, { type: "blockRenders" }>) {
+    latestSnippets = message.seq;
+    const { source, spans } = await engine.blocksToTypst(message.doc);
+    await filesSet;
+    await librarySet;
+    if (message.seq !== latestSnippets) return;
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
+    const bytes = encoder.encode(source);
+    // What comes before the first block: the template's import and show rule.
+    const preamble = bytes.subarray(0, spans.reduce((min, span) => Math.min(min, span.start), bytes.length));
+    const main = previewMain(message.doc).replace('#include "/doc.typ"', `#include "${SNIPPET_PATH}"`);
+    const blocks: { path: number[]; pages: SnippetPage[] }[] = [];
+    for (const block of renderedBlocks(message.doc, spans)) {
+      const text = decoder.decode(bytes.subarray(block.start, block.end));
+      if (fullyRendered.has(text)) continue;
+      let pages = snippets.get(text);
+      if (pages) {
+        snippets.delete(text);
+      } else {
+        const own = encoder.encode(text);
+        const snippet = new Uint8Array(preamble.length + own.length + 1);
+        snippet.set(preamble);
+        snippet.set(own, preamble.length);
+        snippet[snippet.length - 1] = 10; // "\n"
+        pages = await engine.renderSnippet(main, SNIPPET_PATH, decoder.decode(snippet), preamble.length, preamble.length + own.length, REGION_PAD);
+        if (message.seq !== latestSnippets) return;
+      }
+      snippets.set(text, pages);
+      if (snippets.size > SNIPPET_CACHE) snippets.delete(snippets.keys().next().value as string);
+      if (pages.length) blocks.push({ path: [...block.path], pages });
+      if (blocks.length >= SNIPPETS_PER_REQUEST) break;
+    }
+    post({ type: "blockRenders", seq: message.seq, blocks });
   }
 
   return async (message) => {
@@ -343,11 +401,17 @@ export function createEngineHost(
         );
         return;
       }
+      if (message.type === "blockRenders") {
+        await renderSnippets(engine, message);
+        return;
+      }
       if (message.type === "html") {
+        await rendering;
         post({ type: "html", ...(await engine.html()) });
         return;
       }
       if (message.type === "pdf") {
+        await rendering;
         const bytes = new Uint8Array(await engine.pdf());
         post({ type: "pdf", bytes }, [bytes.buffer]);
         return;
@@ -383,72 +447,83 @@ export function createEngineHost(
         return;
       }
       latest = message.seq;
-      const { source, spans } = await engine.blocksToTypst(message.doc);
-      await filesSet;
-      await librarySet;
-      if (message.seq !== latest) return;
-      // The document stays portable Typst; preview-only niceties live in the
-      // wrapping main file.
-      await engine.setFile("/doc.typ", new TextEncoder().encode(source));
-      await engine.setMain(previewMain(message.doc));
-      const started = performance.now();
-      await engine.compileSettled((output) => {
+      // Exports wait for this render, even before it reaches the compile.
+      let finish!: () => void;
+      rendering = new Promise<void>((resolve) => (finish = resolve));
+      try {
+        const { source, spans } = await engine.blocksToTypst(message.doc);
+        await filesSet;
+        await librarySet;
         if (message.seq !== latest) return;
-        let pages: (string | null)[] = [];
-        if (output.ok) {
-          shownSpans = spans;
-          shownSource = new TextEncoder().encode(source);
-          pages = output.pages.map((svg, i) => (postedKeys.has(output.pageKeys[i]) ? null : svg));
-          postedKeys = new Set(output.pageKeys);
-        }
-        if (output.ok) {
-          const blocks = renderedBlocks(message.doc, spans);
-          const pageKeys = output.pageKeys;
-          const wanted = textRequests(message.doc, spans, new TextEncoder().encode(source));
-          const textRanges = [
-            ...wanted.headings.map((h) => [h.start, h.end] as const),
-            ...wanted.references.map((r) => r.range),
-            ...(wanted.body ? [[wanted.body.start, wanted.body.end] as const] : []),
-          ];
-          void Promise.all([
-            engine.regions("/doc.typ", blocks.map((b) => [b.start, b.end] as const), REGION_PAD),
-            engine.texts("/doc.typ", textRanges),
-          ])
-            .then(([rects, texts]) => {
-              const headingTexts = texts.slice(0, wanted.headings.length);
-              const referenceTexts = texts.slice(wanted.headings.length, wanted.headings.length + wanted.references.length);
-              const bodyText = wanted.body ? texts[texts.length - 1] : undefined;
-              post({
-                type: "regions",
-                seq: message.seq,
-                pageKeys,
-                blocks: blocks.map((b, i) => ({ path: b.path, rects: rects[i] ?? [] })),
-                headings: wanted.headings.map((h, i) => ({
-                  path: h.path,
-                  text: headingTexts[i]?.text ?? "",
-                  own: textContent(nodeAtPath(message.doc, h.path)),
-                  style: headingTexts[i]?.style ?? null,
-                })),
-                references: wanted.references.map((r, i) => ({ path: r.path, index: r.index, text: referenceTexts[i]?.text ?? "" })),
-                body: bodyText?.style ?? null,
-              });
-            })
-            .catch(() => {});
-        }
-        post({
-          type: "rendered",
-          seq: message.seq,
-          ok: output.ok,
-          pages,
-          pageKeys: output.ok ? output.pageKeys : [],
-          filesRead: (output.filesRead ?? []).filter((path) => path !== "/doc.typ").map((path) => path.slice(1)),
-          diagnostics: output.diagnostics,
-          source,
-          spans,
-          pending: output.requests.length,
-          millis: Math.round(performance.now() - started),
+        // The document stays portable Typst; preview-only niceties live in the
+        // wrapping main file.
+        await engine.setFile("/doc.typ", new TextEncoder().encode(source));
+        await engine.setMain(previewMain(message.doc));
+        const started = performance.now();
+        const compiling = engine.compileSettled((output) => {
+          if (message.seq !== latest) return;
+          let pages: (string | null)[] = [];
+          if (output.ok) {
+            shownSpans = spans;
+            shownSource = new TextEncoder().encode(source);
+            pages = output.pages.map((svg, i) => (postedKeys.has(output.pageKeys[i]) ? null : svg));
+            postedKeys = new Set(output.pageKeys);
+          }
+          if (output.ok) {
+            const blocks = renderedBlocks(message.doc, spans);
+            const encoded = new TextEncoder().encode(source);
+            const decoder = new TextDecoder();
+            fullyRendered = new Set(blocks.map((b) => decoder.decode(encoded.subarray(b.start, b.end))));
+            const pageKeys = output.pageKeys;
+            const wanted = textRequests(message.doc, spans, new TextEncoder().encode(source));
+            const textRanges = [
+              ...wanted.headings.map((h) => [h.start, h.end] as const),
+              ...wanted.references.map((r) => r.range),
+              ...(wanted.body ? [[wanted.body.start, wanted.body.end] as const] : []),
+            ];
+            void Promise.all([
+              engine.regions("/doc.typ", blocks.map((b) => [b.start, b.end] as const), REGION_PAD),
+              engine.texts("/doc.typ", textRanges),
+            ])
+              .then(([rects, texts]) => {
+                const headingTexts = texts.slice(0, wanted.headings.length);
+                const referenceTexts = texts.slice(wanted.headings.length, wanted.headings.length + wanted.references.length);
+                const bodyText = wanted.body ? texts[texts.length - 1] : undefined;
+                post({
+                  type: "regions",
+                  seq: message.seq,
+                  pageKeys,
+                  blocks: blocks.map((b, i) => ({ path: b.path, rects: rects[i] ?? [] })),
+                  headings: wanted.headings.map((h, i) => ({
+                    path: h.path,
+                    text: headingTexts[i]?.text ?? "",
+                    own: textContent(nodeAtPath(message.doc, h.path)),
+                    style: headingTexts[i]?.style ?? null,
+                  })),
+                  references: wanted.references.map((r, i) => ({ path: r.path, index: r.index, text: referenceTexts[i]?.text ?? "" })),
+                  body: bodyText?.style ?? null,
+                });
+              })
+              .catch(() => {});
+          }
+          post({
+            type: "rendered",
+            seq: message.seq,
+            ok: output.ok,
+            pages,
+            pageKeys: output.ok ? output.pageKeys : [],
+            filesRead: (output.filesRead ?? []).filter((path) => path !== "/doc.typ").map((path) => path.slice(1)),
+            diagnostics: output.diagnostics,
+            source,
+            spans,
+            pending: output.requests.length,
+            millis: Math.round(performance.now() - started),
+          });
         });
-      });
+        await compiling;
+      } finally {
+        finish();
+      }
     } catch (error) {
       post({ type: "error", message: error instanceof Error ? error.message : String(error) });
     }

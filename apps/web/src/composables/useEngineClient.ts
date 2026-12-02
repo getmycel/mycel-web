@@ -20,7 +20,7 @@ type RegionsMessage = Extract<FromWorker, { type: "regions" }>;
 const STALE_IMAGE_MS = 5_000;
 
 /** A page SVG as an image for block crops. */
-interface PageImage {
+export interface PageImage {
   url: string;
   width: number;
   /** The white paper was removed (otherwise the page keeps its own fill). */
@@ -39,12 +39,47 @@ export interface PreviewPage {
   svg: string;
 }
 
+/**
+ * What a page looked like after its last compile (`EngineClient.takeLooks`):
+ * restored when the page opens again, so it shows its template's look at
+ * once instead of the editor's default until the first compile. It owns its
+ * image URLs until restored or disposed.
+ */
+export interface PageLooks {
+  pages: PreviewPage[];
+  headingLooks: HeadingLooks;
+  bodyStyle: TextStyle | null;
+  references: readonly RenderedReference[];
+  blockRenders: readonly BlockRender[];
+  images: Map<string, PageImage>;
+  snippetUrls: string[];
+}
+
 export interface EngineClient {
   send(message: ToWorker): void;
   /** Register the pane's message handler; later registrations replace earlier ones. */
   subscribe(handler: (message: FromWorker) => void | Promise<void>): void;
   /** Compile the document shortly after the caller stops changing it. */
   scheduleRender(getDoc: () => BlockDoc | undefined, delay?: number): void;
+  /**
+   * Render the changed math, raw and call blocks on their own shortly after
+   * the caller stops changing them, ahead of a deferred full compile.
+   */
+  scheduleBlockRenders(getDoc: () => BlockDoc | undefined, delay?: number): void;
+  /** Send a scheduled render now (before an export, or when the preview opens). */
+  flushRender(): void;
+  /**
+   * The open page's looks (its last compile's preview, heading looks, body
+   * font, references and block renders), taken out of the client so `clear`
+   * leaves them alone; `undefined` if nothing was compiled yet.
+   */
+  takeLooks(): PageLooks | undefined;
+  /** Show a page's saved looks until its next compile replaces them. */
+  restoreLooks(looks: PageLooks): void;
+  /** Free saved looks that won't be restored. */
+  disposeLooks(looks: PageLooks): void;
+  /** Whether the open page has its looks: from a compile, or restored. */
+  looksReady: Ref<boolean>;
   /** Import Typst source into blocks without making a page (pasted Typst). */
   parse(source: string): Promise<BlockDoc | null>;
   /** Typst source as highlighted HTML for a source field; `null` if the engine couldn't. */
@@ -107,6 +142,9 @@ export function useEngineClient(): EngineClient {
   const headingLooks = shallowRef<HeadingLooks>({ headings: [], bodySize: null });
   const renderedReferences = shallowRef<readonly RenderedReference[]>([]);
   const bodyStyle = shallowRef<TextStyle | null>(null);
+  const looksReady = shallowRef(false);
+  /** Whether the newest successful compile had nothing left to fetch (fonts, packages). */
+  let settled = false;
   /** Object URLs of page SVGs used by block renders, by page key. */
   let pageImages = new Map<string, PageImage>();
 
@@ -123,10 +161,13 @@ export function useEngineClient(): EngineClient {
 
   function handleRegions(message: RegionsMessage) {
     if (message.seq !== seq) return;
+    // A pass still fetching (a template's font, say) looks different from the settled one.
+    if (settled) looksReady.value = true;
     headingLooks.value = { headings: message.headings, bodySize: message.body?.size ?? null };
     if (message.body?.family !== bodyStyle.value?.family) bodyStyle.value = message.body;
     renderedReferences.value = message.references;
     const images = new Map<string, PageImage>();
+    retireSnippets();
     blockRenders.value = message.blocks.map(({ path, rects }) => {
       const crops: RenderCrop[] = [];
       for (const rect of rects) {
@@ -187,6 +228,10 @@ export function useEngineClient(): EngineClient {
       handleRegions(message);
       return;
     }
+    if (message.type === "blockRenders") {
+      handleBlockRenders(message);
+      return;
+    }
     if (message.type === "typst" && message.id !== undefined) {
       serializations.get(message.id)?.resolve(message.source);
       serializations.delete(message.id);
@@ -230,13 +275,62 @@ export function useEngineClient(): EngineClient {
 
   let seq = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** The scheduled render's document getter, so `flushRender` can send it early. */
+  let scheduled: (() => BlockDoc | undefined) | undefined;
+  function sendRender() {
+    clearTimeout(timer);
+    const getDoc = scheduled;
+    scheduled = undefined;
+    const doc = getDoc?.();
+    if (doc) send({ type: "render", seq: ++seq, doc });
+  }
   function scheduleRender(getDoc: () => BlockDoc | undefined, delay = 120) {
     clearTimeout(timer);
-    timer = setTimeout(() => {
+    scheduled = getDoc;
+    timer = setTimeout(sendRender, delay);
+  }
+  function flushRender() {
+    if (scheduled) sendRender();
+  }
+
+  let snippetSeq = 0;
+  let snippetTimer: ReturnType<typeof setTimeout> | undefined;
+  function scheduleBlockRenders(getDoc: () => BlockDoc | undefined, delay = 150) {
+    clearTimeout(snippetTimer);
+    snippetTimer = setTimeout(() => {
       const doc = getDoc();
-      if (!doc) return;
-      send({ type: "render", seq: ++seq, doc });
+      if (doc) send({ type: "blockRenders", seq: ++snippetSeq, doc });
     }, delay);
+  }
+
+  /** Images of blocks rendered on their own; revoked once a full compile's crops replace them. */
+  let snippetUrls: string[] = [];
+  function retireSnippets() {
+    const stale = snippetUrls;
+    snippetUrls = [];
+    if (stale.length) setTimeout(() => stale.forEach((url) => URL.revokeObjectURL(url)), STALE_IMAGE_MS);
+  }
+
+  /** Show blocks rendered on their own in place of their (older) full-compile crops. */
+  function handleBlockRenders(message: Extract<FromWorker, { type: "blockRenders" }>) {
+    if (message.seq !== snippetSeq || !message.blocks.length) return;
+    const replaced = new Map<string, BlockRender>();
+    for (const { path, pages: snippetPages } of message.blocks) {
+      const crops: RenderCrop[] = [];
+      for (const page of snippetPages) {
+        const width = svgWidth(page.svg);
+        if (!width) continue;
+        const { svg, transparent } = withoutWhitePaper(page.svg);
+        const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+        snippetUrls.push(url);
+        for (const rect of page.rects) {
+          crops.push({ url, pageWidth: width, x: rect.x, y: rect.y, width: rect.width, height: rect.height, opaque: !transparent });
+        }
+      }
+      if (crops.length) replaced.set(path.join("."), { path, crops });
+    }
+    const kept = blockRenders.value.filter((render) => !replaced.has(render.path.join(".")));
+    blockRenders.value = [...kept, ...replaced.values()];
   }
 
   function handleRendered(message: RenderedMessage): boolean {
@@ -252,6 +346,9 @@ export function useEngineClient(): EngineClient {
     source.value = message.source;
     pending.value = message.pending;
     millis.value = message.millis;
+    settled = message.ok && message.pending === 0;
+    // A page with errors gets no "regions": show it as it is.
+    if (!message.ok) looksReady.value = true;
     if (!message.ok) filesRead.value = null;
     else if (message.pending === 0) filesRead.value = new Set(message.filesRead);
     status.value =
@@ -261,7 +358,43 @@ export function useEngineClient(): EngineClient {
     return true;
   }
 
+  function takeLooks(): PageLooks | undefined {
+    if (!pages.value.length && !blockRenders.value.length) return undefined;
+    const looks: PageLooks = {
+      pages: pages.value,
+      headingLooks: headingLooks.value,
+      bodyStyle: bodyStyle.value,
+      references: renderedReferences.value,
+      blockRenders: blockRenders.value,
+      images: pageImages,
+      snippetUrls,
+    };
+    // Theirs now: `clear` and later compiles mustn't revoke them.
+    pageImages = new Map();
+    snippetUrls = [];
+    return looks;
+  }
+
+  function restoreLooks(looks: PageLooks) {
+    pages.value = looks.pages;
+    pageCache = new Map(looks.pages.map((page) => [page.key, page.svg]));
+    headingLooks.value = looks.headingLooks;
+    bodyStyle.value = looks.bodyStyle;
+    renderedReferences.value = looks.references;
+    blockRenders.value = looks.blockRenders;
+    for (const [key, image] of looks.images) pageImages.set(key, image);
+    snippetUrls.push(...looks.snippetUrls);
+    looksReady.value = true;
+  }
+
+  function disposeLooks(looks: PageLooks) {
+    for (const { url } of looks.images.values()) URL.revokeObjectURL(url);
+    for (const url of looks.snippetUrls) URL.revokeObjectURL(url);
+  }
+
   function clear() {
+    retireSnippets();
+    looksReady.value = false;
     pages.value = [];
     diagnostics.value = [];
     source.value = "";
@@ -272,6 +405,8 @@ export function useEngineClient(): EngineClient {
 
   function close() {
     clearTimeout(timer);
+    clearTimeout(snippetTimer);
+    for (const url of snippetUrls) URL.revokeObjectURL(url);
     for (const { url } of pageImages.values()) URL.revokeObjectURL(url);
     pageImages.clear();
     for (const resolve of parses.values()) resolve(null);
@@ -291,6 +426,12 @@ export function useEngineClient(): EngineClient {
     highlight,
     serialize,
     scheduleRender,
+    scheduleBlockRenders,
+    flushRender,
+    takeLooks,
+    restoreLooks,
+    disposeLooks,
+    looksReady,
     handleRendered,
     clear,
     markReady: resolveBackend,

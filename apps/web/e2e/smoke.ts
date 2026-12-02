@@ -87,7 +87,7 @@ try {
     ids: [...el.querySelectorAll<HTMLElement>("[data-action]")].map((b) => b.dataset.action),
     separators: el.querySelectorAll("[role=separator]").length,
   }));
-  if (pageMenu.ids.join() !== "template-options,files,export-pdf,export-html,export-typst,delete" || pageMenu.separators !== 2) {
+  if (pageMenu.ids.join() !== "template-options,files,export-mycel,export-pdf,export-html,export-typst,delete" || pageMenu.separators !== 2) {
     throw new Error(`unexpected page menu: ${JSON.stringify(pageMenu)}`);
   }
   await page.keyboard.press("Escape");
@@ -1151,6 +1151,23 @@ try {
   const pagesAfter = await page.$$eval(".page-link", (links) => links.length);
   if (pagesAfter !== pagesBefore + 1) throw new Error(`the zip import didn't make one new page (${pagesBefore} → ${pagesAfter})`);
   console.log("importing the exported zip works (round trip)");
+
+  // Export .mycel: one file with main.typ, the page's files and a manifest;
+  // importing it gives the page back with the same files.
+  await pageAction("export-mycel");
+  const mycelPath = join(downloads, "Field notes.mycel");
+  for (let i = 0; i < 50 && !existsSync(mycelPath); i++) await new Promise((r) => setTimeout(r, 100));
+  const bundle = unzipSync(readFileSync(mycelPath));
+  const bundleEntries = Object.keys(bundle).sort();
+  const manifest = JSON.parse(new TextDecoder().decode(bundle["mycel.json"])) as { format: string; main: string };
+  if (!bundleEntries.includes("main.typ") || manifest.format !== "mycel" || manifest.main !== "main.typ" || bundleEntries.length !== 7) {
+    throw new Error(`unexpected .mycel contents: ${bundleEntries.join(", ")} / ${JSON.stringify(manifest)}`);
+  }
+  const [mycelChooser] = await Promise.all([page.waitForFileChooser(), importAction("files")]);
+  await mycelChooser.accept([mycelPath]);
+  await page.waitForFunction(() => document.querySelector(".announcer")?.textContent === "Imported Field notes with 5 files", { timeout: 10_000 });
+  await compiled('#image("assets/picked.png")', "imported .mycel");
+  console.log(`.mycel export and import work (${bundleEntries.length} entries, manifest, same 5 files back)`);
 
   // Drop a .typ file and its image on the sidebar: another new page.
   await page.$eval(

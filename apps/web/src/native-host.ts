@@ -49,6 +49,13 @@ export function nativeCore(engine: number): EngineCore {
     jumpFromClick: (page, x, y) => call("engine_jump_from_click", { page, x, y }),
     jumpFromCursor: (path, offset) => call("engine_jump_from_cursor", { path, offset }),
     regions: (path, ranges, pad) => call("engine_regions", { path, ranges, pad }),
+    usedPackages: () => call("engine_used_packages"),
+    packagePaths: (spec) => call("engine_package_paths", { spec }),
+    packageFile: (spec, path) =>
+      call<ArrayBuffer>("engine_package_file", { spec, path }).then(
+        (data) => new Uint8Array(data),
+        () => undefined,
+      ),
     renderSnippet: (main, path, source, start, end, pad) =>
       call("engine_render_snippet", { main, path, source, start, end, pad }),
     texts: (path, ranges) => call("engine_texts", { path, ranges }),

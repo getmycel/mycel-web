@@ -3,11 +3,11 @@
  * New from template: a modal gallery with the workspace's own templates
  * ("My templates", uploaded as packages) above Typst Universe's, and a
  * search field over both. Choosing one starts a new page from its starter.
+ * Uploading and removing My templates happens in the Library (`manage`
+ * asks the parent to open it).
  */
 import type { TemplateEntry } from "@mycel/engine";
 import { computed, reactive, ref, useId } from "vue";
-import { pickFiles } from "../../utils/pickFiles";
-import { type ImportEntry, entriesFromFiles } from "../../utils/projectFiles";
 
 /** A package in the workspace's library, as the gallery shows it. */
 export interface MyTemplate {
@@ -27,10 +27,8 @@ const props = defineProps<{
   /** When the catalog was saved, if it's the offline copy. */
   savedAt: number | undefined;
   mine: readonly MyTemplate[];
-  /** Store an uploaded package; resolves with a message for the user, rejects with what went wrong. */
-  upload: (entries: ImportEntry[]) => Promise<string>;
 }>();
-const emit = defineEmits<{ open: []; choose: [spec: string]; remove: [spec: string] }>();
+const emit = defineEmits<{ open: []; choose: [spec: string]; manage: [] }>();
 
 /** Enough cards to browse without building ~900 at once; search narrows the rest. */
 const LIMIT = 120;
@@ -51,28 +49,6 @@ const mineShown = computed(() => {
   const words = query.value.toLowerCase().split(/\s+/).filter(Boolean);
   return props.mine.filter((t) => words.every((w) => `${t.name} ${t.description}`.toLowerCase().includes(w)));
 });
-/** The last upload's outcome, shown in the dialog (the app's live region is outside the modal). */
-const uploadStatus = ref<{ text: string; error: boolean }>();
-const uploading = ref(false);
-
-async function upload(kind: "folder" | "zip") {
-  const files = await pickFiles(kind === "folder" ? { directory: true } : { accept: ".zip" });
-  if (!files.length) return;
-  uploading.value = true;
-  uploadStatus.value = { text: "Uploading…", error: false };
-  try {
-    uploadStatus.value = { text: await props.upload(entriesFromFiles(files)), error: false };
-  } catch (error) {
-    uploadStatus.value = { text: `Couldn't upload: ${error instanceof Error ? error.message : String(error)}`, error: true };
-  } finally {
-    uploading.value = false;
-  }
-}
-
-function remove(template: MyTemplate) {
-  emit("remove", template.spec);
-  uploadStatus.value = { text: `Removed ${template.name} ${template.version}. Pages that use it keep their content.`, error: false };
-}
 const savedOn = computed(() =>
   props.savedAt === undefined ? undefined : new Date(props.savedAt).toLocaleDateString(undefined, { dateStyle: "medium" }),
 );
@@ -80,9 +56,14 @@ const savedOn = computed(() =>
 const brokenThumbnails = reactive(new Set<string>());
 
 function open() {
-  uploadStatus.value = undefined;
   emit("open");
   dialog.value?.showModal();
+}
+
+/** Close the gallery and ask for the Library's Templates tab. */
+function manage() {
+  dialog.value?.close();
+  emit("manage");
 }
 
 function choose(template: { spec: string }) {
@@ -132,23 +113,20 @@ defineExpose({ open });
     <section class="my-templates flex flex-col gap-2" :aria-labelledby="`${id}-mine`">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 :id="`${id}-mine`" class="m-0 text-base">My templates</h2>
-        <div class="flex gap-2">
-          <button type="button" class="gallery-upload-folder min-h-target cursor-pointer rounded-md border border-line bg-transparent px-3 text-ink [font:inherit] hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-60" :disabled="uploading" @click="upload('folder')">Upload folder…</button>
-          <button type="button" class="gallery-upload-zip min-h-target cursor-pointer rounded-md border border-line bg-transparent px-3 text-ink [font:inherit] hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-60" :disabled="uploading" @click="upload('zip')">Upload .zip…</button>
-        </div>
+        <button
+          type="button"
+          class="gallery-manage min-h-target cursor-pointer rounded-md border border-line bg-transparent px-3 text-ink [font:inherit] hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          @click="manage"
+        >
+          Manage in Library…
+        </button>
       </div>
-      <p
-        v-if="uploadStatus"
-        role="status"
-        class="gallery-upload-status m-0 text-[0.85rem]"
-        :class="uploadStatus.error ? 'text-danger' : 'text-muted'"
-      >{{ uploadStatus.text }}</p>
       <p v-if="!props.mine.length" class="m-0 text-[0.85rem] text-muted">
-        Upload a Typst package (a folder or .zip with a <code>typst.toml</code>) to use it here and in every page as
-        <code>@local/name:version</code>.
+        No templates of your own yet. Upload a Typst package (a folder or .zip with a <code>typst.toml</code>) in the
+        Library to use it here and in every page as <code>@local/name:version</code>.
       </p>
       <ul v-else class="gallery-grid m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] content-start gap-3 p-0">
-        <li v-for="t in mineShown" :key="t.spec" class="flex flex-col gap-1">
+        <li v-for="t in mineShown" :key="t.spec">
           <button
             type="button"
             class="gallery-card flex h-full w-full cursor-pointer flex-col items-start gap-1 rounded-lg border border-line bg-canvas p-2 text-start text-ink [font:inherit] hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default disabled:hover:border-line"
@@ -175,12 +153,6 @@ defineExpose({ open });
               t.isTemplate ? t.description : `A package without a starter: use it with #import "${t.spec}"`
             }}</span>
           </button>
-          <button
-            type="button"
-            class="gallery-remove min-h-target cursor-pointer self-start rounded-md border-0 bg-transparent px-1 text-[0.85rem] text-muted underline [font:inherit] hover:text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-            :aria-label="`Remove ${t.name} ${t.version} from My templates`"
-            @click="remove(t)"
-          >Remove</button>
         </li>
       </ul>
     </section>

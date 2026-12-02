@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Global dialogs: template gallery, template options, delete confirmation, page files, fonts and shortcut help. */
+/** Global dialogs: template gallery, template options, delete confirmation, page files, the Library (templates, fonts, plugins) and shortcut help. */
 import type { TemplateAttr } from "@mycel/editor";
 import type { FunctionInfo, TemplateEntry } from "@mycel/engine";
 import type { LibraryFont, PageMeta } from "@mycel/store";
@@ -9,9 +9,8 @@ import TemplateOptions from "../templates/TemplateOptions.vue";
 import ConfirmDialog from "../ui/ConfirmDialog.vue";
 import type { PageFileEntry } from "../../composables/usePageFiles";
 import type { ImportEntry } from "../../utils/projectFiles";
-import FontsDialog from "./FontsDialog.vue";
+import LibraryDialog, { type LibraryTab } from "./LibraryDialog.vue";
 import PageFilesDialog from "./PageFilesDialog.vue";
-import PluginsDialog from "./PluginsDialog.vue";
 import ShortcutsDialog from "./ShortcutsDialog.vue";
 
 const props = defineProps<{
@@ -20,10 +19,10 @@ const props = defineProps<{
   catalogError: string | undefined;
   /** When the catalog was saved, if it's the offline copy. */
   catalogSavedAt: number | undefined;
-  /** The workspace's own templates (see `TemplateGallery`). */
+  /** The workspace's own templates: chosen in `TemplateGallery`, managed in the Library. */
   myTemplates: readonly MyTemplate[];
   uploadTemplate: (entries: ImportEntry[]) => Promise<string>;
-  /** The workspace's fonts and the families the open page lacks (see `FontsDialog`). */
+  /** The workspace's fonts and the families the open page lacks (see `LibraryDialog`). */
   fonts: readonly LibraryFont[];
   missingFonts: readonly string[];
   addFonts: (files: File[]) => Promise<string>;
@@ -52,8 +51,7 @@ const optionsDialog = useTemplateRef<InstanceType<typeof TemplateOptions>>("opti
 const deleteDialog = useTemplateRef<InstanceType<typeof ConfirmDialog>>("deleteDialog");
 const shortcutsDialog = useTemplateRef<InstanceType<typeof ShortcutsDialog>>("shortcutsDialog");
 const filesDialog = useTemplateRef<InstanceType<typeof PageFilesDialog>>("filesDialog");
-const fontsDialog = useTemplateRef<InstanceType<typeof FontsDialog>>("fontsDialog");
-const pluginsDialog = useTemplateRef<InstanceType<typeof PluginsDialog>>("pluginsDialog");
+const libraryDialog = useTemplateRef<InstanceType<typeof LibraryDialog>>("libraryDialog");
 const deleting = ref<PageMeta>();
 
 /** Descendants of the page being deleted, plus the page itself. */
@@ -94,15 +92,20 @@ function openFiles() {
   filesDialog.value?.open();
 }
 
+/** The Library on `tab`, or on the tab used last. */
+function openLibrary(tab?: LibraryTab) {
+  void libraryDialog.value?.open(tab);
+}
+
 function openFonts() {
-  fontsDialog.value?.open();
+  openLibrary("fonts");
 }
 
 function openPlugins() {
-  pluginsDialog.value?.open();
+  openLibrary("plugins");
 }
 
-defineExpose({ openGallery, openOptions, openShortcuts, openFiles, openFonts, openPlugins, confirmDelete });
+defineExpose({ openGallery, openOptions, openShortcuts, openFiles, openLibrary, openFonts, openPlugins, confirmDelete });
 </script>
 
 <template>
@@ -112,10 +115,9 @@ defineExpose({ openGallery, openOptions, openShortcuts, openFiles, openFonts, op
     :error="props.catalogError"
     :saved-at="props.catalogSavedAt"
     :mine="props.myTemplates"
-    :upload="props.uploadTemplate"
     @open="emit('loadCatalog')"
     @choose="(spec) => emit('choose', spec)"
-    @remove="(spec) => emit('removeTemplate', spec)"
+    @manage="openLibrary('templates')"
   />
   <TemplateOptions
     ref="optionsDialog"
@@ -148,13 +150,15 @@ defineExpose({ openGallery, openOptions, openShortcuts, openFiles, openFonts, op
     @add="(files) => emit('addFiles', files)"
     @download="(path) => emit('downloadFile', path)"
   />
-  <FontsDialog
-    ref="fontsDialog"
+  <LibraryDialog
+    ref="libraryDialog"
+    :my-templates="props.myTemplates"
+    :upload-template="props.uploadTemplate"
     :fonts="props.fonts"
-    :missing="props.missingFonts"
-    :add="props.addFonts"
-    @remove="(key) => emit('removeFont', key)"
+    :missing-fonts="props.missingFonts"
+    :add-fonts="props.addFonts"
+    @remove-template="(spec) => emit('removeTemplate', spec)"
+    @remove-font="(key) => emit('removeFont', key)"
   />
   <ShortcutsDialog ref="shortcutsDialog" />
-  <PluginsDialog ref="pluginsDialog" />
 </template>

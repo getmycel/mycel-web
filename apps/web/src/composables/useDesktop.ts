@@ -28,6 +28,8 @@ export interface LinkedFile {
 export interface DesktopOptions {
   /** The focused pane (its document, files and source); none while starting. */
   pane(): PaneHandle | undefined;
+  /** Every open pane (closing the window checks all of their pages). */
+  panes(): PaneHandle[];
   workspace: WorkspaceState;
   /** Open the workspace and its library, for files handed over early. */
   ready(): Promise<void>;
@@ -274,6 +276,24 @@ export function useDesktop(options: DesktopOptions): Desktop {
     return (await m.saveBytes(name, data)) !== null;
   }
 
+  /** Every open page (in any pane) whose source differs from its linked file. */
+  async function unsavedPages(m: Glue): Promise<{ title: string; file: string }[]> {
+    const seen = new Set<string>();
+    const unsaved: { title: string; file: string }[] = [];
+    for (const pane of options.panes()) {
+      const id = pane.documents.pageId.value;
+      const source = pane.engine.source.value;
+      // Before the first render `source` is empty: not a difference.
+      if (!id || seen.has(id) || source === "") continue;
+      seen.add(id);
+      const found = id === pageId() ? link.value : await m.getLink(id).catch(() => null);
+      if (!found || source === found.saved) continue;
+      const title = options.workspace.pageList.value.find((page) => page.id === id)?.title;
+      unsaved.push({ title: title || "Untitled", file: basename(found.path) });
+    }
+    return unsaved;
+  }
+
   // The menu bar and files handed over by the OS or a second launch.
   if (glue) {
     void glue
@@ -289,15 +309,15 @@ export function useDesktop(options: DesktopOptions): Desktop {
         // The page lives in the store either way; this is about the file.
         // `window.confirm` is never shown in WebKitGTK, so ask natively.
         unlistenClose = await m.onCloseRequested(async () => {
-          if (!dirty.value) return true;
-          const title = currentPage()?.title || "This page";
-          const file = basename(link.value?.path ?? "its file");
           try {
-            return await m.confirm(
-              `${title} has changes that aren't saved to ${file}. Close anyway?`,
-              "Close",
-              "Unsaved changes",
-            );
+            const unsaved = await unsavedPages(m);
+            if (unsaved.length === 0) return true;
+            const text =
+              unsaved.length === 1
+                ? `${unsaved[0]!.title} has changes that aren't saved to ${unsaved[0]!.file}.`
+                : `${unsaved.length} pages have changes that aren't saved to their files: ` +
+                  `${unsaved.map((page) => `${page.title} (${page.file})`).join(", ")}.`;
+            return await m.confirm(`${text} Close anyway?`, "Close", "Unsaved changes");
           } catch (error) {
             options.notify(`Couldn't ask before closing: ${message(error)}`);
             return false;

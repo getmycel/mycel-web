@@ -229,6 +229,7 @@ provide(WorkspaceContextKey, {
 
 const desktop = useDesktop({
   pane: () => focusedPane.value,
+  panes: () => [...handles.value.values()],
   workspace,
   ready,
   serialize: async () => {

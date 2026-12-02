@@ -60,6 +60,7 @@ export function nativeCore(engine: number): EngineCore {
         () => undefined,
       ),
     pdf: () => call<ArrayBuffer>("engine_pdf").then((data) => new Uint8Array(data)),
+    html: () => call("engine_html"),
     blocksToTypst: (doc) => invoke("engine_blocks_to_typst", { doc }),
     typstToBlocks: (source) => invoke("engine_typst_to_blocks", { source }),
     highlight: (source, math) => invoke("engine_highlight", { source, math }),

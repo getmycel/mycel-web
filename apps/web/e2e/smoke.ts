@@ -87,7 +87,7 @@ try {
     ids: [...el.querySelectorAll<HTMLElement>("[data-action]")].map((b) => b.dataset.action),
     separators: el.querySelectorAll("[role=separator]").length,
   }));
-  if (pageMenu.ids.join() !== "template-options,files,export-pdf,export-typst,delete" || pageMenu.separators !== 2) {
+  if (pageMenu.ids.join() !== "template-options,files,export-pdf,export-html,export-typst,delete" || pageMenu.separators !== 2) {
     throw new Error(`unexpected page menu: ${JSON.stringify(pageMenu)}`);
   }
   await page.keyboard.press("Escape");
@@ -457,6 +457,20 @@ try {
   const pdfHead = readFileSync(pdfPath).subarray(0, 4).toString();
   if (pdfHead !== "%PDF") throw new Error(`downloaded file isn't a PDF: ${pdfHead}`);
   console.log(`PDF export works (${pdfName()}, ${await status()})`);
+
+  // HTML export compiles for Typst's HTML target and adds a stylesheet.
+  await pageAction("export-html");
+  await page.waitForFunction(
+    () => /^Exported (HTML|.*\.html)/.test(document.querySelector(".status")?.textContent ?? ""),
+    { timeout: 15_000 },
+  );
+  const htmlName = () => readdirSync(downloads).find((f) => f.endsWith(".html"));
+  for (let i = 0; i < 50 && !htmlName(); i++) await new Promise((r) => setTimeout(r, 100));
+  const exported = readFileSync(join(downloads, htmlName() ?? "missing.html"), "utf8");
+  // The sample's template restyles its headings into plain text, so check for MathML.
+  if (!exported.startsWith("<!DOCTYPE html>") || !exported.includes("max-width: 46rem") || !exported.includes("<math"))
+    throw new Error(`exported HTML lacks a doctype, our stylesheet or MathML: ${exported.slice(0, 300)}`);
+  console.log(`HTML export works (${htmlName()}, ${Math.round(exported.length / 1024)} KB, ${await status()})`);
 
   // Template options: the form lists the template's named parameters; saving
   // rewrites `#show: ieee.with(..)`.

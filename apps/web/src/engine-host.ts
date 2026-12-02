@@ -343,6 +343,10 @@ export function createEngineHost(
         );
         return;
       }
+      if (message.type === "html") {
+        post({ type: "html", ...(await engine.html()) });
+        return;
+      }
       if (message.type === "pdf") {
         const bytes = new Uint8Array(await engine.pdf());
         post({ type: "pdf", bytes }, [bytes.buffer]);

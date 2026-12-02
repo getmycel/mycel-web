@@ -441,6 +441,9 @@ async function onMenuCommand(id: string) {
     case "export-pdf":
       pane?.engine.send({ type: "pdf" });
       break;
+    case "export-html":
+      pane?.engine.send({ type: "html" });
+      break;
     case "export-typst":
       if (editor) pane?.engine.send({ type: "typst", doc: editor.getJSON() as BlockDoc });
       break;

@@ -37,6 +37,7 @@ import { loadDocumentFonts } from "../../document-fonts";
 import type { FromWorker } from "../../protocol";
 import type { ViewMode } from "../../types";
 import { exportArchive, fileStem } from "../../utils/projectFiles";
+import { ignoredInHtml, withStyle } from "../../utils/htmlExport";
 import EditorPane from "../editor/EditorPane.vue";
 import FormatBubble from "../editor/FormatBubble.vue";
 import FrontMatter from "../editor/FrontMatter.vue";
@@ -313,6 +314,18 @@ async function onEngineMessage(message: FromWorker) {
     case "pdf":
       await context.saveExport(`${fileStem(page.value?.title)}.pdf`, message.bytes, "application/pdf");
       break;
+    case "html": {
+      if (message.html === null) {
+        const error = message.diagnostics.find((d) => d.severity === "error");
+        context.notify(`HTML export failed${error ? `: ${error.message}` : ""}`);
+        break;
+      }
+      const bytes = new TextEncoder().encode(withStyle(message.html));
+      await context.saveExport(`${fileStem(page.value?.title)}.html`, bytes, "text/html");
+      const ignored = ignoredInHtml(message.diagnostics);
+      if (ignored.length) context.notify(`Exported HTML without what it can't express: ${ignored.join(", ")}`);
+      break;
+    }
     case "jumped":
       void preview.follow(message);
       break;

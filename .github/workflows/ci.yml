@@ -1,0 +1,96 @@
+name: CI
+
+# Lint and tests on every pull request and on main. The release build lives in
+# desktop-release.yml; this one only checks.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust (clippy + tests)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      # The workspace includes the Tauri app, which links WebKitGTK.
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libfontconfig1-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      # Tauri's build checks that frontendDist exists; the real web build is the
+      # web job's business, so a placeholder is enough to compile.
+      - name: Placeholder web build
+        run: mkdir -p apps/web/dist && touch apps/web/dist/index.html
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -j 4 -- -D warnings
+
+      - name: Tests
+        run: cargo test --workspace -j 4
+
+  web:
+    name: Web (types, tests, e2e)
+    runs-on: ubuntu-24.04
+    env:
+      # The e2e scripts default to /usr/bin/chromium; the runner ships Chrome.
+      CHROMIUM: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      - name: WASM engine and fonts
+        run: |
+          bun run build:wasm
+          bun run fonts
+
+      - name: Unit tests (editor, engine, store, web)
+        run: bun run test
+
+      # `build` runs vue-tsc first.
+      - name: Web build, embed and desktop CSP e2e
+        working-directory: apps/web
+        run: |
+          bun run build
+          bun e2e/embed.ts
+          bun e2e/csp.ts
+
+      - name: OpenCloud app
+        working-directory: integrations/opencloud
+        run: |
+          bun install --frozen-lockfile
+          bun run check:types
+          bun run build
+          bun run test

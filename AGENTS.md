@@ -115,6 +115,13 @@ bun run offline                                              # production build 
 (cd apps/desktop-mobile && cargo tauri dev --release --config '{"build":{"devUrl":"http://localhost:5174/?selftest","beforeDevCommand":""}}')
 ```
 
+## CI
+
+`.github/workflows/ci.yml` runs on pull requests and pushes to `main`: a Rust job (clippy, tests)
+and a web job (WASM build, `bun run test`, the web build with vue-tsc, the embed and CSP e2e, and
+the OpenCloud app's types, build and e2e). `smoke` and `offline` need a dev or preview server and
+are not in CI; run them locally. A change to the commands above may need the same change there.
+
 ## Git
 
 - Remote: `git@github.com:getmycel/mycel.git` (GitHub org `getmycel`).

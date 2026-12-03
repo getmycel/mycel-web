@@ -241,6 +241,9 @@ export function createEngineHost(
 ): (message: ToWorker) => Promise<void> {
   /** Only the newest render request matters; older ones are skipped. */
   let latest = 0;
+  /** That newest render request, and the seq of the last render that finished compiling. */
+  let newestRender: Extract<ToWorker, { type: "render" }> | undefined;
+  let settled = 0;
   /** The render being compiled, so exports wait for it rather than use the one before. */
   let rendering: Promise<unknown> = Promise.resolve();
   /** The newest "blockRenders" request; older ones stop early. */
@@ -387,7 +390,7 @@ export function createEngineHost(
     post({ type: "blockRenders", seq: message.seq, blocks });
   }
 
-  return async (message) => {
+  const handle = async (message: ToWorker): Promise<void> => {
     if (message.type === "permissions") {
       // Synchronous, so the next render's fetches already see it.
       allowlist?.setGranted(message.hosts);
@@ -537,6 +540,7 @@ export function createEngineHost(
         return;
       }
       latest = message.seq;
+      newestRender = message;
       // Exports wait for this render, even before it reaches the compile.
       let finish!: () => void;
       rendering = new Promise<void>((resolve) => (finish = resolve));
@@ -563,7 +567,9 @@ export function createEngineHost(
         await engine.setMain(previewMain(message.shown?.main ?? message.doc));
         const includes = includeOrder(typstTexts);
         const started = performance.now();
+        let passes = 0;
         const compiling = engine.compileSettled((output) => {
+          passes += 1;
           if (message.seq !== latest) return;
           let pages: (string | null)[] = [];
           if (output.ok) {
@@ -627,6 +633,12 @@ export function createEngineHost(
           });
         });
         await compiling;
+        if (message.seq === latest) settled = message.seq;
+        else if (passes > 1 && settled === latest && newestRender) {
+          // Replaced while it fetched (fonts, packages): the newer render already
+          // finished without them, so nothing would show them. Compile it again.
+          void handle(newestRender);
+        }
       } finally {
         finish();
       }
@@ -634,4 +646,5 @@ export function createEngineHost(
       post({ type: "error", message: error instanceof Error ? error.message : String(error) });
     }
   };
+  return handle;
 }

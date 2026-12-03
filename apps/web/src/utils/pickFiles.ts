@@ -4,11 +4,21 @@
  * System Access pickers are Chromium-only). Call it from a user action
  * (click, Enter): browsers refuse to open the chooser otherwise.
  */
+import { isTauriMobile } from "../connect";
+
+/**
+ * Whether a folder can be picked. Not in the Android/iOS app, where Tauri's
+ * file chooser crashes the app on a folder request (see `isTauriMobile`):
+ * hide "folder" actions when this is false.
+ */
+export const canPickFolders = (): boolean => !isTauriMobile();
+
 export function pickFiles({
   accept = "",
   multiple = false,
   directory = false,
 }: { accept?: string; multiple?: boolean; directory?: boolean } = {}): Promise<File[]> {
+  if (directory && !canPickFolders()) return Promise.resolve([]);
   return new Promise((resolve) => {
     const input = document.createElement("input");
     input.type = "file";

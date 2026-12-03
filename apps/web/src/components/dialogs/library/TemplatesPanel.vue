@@ -6,7 +6,7 @@
  * chooses among them; uploading and removing happen here.
  */
 import { ref } from "vue";
-import { pickFiles } from "../../../utils/pickFiles";
+import { canPickFolders, pickFiles } from "../../../utils/pickFiles";
 import { type ImportEntry, entriesFromFiles } from "../../../utils/projectFiles";
 import type { MyTemplate } from "../../templates/TemplateGallery.vue";
 
@@ -20,6 +20,7 @@ const emit = defineEmits<{ remove: [spec: string] }>();
 /** The last action's outcome, shown in the panel (the app's live region is outside the modal). */
 const status = ref<{ text: string; error: boolean }>();
 const uploading = ref(false);
+const folders = canPickFolders();
 
 async function upload(kind: "folder" | "zip") {
   const files = await pickFiles(kind === "folder" ? { directory: true } : { accept: ".zip" });
@@ -48,6 +49,7 @@ function remove(template: MyTemplate) {
   </p>
   <div class="mb-3 flex flex-wrap gap-2">
     <button
+      v-if="folders"
       type="button"
       class="upload-folder min-h-target cursor-pointer rounded-md border border-line bg-transparent px-3 text-ink [font:inherit] hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-60"
       :disabled="uploading"

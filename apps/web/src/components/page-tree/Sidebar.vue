@@ -19,7 +19,7 @@ import {
   useTemplateRef,
   watch,
 } from "vue";
-import { pickFiles } from "../../utils/pickFiles";
+import { canPickFolders, pickFiles } from "../../utils/pickFiles";
 import { IMPORT_ACCEPT, type ImportEntry, entriesFromFiles } from "../../utils/projectFiles";
 import ActionMenu, { type MenuItem } from "../ui/ActionMenu.vue";
 import Icon from "../ui/Icon.vue";
@@ -31,7 +31,7 @@ const appBuild = __APP_BUILD__;
 
 const importItems: MenuItem[] = [
   { id: "files", label: "Typst file, .zip or files…" },
-  { id: "folder", label: "Folder…" },
+  ...(canPickFolders() ? [{ id: "folder", label: "Folder…" }] : []),
 ];
 
 /** The chooser opens within the menu click (browsers require a user action). */

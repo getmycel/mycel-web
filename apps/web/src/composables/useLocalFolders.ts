@@ -9,7 +9,7 @@
  * opened from disk), or a folder's id.
  */
 import { computed, shallowRef, watch, type ComputedRef, type ShallowRef } from "vue";
-import { isTauriDesktop } from "../connect";
+import { isTauriDesktop, isTauriMobile } from "../connect";
 import type { ProjectFile } from "../protocol";
 import type { ScannedProject } from "../utils/folderScan";
 import {
@@ -115,7 +115,9 @@ const nameOf = (path: string) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop(
 
 export function useLocalFolders(options: LocalFoldersOptions): LocalFolders {
   const desktop = isTauriDesktop();
-  const supported = desktop || canUseFolders();
+  // Newer Android WebViews have `showDirectoryPicker`, but in the Tauri app
+  // it goes through Tauri's file chooser, which crashes on folders.
+  const supported = desktop || (canUseFolders() && !isTauriMobile());
   const folders = shallowRef<readonly LocalFolder[]>(supported ? load<LocalFolder[]>(FOLDERS, []) : []);
   const remembered = load<Space>(SPACE, "mycel");
   const space = shallowRef<Space>(

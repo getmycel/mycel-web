@@ -40,6 +40,7 @@ import { loadDocumentFonts } from "../../document-fonts";
 import type { FromWorker } from "../../protocol";
 import type { ViewMode } from "../../types";
 import { exportArchive, exportBundle, fileStem } from "../../utils/projectFiles";
+import { pageThumbnail } from "../../utils/thumbnail";
 import { ignoredInHtml, withStyle } from "../../utils/htmlExport";
 import EditorPane from "../editor/EditorPane.vue";
 import FormatBubble from "../editor/FormatBubble.vue";
@@ -456,7 +457,13 @@ async function onEngineMessage(message: FromWorker) {
       // The document as it is now (the last compile may have been an older, error-free one).
       const doc = shown.mainDoc();
       if (!doc) break;
-      const file = exportBundle(page.value?.title, await engine.serialize(doc), await pageFiles.list(), message.packages);
+      const file = exportBundle(
+        page.value?.title,
+        await engine.serialize(doc),
+        await pageFiles.list(),
+        message.packages,
+        await pageThumbnail(engine.pages.value),
+      );
       await context.saveExport(file.name, file.bytes, file.type);
       break;
     }

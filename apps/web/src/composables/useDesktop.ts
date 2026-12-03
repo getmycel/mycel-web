@@ -13,6 +13,7 @@ import { computed, onBeforeUnmount, shallowRef, watch, watchEffect, type Compute
 import { isTauriDesktop } from "../connect";
 import type { ProjectFile } from "../protocol";
 import { exportBundle, fileStem, unpackBundle } from "../utils/projectFiles";
+import { pageThumbnail } from "../utils/thumbnail";
 import type { PaneHandle } from "../components/pane/context";
 import { filesEdited, markFilesSaved } from "./usePageFiles";
 import type { WorkspaceState } from "./useWorkspace";
@@ -111,9 +112,13 @@ export function useDesktop(options: DesktopOptions): Desktop {
 
   /** The page in `pane` as `.mycel` bytes: `source`, its files and the packages it uses. */
   async function bundleOf(pane: PaneHandle, source: string): Promise<Uint8Array> {
-    const [files, packages] = await Promise.all([pane.pageFiles.list(), pane.engine.requestPackages()]);
+    const [files, packages, thumbnail] = await Promise.all([
+      pane.pageFiles.list(),
+      pane.engine.requestPackages(),
+      pageThumbnail(pane.engine.pages.value),
+    ]);
     const title = options.workspace.get(pane.documents.pageId.value ?? "")?.title;
-    return exportBundle(title, source, files, packages).bytes;
+    return exportBundle(title, source, files, packages, thumbnail).bytes;
   }
 
   /** An opened file's document: a `.typ` with the files it refers to, or an unpacked `.mycel`. */

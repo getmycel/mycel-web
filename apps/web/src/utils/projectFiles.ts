@@ -4,7 +4,7 @@
  * does the storing and importing.
  */
 import { isProjectPath } from "@mycel/store";
-import { strToU8, unzipSync, zipSync } from "fflate";
+import { strToU8, unzipSync, type Zippable, zipSync } from "fflate";
 import type { ProjectFile } from "../protocol";
 
 /** Files bigger than this aren't kept with a page (a stray video in a folder). */
@@ -75,6 +75,10 @@ export async function expandZips(entries: readonly ImportEntry[]): Promise<Impor
 
 /** The manifest at the top of a `.mycel` file. */
 export const BUNDLE_MANIFEST = "mycel.json";
+/** A `.mycel` file's own folder: Mycel's data about the file, not the document's files. */
+const BUNDLE_OWN_DIR = ".mycel/";
+/** Where a `.mycel` file keeps its preview image (a PNG of page 1), when it has one. */
+export const BUNDLE_THUMBNAIL = `${BUNDLE_OWN_DIR}thumbnail.png`;
 
 /** A package to bundle, with its files relative to its own folder. */
 export interface BundledPackage {
@@ -94,16 +98,24 @@ export function bundledPackageDir(spec: string): string | undefined {
  * `packages/<namespace>/<name>/<version>/` (so `typst compile
  * --package-path packages main.typ` works offline after unzipping) and a
  * `mycel.json` manifest. Packages the page already carries aren't repeated.
+ * With `thumbnail` (a PNG of page 1, `pageThumbnail`), it is stored as
+ * `.mycel/thumbnail.png` and named in the manifest. `.mycel/` is Mycel's own
+ * folder: never the document's files, in either direction.
  */
 export function exportBundle(
   title: string | undefined,
   source: string,
   files: readonly ProjectFile[],
   packages: readonly BundledPackage[],
+  thumbnail?: Uint8Array,
 ): { name: string; type: string; bytes: Uint8Array<ArrayBuffer> } {
   const name = fileStem(title);
-  const entries: Record<string, Uint8Array> = { "main.typ": strToU8(source) };
-  for (const file of files) if (file.path !== "main.typ" && file.path !== BUNDLE_MANIFEST) entries[file.path] = file.data;
+  const entries: Zippable = { "main.typ": strToU8(source) };
+  for (const file of files) {
+    if (file.path !== "main.typ" && file.path !== BUNDLE_MANIFEST && !file.path.startsWith(BUNDLE_OWN_DIR)) {
+      entries[file.path] = file.data;
+    }
+  }
   const specs: string[] = [];
   for (const pkg of packages) {
     const dir = bundledPackageDir(pkg.spec);
@@ -112,7 +124,17 @@ export function exportBundle(
     if (Object.keys(entries).some((path) => path.startsWith(`${dir}/`))) continue;
     for (const file of pkg.files) entries[`${dir}/${file.path}`] = file.data;
   }
-  const manifest = { format: "mycel", version: 1, main: "main.typ", title: title ?? name, packages: specs };
+  // Stored, not deflated: a PNG barely shrinks, and readers (file-manager
+  // thumbnailers, a future Quick Look extension) then need no inflate.
+  if (thumbnail) entries[BUNDLE_THUMBNAIL] = [thumbnail, { level: 0 }];
+  const manifest = {
+    format: "mycel",
+    version: 1,
+    main: "main.typ",
+    title: title ?? name,
+    packages: specs,
+    ...(thumbnail ? { thumbnail: BUNDLE_THUMBNAIL } : {}),
+  };
   entries[BUNDLE_MANIFEST] = strToU8(`${JSON.stringify(manifest, null, 2)}\n`);
   return { name: `${name}.mycel`, type: "application/vnd.mycel+zip", bytes: zipSync(entries) as Uint8Array<ArrayBuffer> };
 }
@@ -134,7 +156,9 @@ export function unpackBundle(fileName: string, bytes: Uint8Array): { title: stri
   const main = typeof manifest.main === "string" && entries[manifest.main] ? manifest.main : "main.typ";
   const files: ProjectFile[] = [];
   for (const [path, data] of Object.entries(entries)) {
-    if (path === main || path === BUNDLE_MANIFEST || path.endsWith("/") || !isProjectPath(path)) continue;
+    if (path === main || path === BUNDLE_MANIFEST || path.startsWith(BUNDLE_OWN_DIR) || path.endsWith("/") || !isProjectPath(path)) {
+      continue;
+    }
     files.push({ path, data: data as Uint8Array<ArrayBuffer> });
   }
   return {

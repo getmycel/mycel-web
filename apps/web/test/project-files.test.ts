@@ -147,6 +147,26 @@ describe(".mycel files", () => {
     expect(unpacked.files.map((f) => f.path).sort()).toEqual(["fig.png", "packages/preview/demo/0.1.0/lib.typ", "packages/preview/demo/0.1.0/typst.toml"]);
   });
 
+  test("export_should_store_the_thumbnail_in_its_own_folder_and_name_it_in_the_manifest", () => {
+    const entries = unzipSync(exportBundle("T", "x", [{ path: "thumbnail.png", data: png }], [], new Uint8Array([1, 2, 3])).bytes);
+    expect([...entries[".mycel/thumbnail.png"]!]).toEqual([1, 2, 3]);
+    // The page's own file of that name is kept: the thumbnail doesn't take its place.
+    expect([...entries["thumbnail.png"]!]).toEqual([...png]);
+    expect(JSON.parse(strFromU8(entries["mycel.json"]!)).thumbnail).toBe(".mycel/thumbnail.png");
+    // Stored, not deflated: the PNG's bytes appear as they are in the zip.
+    const bytes = exportBundle("T", "x", [], [], new Uint8Array([9, 8, 7, 6, 5, 4])).bytes;
+    expect(Buffer.from(bytes).includes(Buffer.from([9, 8, 7, 6, 5, 4]))).toBe(true);
+    expect(JSON.parse(strFromU8(unzipSync(exportBundle("T", "x", [], []).bytes)["mycel.json"]!)).thumbnail).toBeUndefined();
+  });
+
+  test("unpack_should_leave_out_the_thumbnail_and_export_should_not_carry_an_old_one", () => {
+    const bytes = exportBundle("T", "x", [{ path: "fig.png", data: png }], [], new Uint8Array([1]));
+    const unpacked = unpackBundle("T.mycel", bytes.bytes);
+    expect(unpacked.files.map((f) => f.path)).toEqual(["fig.png"]);
+    const stale = exportBundle("T", "x", [{ path: ".mycel/thumbnail.png", data: png }], []);
+    expect(unzipSync(stale.bytes)[".mycel/thumbnail.png"]).toBeUndefined();
+  });
+
   test("unpack_should_fall_back_to_main_typ_and_the_file_name", () => {
     const bytes = zipSync({ "main.typ": strToU8("Body"), "mycel.json": strToU8("not json") });
     expect(unpackBundle("notes.mycel", bytes)).toMatchObject({ title: "notes", source: "Body", files: [] });

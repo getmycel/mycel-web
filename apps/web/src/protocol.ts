@@ -19,6 +19,28 @@ export interface ProjectFile {
   data: Uint8Array<ArrayBuffer>;
 }
 
+/**
+ * A project file as the engine gets it: bytes, or the blocks of a chapter
+ * edited in the block editor, which the engine serializes itself.
+ */
+export type EngineFile = ProjectFile | { path: string; doc: BlockDoc };
+
+/**
+ * Which file the editor shows when it isn't the page's main document: a
+ * `.typ` chapter (project-relative `path`) edited as blocks. The render's
+ * `doc` is then that chapter, and `main` the page's main document.
+ */
+export interface ShownFile {
+  path: string;
+  main: BlockDoc;
+}
+
+/** What a render compiles: the document the editor shows, and which file it is. */
+export interface RenderInput {
+  doc: BlockDoc;
+  shown?: ShownFile;
+}
+
 export type ToWorker =
   | { type: "import"; source: string }
   /** Import pasted Typst source into blocks (answered with "parsed"; no page is made). */
@@ -31,12 +53,12 @@ export type ToWorker =
   | { type: "builtinPlugins" }
   /** Highlight Typst source for a source field (answered with "highlighted"); `math` for an equation's inside. */
   | { type: "highlight"; id: number; source: string; math: boolean }
-  | { type: "render"; seq: number; doc: BlockDoc }
+  | ({ type: "render"; seq: number } & RenderInput)
   /**
    * Render the rendered blocks (math, raw Typst, calls) that changed since
    * the last full compile, each on its own; answered with "blockRenders".
    */
-  | { type: "blockRenders"; seq: number; doc: BlockDoc }
+  | ({ type: "blockRenders"; seq: number } & RenderInput)
   /** A click on preview page `page` (zero-based) at `x`/`y` points. */
   | { type: "jump"; page: number; x: number; y: number }
   /**
@@ -62,7 +84,9 @@ export type ToWorker =
    * The open page's other project files (images, bibliographies, chapters),
    * replacing the previous page's. Later renders compile with them.
    */
-  | { type: "files"; files: ProjectFile[] }
+  | { type: "files"; files: EngineFile[] }
+  /** Add, replace (`file`) or remove (`file: null`) one project file at `path`. */
+  | { type: "file"; path: string; file: EngineFile | null }
   /**
    * The document as portable Typst, for "Export .typ" (answered with
    * "typst"). With `id`, the answer is a reply to a caller waiting for it
@@ -115,9 +139,18 @@ export type FromWorker =
        * `pending`.
        */
       filesRead: string[];
+      /**
+       * The page's `.typ` files the document includes, in reading order
+       * (depth first through `#include`s, each once; project paths).
+       */
+      includes: string[];
       diagnostics: Diagnostic[];
+      /** The main document's Typst source (what a save writes), whatever the editor shows. */
       source: string;
+      /** The shown file's blocks' spans (the main document's when no chapter is shown), in `shownFile`. */
       spans: BlockSpan[];
+      /** The shown file as an engine path (`/doc.typ` for the main document), where `spans` point. */
+      shownFile: string;
       /** Requests still being fetched (the preview shows placeholders). */
       pending: number;
       millis: number;
@@ -129,6 +162,12 @@ export type FromWorker =
   | {
       type: "jumped";
       jump: Jump | null;
+      /**
+       * The page file the click landed in when it is a block document other
+       * than the one the editor shows: `""` for the main document, else a
+       * chapter's project path. `null` when it is the shown one (or none).
+       */
+      file: string | null;
       path: number[] | null;
       /** The block's Typst source up to the clicked point, to place the caret. */
       prefix: string | null;

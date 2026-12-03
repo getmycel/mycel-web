@@ -28,7 +28,17 @@ import {
   unwrapContent,
 } from "@mycel/editor";
 import type { BlockDoc } from "@mycel/engine";
-import type { OpenPage } from "@mycel/store";
+import type * as Y from "yjs";
+
+/**
+ * What an editor edits: a page's main document (`OpenPage` fits: its
+ * fragment and attribute map) or a chapter's blocks (`attrs: null`; a
+ * chapter has no template and doesn't title the page).
+ */
+export interface EditorTarget {
+  fragment: Y.XmlFragment;
+  attrs: Y.Map<unknown> | null;
+}
 import { Extension } from "@tiptap/core";
 import Collaboration from "@tiptap/extension-collaboration";
 import { Editor } from "@tiptap/vue-3";
@@ -78,7 +88,7 @@ export interface EditorSession {
   slash: Ref<SlashMenuState | undefined>;
   slashPos: Ref<{ left: number; top: number }>;
   /** Build an editor on the page's Yjs fragments. */
-  create(page: OpenPage): Editor;
+  create(target: EditorTarget): Editor;
   destroy(): void;
   clearSlash(): void;
   startWithTitle(): void;
@@ -93,6 +103,8 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
   const slash = ref<SlashMenuState>();
   const slashPos = ref({ left: 0, top: 0 });
   let touchTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Whether the editor shows the main document, whose content gives the page its title. */
+  let titled = true;
 
   /**
    * The title comes from the template's `title`, else the first heading, else
@@ -123,7 +135,7 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
     const id = options.currentId.value;
     touchTimer = setTimeout(() => {
       if (id && editor.value && id === options.currentId.value)
-        options.touch(id, autoTitle());
+        options.touch(id, titled ? autoTitle() : undefined);
     }, 500);
   }
 
@@ -143,7 +155,8 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
     }
   }
 
-  function create(page: OpenPage): Editor {
+  function create(target: EditorTarget): Editor {
+    titled = target.attrs !== null;
     const imageItem = imageSlashItem(async () => {
       if (options.pickImages) return options.pickImages();
       const files = await pickFiles({ accept: "image/*", multiple: true });
@@ -153,8 +166,8 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
       extensions: [
         ...mycelExtensions({ history: false, resolveImage: options.resolveImage }),
         ImageFiles.configure({ onFiles: (files, pos) => void insertImageFiles(created, files, pos) }),
-        Collaboration.configure({ fragment: page.fragment }),
-        DocAttrsSync.configure({ map: page.attrs }),
+        Collaboration.configure({ fragment: target.fragment }),
+        DocAttrsSync.configure({ map: target.attrs }),
         RevealHighlight,
         BlockDiagnostics,
         BlockRenders,

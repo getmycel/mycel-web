@@ -12,6 +12,7 @@ import type { Library } from "../../composables/useLibrary";
 import type { OpenPages } from "../../composables/useOpenPages";
 import type { PageFiles } from "../../composables/usePageFiles";
 import type { PreviewJump } from "../../composables/usePreviewJump";
+import type { ShownFile } from "../../composables/useShownFile";
 import type { Plugins } from "../../composables/usePlugins";
 import type { TemplateCatalog } from "../../composables/useTemplateCatalog";
 import type { TemplateState } from "../../composables/useTemplateState";
@@ -29,6 +30,10 @@ export interface PaneHandle {
   preview: Pick<PreviewJump, "showCaret">;
   /** The open page's title as its content gives it (renaming to "" follows it again). */
   autoTitle(): string | undefined;
+  /** Which of the page's files the pane shows, and the page's main document whatever it is. */
+  shown: ShownFile;
+  /** Show the files rail and focus it (the page menu's "Files…"); a page without files offers to add some. */
+  revealFiles(): Promise<void>;
   /** Compile the pane's document again (after the library changed). */
   render(delay?: number): void;
   /** A brand-new page starts with an empty heading holding the caret. */

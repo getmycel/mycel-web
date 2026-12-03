@@ -7,7 +7,7 @@ import type { BlockRender, HeadingLooks, RenderCrop, RenderedReference } from "@
 import type { BlockDoc, Diagnostic, TextStyle } from "@mycel/engine";
 import { computed, shallowRef, type ComputedRef, type Ref } from "vue";
 import { connectEngine, type EngineConnection } from "../connect";
-import type { FromWorker, ToWorker } from "../protocol";
+import type { FromWorker, RenderInput, ToWorker } from "../protocol";
 import { withoutWhitePaper } from "../utils/pageSvg";
 import type { BundledPackage } from "../utils/projectFiles";
 
@@ -61,12 +61,12 @@ export interface EngineClient {
   /** Register the pane's message handler; later registrations replace earlier ones. */
   subscribe(handler: (message: FromWorker) => void | Promise<void>): void;
   /** Compile the document shortly after the caller stops changing it. */
-  scheduleRender(getDoc: () => BlockDoc | undefined, delay?: number): void;
+  scheduleRender(getInput: () => RenderInput | undefined, delay?: number): void;
   /**
    * Render the changed math, raw and call blocks on their own shortly after
    * the caller stops changing them, ahead of a deferred full compile.
    */
-  scheduleBlockRenders(getDoc: () => BlockDoc | undefined, delay?: number): void;
+  scheduleBlockRenders(getInput: () => RenderInput | undefined, delay?: number): void;
   /** Send a scheduled render now (before an export, or when the preview opens). */
   flushRender(): void;
   /** The packages the document uses, with their files, for a `.mycel` file (after any pending render). */
@@ -97,6 +97,12 @@ export interface EngineClient {
    * blocks by path.
    */
   clear(): void;
+  /**
+   * Forget what was found per block (renders, heading looks, references),
+   * keeping the preview: the editor switched between the page's main
+   * document and a chapter, so block paths mean other blocks now.
+   */
+  forgetBlocks(): void;
   /** Resolve the promise first-run imports and benchmarks wait for. */
   markReady(backend: EngineBackend): void;
   close(): void;
@@ -112,6 +118,8 @@ export interface EngineClient {
    * which files it uses isn't known.
    */
   filesRead: Ref<ReadonlySet<string> | null>;
+  /** The page's `.typ` files the document includes, in reading order (the last compile's). */
+  includes: Ref<readonly string[]>;
   /**
    * The blocks the editor shows rendered, as crops of the newest successful
    * compile's pages (see `BlockRenders` in `@mycel/editor`).
@@ -141,6 +149,7 @@ export function useEngineClient(): EngineClient {
   const pending = shallowRef(0);
   const millis = shallowRef(0);
   const filesRead = shallowRef<ReadonlySet<string> | null>(null);
+  const includes = shallowRef<readonly string[]>([]);
   const blockRenders = shallowRef<readonly BlockRender[]>([]);
   const headingLooks = shallowRef<HeadingLooks>({ headings: [], bodySize: null });
   const renderedReferences = shallowRef<readonly RenderedReference[]>([]);
@@ -283,17 +292,17 @@ export function useEngineClient(): EngineClient {
   let seq = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** The scheduled render's document getter, so `flushRender` can send it early. */
-  let scheduled: (() => BlockDoc | undefined) | undefined;
+  let scheduled: (() => RenderInput | undefined) | undefined;
   function sendRender() {
     clearTimeout(timer);
-    const getDoc = scheduled;
+    const getInput = scheduled;
     scheduled = undefined;
-    const doc = getDoc?.();
-    if (doc) send({ type: "render", seq: ++seq, doc });
+    const input = getInput?.();
+    if (input) send({ type: "render", seq: ++seq, ...input });
   }
-  function scheduleRender(getDoc: () => BlockDoc | undefined, delay = 120) {
+  function scheduleRender(getInput: () => RenderInput | undefined, delay = 120) {
     clearTimeout(timer);
-    scheduled = getDoc;
+    scheduled = getInput;
     timer = setTimeout(sendRender, delay);
   }
   function flushRender() {
@@ -312,11 +321,11 @@ export function useEngineClient(): EngineClient {
 
   let snippetSeq = 0;
   let snippetTimer: ReturnType<typeof setTimeout> | undefined;
-  function scheduleBlockRenders(getDoc: () => BlockDoc | undefined, delay = 150) {
+  function scheduleBlockRenders(getInput: () => RenderInput | undefined, delay = 150) {
     clearTimeout(snippetTimer);
     snippetTimer = setTimeout(() => {
-      const doc = getDoc();
-      if (doc) send({ type: "blockRenders", seq: ++snippetSeq, doc });
+      const input = getInput();
+      if (input) send({ type: "blockRenders", seq: ++snippetSeq, ...input });
     }, delay);
   }
 
@@ -368,6 +377,7 @@ export function useEngineClient(): EngineClient {
     if (!message.ok) looksReady.value = true;
     if (!message.ok) filesRead.value = null;
     else if (message.pending === 0) filesRead.value = new Set(message.filesRead);
+    if (message.includes.join("\n") !== includes.value.join("\n")) includes.value = message.includes;
     status.value =
       message.pending > 0
         ? `Fetching ${message.pending}…`
@@ -409,15 +419,20 @@ export function useEngineClient(): EngineClient {
     for (const url of looks.snippetUrls) URL.revokeObjectURL(url);
   }
 
-  function clear() {
+  function forgetBlocks() {
     retireSnippets();
+    blockRenders.value = [];
+    headingLooks.value = { headings: [], bodySize: null };
+    renderedReferences.value = [];
+  }
+
+  function clear() {
+    forgetBlocks();
     looksReady.value = false;
     pages.value = [];
     diagnostics.value = [];
     source.value = "";
-    blockRenders.value = [];
-    headingLooks.value = { headings: [], bodySize: null };
-    renderedReferences.value = [];
+    includes.value = [];
   }
 
   function close() {
@@ -452,6 +467,7 @@ export function useEngineClient(): EngineClient {
     looksReady,
     handleRendered,
     clear,
+    forgetBlocks,
     markReady: resolveBackend,
     close,
     status,
@@ -461,6 +477,7 @@ export function useEngineClient(): EngineClient {
     pending,
     millis,
     filesRead,
+    includes,
     blockRenders,
     headingLooks,
     renderedReferences,

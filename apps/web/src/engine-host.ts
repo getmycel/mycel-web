@@ -23,7 +23,8 @@ import {
 import previewCheckboxes from "./preview-checkboxes.typ?raw";
 import { DEFAULT_ARGS_ATTR, defaultTemplateShow, defaultTemplateSource } from "./default-template";
 import type { TemplateAttr } from "@mycel/editor";
-import type { FromWorker, ProjectFile, ToWorker } from "./protocol";
+import type { EngineFile, FromWorker, ToWorker } from "./protocol";
+import { includeOrder } from "./utils/includes";
 import { pinLocalImports } from "./utils/packages";
 
 const CATALOG_CACHE = "mycel-catalog-v1";
@@ -224,6 +225,14 @@ function textRequests(doc: BlockDoc, spans: readonly BlockSpan[], source: Uint8A
   return { headings, references, body };
 }
 
+/** The engine path of the page's main document. */
+const DOC_PATH = "/doc.typ";
+
+/** The bytes before a serialized document's first block: its template import and show rule. */
+function preambleOf(source: Uint8Array, spans: readonly BlockSpan[]): Uint8Array {
+  return source.subarray(0, spans.reduce((min, span) => Math.min(min, span.start), source.length));
+}
+
 /** A message handler for `ready`, the engine once it is prepared. */
 export function createEngineHost(
   ready: Promise<MycelEngine>,
@@ -247,6 +256,8 @@ export function createEngineHost(
   let shownSpans: BlockSpan[] = [];
   /** The Typst source those spans point into, as UTF-8 (span offsets are byte offsets). */
   let shownSource = new Uint8Array();
+  /** The engine path of the file the editor shows: `/doc.typ`, or a chapter edited as blocks. */
+  let shownFile = DOC_PATH;
   /**
    * Keys of the pages the last posted successful render carried: the UI
    * keeps those SVGs, so a page with one of these keys is sent as `null`.
@@ -254,6 +265,37 @@ export function createEngineHost(
   let postedKeys = new Set<string>();
   /** The open page's project files in the engine (absolute paths). */
   let projectFiles = new Set<string>();
+  /** The text of every Typst file in the project, by engine path (for include order). */
+  const typstTexts = new Map<string, string>();
+  /**
+   * Block documents' serialized source and block spans, by engine path: the
+   * main document and chapters edited as blocks. A click in one of them that
+   * the editor doesn't show still finds its block.
+   */
+  const blockFiles = new Map<string, { source: Uint8Array; spans: BlockSpan[] }>();
+
+  /** Put one project file in the engine; a block chapter is serialized first. */
+  async function setEngineFile(engine: MycelEngine, file: EngineFile) {
+    const path = `/${file.path}`;
+    if ("doc" in file) {
+      const { source, spans } = await engine.blocksToTypst(file.doc);
+      const bytes = new TextEncoder().encode(source);
+      await engine.setFile(path, bytes);
+      typstTexts.set(path, source);
+      blockFiles.set(path, { source: bytes, spans });
+      return;
+    }
+    await engine.setFile(path, file.data);
+    blockFiles.delete(path);
+    if (path.toLowerCase().endsWith(".typ")) typstTexts.set(path, new TextDecoder().decode(file.data));
+    else typstTexts.delete(path);
+  }
+
+  async function removeEngineFile(engine: MycelEngine, path: string) {
+    await engine.removeFile(path);
+    typstTexts.delete(path);
+    blockFiles.delete(path);
+  }
   /**
    * The latest file update; renders wait for it. Messages are handled
    * concurrently, so without this a render sent right after "files" could
@@ -274,11 +316,21 @@ export function createEngineHost(
     }
   }
 
-  async function replaceFiles(engine: MycelEngine, files: readonly ProjectFile[]) {
+  async function replaceFiles(engine: MycelEngine, files: readonly EngineFile[]) {
     const next = new Set(files.map((file) => `/${file.path}`));
-    for (const path of projectFiles) if (!next.has(path)) await engine.removeFile(path);
-    for (const file of files) await engine.setFile(`/${file.path}`, file.data);
+    for (const path of projectFiles) if (!next.has(path)) await removeEngineFile(engine, path);
+    for (const file of files) await setEngineFile(engine, file);
     projectFiles = next;
+  }
+
+  async function updateFile(engine: MycelEngine, path: string, file: EngineFile | null) {
+    const at = `/${path}`;
+    if (file) {
+      await setEngineFile(engine, { ...file, path });
+      projectFiles.add(at);
+    } else if (projectFiles.delete(at)) {
+      await removeEngineFile(engine, at);
+    }
   }
 
   /**
@@ -291,15 +343,26 @@ export function createEngineHost(
   async function renderSnippets(engine: MycelEngine, message: Extract<ToWorker, { type: "blockRenders" }>) {
     latestSnippets = message.seq;
     const { source, spans } = await engine.blocksToTypst(message.doc);
+    // A chapter's blocks render after the main document's preamble (the
+    // template's import and show rule), then the chapter's own.
+    const mainPreamble = message.shown
+      ? await engine.blocksToTypst(message.shown.main).then((main) => {
+          const bytes = new TextEncoder().encode(main.source);
+          return preambleOf(bytes, main.spans);
+        })
+      : new Uint8Array();
     await filesSet;
     await librarySet;
     if (message.seq !== latestSnippets) return;
     const encoder = new TextEncoder();
     const decoder = new TextDecoder();
     const bytes = encoder.encode(source);
-    // What comes before the first block: the template's import and show rule.
-    const preamble = bytes.subarray(0, spans.reduce((min, span) => Math.min(min, span.start), bytes.length));
-    const main = previewMain(message.doc).replace('#include "/doc.typ"', `#include "${SNIPPET_PATH}"`);
+    const ownPreamble = preambleOf(bytes, spans);
+    const preamble = new Uint8Array(mainPreamble.length + ownPreamble.length + (mainPreamble.length ? 1 : 0));
+    preamble.set(mainPreamble);
+    if (mainPreamble.length) preamble[mainPreamble.length] = 10; // "\n"
+    preamble.set(ownPreamble, preamble.length - ownPreamble.length);
+    const main = previewMain(message.shown?.main ?? message.doc).replace(`#include "${DOC_PATH}"`, `#include "${SNIPPET_PATH}"`);
     const blocks: { path: number[]; pages: SnippetPage[] }[] = [];
     for (const block of renderedBlocks(message.doc, spans)) {
       const text = decoder.decode(bytes.subarray(block.start, block.end));
@@ -342,6 +405,14 @@ export function createEngineHost(
       const files = message.files;
       filesSet = filesSet.then(async () => replaceFiles(await ready, files)).catch((error) => {
         post({ type: "error", message: `Couldn't load the page's files: ${error instanceof Error ? error.message : String(error)}` });
+      });
+      return;
+    }
+    if (message.type === "file") {
+      // Chained like "files", after any whole-set update sent before it.
+      const { path, file } = message;
+      filesSet = filesSet.then(async () => updateFile(await ready, path, file)).catch((error) => {
+        post({ type: "error", message: `Couldn't update ${path}: ${error instanceof Error ? error.message : String(error)}` });
       });
       return;
     }
@@ -447,18 +518,21 @@ export function createEngineHost(
       }
       if (message.type === "jump") {
         const jump = await engine.jumpFromClick(message.page, message.x, message.y);
-        const span = jump?.type === "file" && jump.file === "/doc.typ" ? blockAt(shownSpans, jump.offset) : undefined;
+        const at = jump?.type === "file" ? jump.file : undefined;
+        // The shown file, another block document of the page, or a text file of the page.
+        const own = at === shownFile ? { source: shownSource, spans: shownSpans } : at ? blockFiles.get(at) : undefined;
+        const span = own && jump?.type === "file" ? blockAt(own.spans, jump.offset) : undefined;
         // Offsets are UTF-8 byte offsets (from Rust), not UTF-16 string indices.
         const prefix =
-          span && jump?.type === "file"
-            ? new TextDecoder().decode(shownSource.subarray(span.start, jump.offset))
-            : null;
-        post({ type: "jumped", jump, path: span?.path ?? null, prefix });
+          span && own && jump?.type === "file" ? new TextDecoder().decode(own.source.subarray(span.start, jump.offset)) : null;
+        const file =
+          !at || at === shownFile ? null : at === DOC_PATH ? "" : projectFiles.has(at) ? at.slice(1) : null;
+        post({ type: "jumped", jump, file, path: span?.path ?? null, prefix });
         return;
       }
       if (message.type === "cursor") {
         const offset = cursorOffset(shownSpans, shownSource, message.path, message.text);
-        const points = offset === undefined ? [] : await engine.jumpFromCursor("/doc.typ", offset);
+        const points = offset === undefined ? [] : await engine.jumpFromCursor(shownFile, offset);
         post({ type: "cursorJumped", points, reveal: message.reveal });
         return;
       }
@@ -468,38 +542,51 @@ export function createEngineHost(
       rendering = new Promise<void>((resolve) => (finish = resolve));
       try {
         const { source, spans } = await engine.blocksToTypst(message.doc);
+        // With a chapter shown, the main document is a file around it.
+        const target = message.shown ? `/${message.shown.path}` : DOC_PATH;
+        const main = message.shown ? await engine.blocksToTypst(message.shown.main) : undefined;
         await filesSet;
         await librarySet;
         if (message.seq !== latest) return;
         // The document stays portable Typst; preview-only niceties live in the
         // wrapping main file.
-        await engine.setFile("/doc.typ", new TextEncoder().encode(source));
-        await engine.setMain(previewMain(message.doc));
+        const encoded = new TextEncoder().encode(source);
+        await engine.setFile(target, encoded);
+        typstTexts.set(target, source);
+        blockFiles.set(target, { source: encoded, spans });
+        if (main) {
+          const mainBytes = new TextEncoder().encode(main.source);
+          await engine.setFile(DOC_PATH, mainBytes);
+          typstTexts.set(DOC_PATH, main.source);
+          blockFiles.set(DOC_PATH, { source: mainBytes, spans: main.spans });
+        }
+        await engine.setMain(previewMain(message.shown?.main ?? message.doc));
+        const includes = includeOrder(typstTexts);
         const started = performance.now();
         const compiling = engine.compileSettled((output) => {
           if (message.seq !== latest) return;
           let pages: (string | null)[] = [];
           if (output.ok) {
             shownSpans = spans;
-            shownSource = new TextEncoder().encode(source);
+            shownSource = encoded;
+            shownFile = target;
             pages = output.pages.map((svg, i) => (postedKeys.has(output.pageKeys[i]) ? null : svg));
             postedKeys = new Set(output.pageKeys);
           }
           if (output.ok) {
             const blocks = renderedBlocks(message.doc, spans);
-            const encoded = new TextEncoder().encode(source);
             const decoder = new TextDecoder();
             fullyRendered = new Set(blocks.map((b) => decoder.decode(encoded.subarray(b.start, b.end))));
             const pageKeys = output.pageKeys;
-            const wanted = textRequests(message.doc, spans, new TextEncoder().encode(source));
+            const wanted = textRequests(message.doc, spans, encoded);
             const textRanges = [
               ...wanted.headings.map((h) => [h.start, h.end] as const),
               ...wanted.references.map((r) => r.range),
               ...(wanted.body ? [[wanted.body.start, wanted.body.end] as const] : []),
             ];
             void Promise.all([
-              engine.regions("/doc.typ", blocks.map((b) => [b.start, b.end] as const), REGION_PAD),
-              engine.texts("/doc.typ", textRanges),
+              engine.regions(target, blocks.map((b) => [b.start, b.end] as const), REGION_PAD),
+              engine.texts(target, textRanges),
             ])
               .then(([rects, texts]) => {
                 const headingTexts = texts.slice(0, wanted.headings.length);
@@ -528,10 +615,13 @@ export function createEngineHost(
             ok: output.ok,
             pages,
             pageKeys: output.ok ? output.pageKeys : [],
-            filesRead: (output.filesRead ?? []).filter((path) => path !== "/doc.typ").map((path) => path.slice(1)),
+            filesRead: (output.filesRead ?? []).filter((path) => path !== DOC_PATH).map((path) => path.slice(1)),
+            includes,
             diagnostics: output.diagnostics,
-            source,
+            // The main document's, even with a chapter shown: saving compares it with the file.
+            source: main?.source ?? source,
             spans,
+            shownFile: target,
             pending: output.requests.length,
             millis: Math.round(performance.now() - started),
           });

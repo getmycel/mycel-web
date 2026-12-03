@@ -35,8 +35,9 @@ export const COMMANDS = {
   "export-mycel": { id: "export-mycel", label: "Export .mycel", scope: "page" },
   "close-file": { id: "close-file", label: "Close file", scope: "page", desktop: true },
   "show-in-folder": { id: "show-in-folder", label: "Show in folder", scope: "page", desktop: true },
-  "move-into-workspace": { id: "move-into-workspace", label: "Move into workspace", scope: "page", desktop: true },
+  "copy-into-workspace": { id: "copy-into-workspace", label: "Copy into workspace", scope: "page", desktop: true },
   "export-typst": { id: "export-typst", label: "Export .typ", scope: "page" },
+  "export-to-folder": { id: "export-to-folder", label: "Export to folder…", scope: "page" },
   save: { id: "save", label: "Save to file", scope: "page", keys: `${mod}S`, desktop: true },
   "save-as": { id: "save-as", label: "Save as…", scope: "page", keys: `${mod}${mac ? "⇧" : "Shift+"}S`, desktop: true },
   star: { id: "star", label: "Star", scope: "page" },
@@ -74,7 +75,7 @@ export function menuItems(groups: readonly (readonly CommandId[])[], hide: (comm
  */
 export const PAGE_MENU: readonly (readonly CommandId[])[] = [
   ["template-options", "files"],
-  ["export"],
+  ["export", "export-to-folder"],
   ["delete"],
 ];
 
@@ -84,8 +85,8 @@ export const PAGE_MENU: readonly (readonly CommandId[])[] = [
  */
 export const FILE_MENU: readonly (readonly CommandId[])[] = [
   ["template-options", "files"],
-  ["export"],
-  ["show-in-folder", "move-into-workspace"],
+  ["save", "export"],
+  ["show-in-folder", "copy-into-workspace"],
   ["close-file"],
 ];
 

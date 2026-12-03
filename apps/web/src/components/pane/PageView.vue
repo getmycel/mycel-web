@@ -20,7 +20,7 @@ import {
   setRenderedReferences,
 } from "@mycel/editor";
 import { type BlockDoc, type LocatedDiagnostic, locateDiagnostics } from "@mycel/engine";
-import { computed, inject, onBeforeUnmount, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, inject, nextTick, onBeforeUnmount, shallowRef, useTemplateRef, watch } from "vue";
 import type { ImageAttrs } from "@mycel/editor";
 import { pickFiles } from "../../utils/pickFiles";
 import { useBenchmark } from "../../composables/useBenchmark";
@@ -28,9 +28,12 @@ import { useDocumentOutline } from "../../composables/useDocumentOutline";
 import { useDocumentSession } from "../../composables/useDocumentSession";
 import { useEditorSession } from "../../composables/useEditorSession";
 import { type RenderedMessage, useEngineClient } from "../../composables/useEngineClient";
+import { useFilesRailPreference } from "../../composables/useFilesRailPreference";
 import { useFormatBubble } from "../../composables/useFormatBubble";
+import { layoutKind } from "../../composables/useLayoutKind";
 import { usePageFiles } from "../../composables/usePageFiles";
 import { usePreviewJump } from "../../composables/usePreviewJump";
+import { useShownFile } from "../../composables/useShownFile";
 import { useTemplateState } from "../../composables/useTemplateState";
 import { defaultTemplateEditorStyle } from "../../default-template";
 import { loadDocumentFonts } from "../../document-fonts";
@@ -46,6 +49,10 @@ import ImagePicker from "../editor/ImagePicker.vue";
 import SlashMenu from "../editor/SlashMenu.vue";
 import PreviewPane from "../preview/PreviewPane.vue";
 import Icon from "../ui/Icon.vue";
+import AssetFileView from "./AssetFileView.vue";
+import ChapterEditor from "./ChapterEditor.vue";
+import FilesRail from "./FilesRail.vue";
+import SourceFileView from "./SourceFileView.vue";
 import { WorkspaceContextKey } from "./context";
 
 const props = defineProps<{
@@ -83,12 +90,13 @@ const IDLE_RENDER_MS = 1_500;
  * page, changed files) compiles as asked.
  */
 function render(delay?: number) {
-  const getDoc = () => editor.value?.getJSON() as BlockDoc | undefined;
+  // The editor's document, and with a chapter shown, the main document around it.
+  const getInput = () => shown.renderInput();
   if (delay === undefined && mode.value === "edit") {
-    engine.scheduleBlockRenders(getDoc);
-    engine.scheduleRender(getDoc, IDLE_RENDER_MS);
+    engine.scheduleBlockRenders(getInput);
+    engine.scheduleRender(getInput, IDLE_RENDER_MS);
   } else {
-    engine.scheduleRender(getDoc, delay ?? 120);
+    engine.scheduleRender(getInput, delay ?? 120);
   }
 }
 // The preview needs the full compile now.
@@ -99,6 +107,7 @@ watch(mode, (next) => {
 const pageFiles = usePageFiles({
   send: engine.send,
   changed: () => render(0),
+  serialize: engine.serialize,
   workspace: () => workspace.workspace.value,
   inMemory: props.benchmark,
 });
@@ -162,7 +171,10 @@ const editorSession = useEditorSession({
     ...context.plugins.commands.value.map(({ spec, command }) => pluginCommandItem(spec, command)),
   ]),
   getTemplate: () => templates.template.value,
-  onTemplateSync: () => templates.sync(editor.value),
+  // A chapter has no template of its own: the page's stays as the main document set it.
+  onTemplateSync: () => {
+    if (shown.isMain.value) templates.sync(editor.value);
+  },
   render,
   touch: (id, title) => workspace.workspace.value?.touch(id, title),
   resolveImage: pageFiles.resolve,
@@ -192,6 +204,68 @@ const documents = useDocumentSession({
   notify,
 });
 const preview = usePreviewJump({ mode, editor, send: engine.send, notify, openPage: openLinkedPage });
+const shown = useShownFile({ documents, editor: editorSession, engine, pageFiles, render, notify });
+
+// ---- The files rail -----------------------------------------------------------
+
+/** Phones have no room beside the editor: the rail sits above it, folded until opened. */
+const railOnTop = layoutKind() === "mobile";
+const railFolded = useFilesRailPreference(railOnTop);
+const rail = useTemplateRef<InstanceType<typeof FilesRail>>("rail");
+
+/** The stacked chapters' editors in whole-document mode, by path. */
+const chapterEditors = new Map<string, InstanceType<typeof ChapterEditor>>();
+function chapterRef(path: string, el: unknown) {
+  if (el) chapterEditors.set(path, el as InstanceType<typeof ChapterEditor>);
+  else chapterEditors.delete(path);
+}
+/** Whether the page has chapters to stack (offered on the main document only). */
+const canShowWhole = computed(() => shown.isMain.value && engine.includes.value.length > 0);
+/** A page with no files besides its main document looks as it always did. */
+const hasFiles = computed(() => pageFiles.entries.value.length > 0);
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+async function addFiles(files: File[]) {
+  const paths = await pageFiles.addUploads(files);
+  notify(paths.length === 1 ? `Added ${paths[0]}` : `Added ${plural(paths.length, "file")}`);
+}
+
+async function removeFiles(paths: string[]) {
+  try {
+    // A deleted file can't stay in the editor.
+    const open = shown.path.value;
+    if (open !== null && paths.includes(open)) await shown.show(null);
+    await pageFiles.remove(paths);
+    notify(`Deleted ${paths.length === 1 ? paths[0] : plural(paths.length, "file")}`);
+  } catch (error) {
+    notify(`Couldn't delete the files: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+/** The file someone else deleted (another tab, a collaborator) goes back to the main document. */
+watch(pageFiles.entries, () => {
+  const at = shown.path.value;
+  const open = documents.page.value;
+  // While another page loads the entries are briefly empty, but this page still has its files.
+  if (at !== null && open && !open.sources.has(at) && !open.files.has(at)) void shown.show(null);
+});
+
+/**
+ * The page menu's "Files…": bring the rail forward and focus it. A page
+ * without files has no rail, so the command offers to add some.
+ */
+async function revealFiles() {
+  if (!hasFiles.value) {
+    const files = await pickFiles({ multiple: true });
+    if (files.length) await addFiles(files);
+    return;
+  }
+  // The rail belongs to the editor side, which a preview-only pane hides.
+  if (mode.value === "preview") mode.value = railOnTop ? "edit" : "split";
+  await nextTick();
+  await rail.value?.focus();
+}
 
 // ---- Links between pages ----------------------------------------------------
 
@@ -249,7 +323,7 @@ const previewErrors = computed(() => located.value.filter((d) => d.diagnostic.se
 
 /** Show the compile's diagnostics on their blocks in the editor. */
 function showDiagnostics(message: RenderedMessage) {
-  located.value = locateDiagnostics(message.diagnostics, message.spans);
+  located.value = locateDiagnostics(message.diagnostics, message.spans, message.shownFile);
   const ed = editor.value;
   if (!ed) return;
   // While packages or fonts are still arriving, errors may be transient.
@@ -264,11 +338,12 @@ function showDiagnostics(message: RenderedMessage) {
   );
 }
 
-// References: `@key` shows the cited work from the page's .bib files.
+// References: `@key` shows the cited work from the page's .bib files. A bibliography is
+// text edited in place, so its entries are read again after each compile as well.
 const citations = shallowRef<readonly ReferenceTarget[]>([]);
 watch(
-  () => pageFiles.entries.value.filter((file) => file.path.toLowerCase().endsWith(".bib")),
-  async (bibs) => {
+  () => [pageFiles.entries.value.filter((file) => file.path.toLowerCase().endsWith(".bib")), engine.filesRead.value] as const,
+  async ([bibs]) => {
     const decoder = new TextDecoder();
     const parsed = await Promise.all(
       bibs.map(async (file) => {
@@ -276,7 +351,9 @@ watch(
         return data ? parseBibtex(decoder.decode(data)) : [];
       }),
     );
-    citations.value = parsed.flat();
+    const next = parsed.flat();
+    // Most compiles leave the bibliography alone; the editor only hears about real changes.
+    if (JSON.stringify(next) !== JSON.stringify(citations.value)) citations.value = next;
   },
   { immediate: true },
 );
@@ -367,7 +444,7 @@ async function onEngineMessage(message: FromWorker) {
       break;
     case "bundle": {
       // The document as it is now (the last compile may have been an older, error-free one).
-      const doc = editor.value?.getJSON() as BlockDoc | undefined;
+      const doc = shown.mainDoc();
       if (!doc) break;
       const file = exportBundle(page.value?.title, await engine.serialize(doc), await pageFiles.list(), message.packages);
       await context.saveExport(file.name, file.bytes, file.type);
@@ -386,6 +463,13 @@ async function onEngineMessage(message: FromWorker) {
       break;
     }
     case "jumped":
+      // In the whole document a click in a chapter scrolls to it (the main editor follows its own blocks).
+      if (shown.whole.value && message.file) {
+        chapterEditors.get(message.file)?.focus();
+        break;
+      }
+      // A click in another file of the page shows that file first.
+      if (message.file !== null) await shown.show(message.file === "" ? null : message.file);
       void preview.follow(message);
       break;
     case "cursorJumped":
@@ -407,6 +491,8 @@ const unregister = context.register(props.paneKey, {
   pageFiles,
   preview,
   autoTitle: editorSession.autoTitle,
+  shown,
+  revealFiles,
   render,
   startWithTitle: editorSession.startWithTitle,
 });
@@ -466,29 +552,112 @@ const title = computed(() => page.value?.title || "Untitled");
       ]"
       :data-mode="mode"
     >
-      <EditorPane
-        :class="{ 'opacity-0': !revealed }"
-        :editor="editor"
-        :source="engine.source.value"
-        :visible="mode !== 'preview'"
-        :document-style="documentLook.style"
-        :outline="numberedOutline"
-        @jump="preview.reveal"
+      <!-- The editor's side of the pane: the files rail and the shown file (hidden in preview-only mode). -->
+      <div
+        v-show="mode !== 'preview'"
+        class="editor-side grid min-h-0 min-w-0"
+        :class="hasFiles ? (railOnTop ? 'grid-rows-[auto_minmax(0,1fr)]' : 'grid-cols-[auto_minmax(0,1fr)]') : 'grid-cols-1'"
       >
-        <template #before>
-          <FrontMatter
-            v-if="templates.template.value && editor"
-            :template="templates.template.value"
-            :parse="engine.parse"
-            :serialize="engine.serialize"
-            @save="(args) => templates.saveArgs(args, editor)"
-            @open-options="context.openOptions()"
+        <FilesRail
+          v-if="hasFiles"
+          ref="rail"
+          v-model:folded="railFolded"
+          :entries="pageFiles.entries.value"
+          :includes="engine.includes.value"
+          :used="engine.filesRead.value"
+          :current="shown.path.value"
+          :top="railOnTop"
+          :read="pageFiles.read"
+          @show="(path) => shown.show(path)"
+          @add="addFiles"
+          @remove="removeFiles"
+        />
+        <div
+          class="editor-column grid min-h-0 min-w-0"
+          :class="shown.kind.value === 'blocks' || canShowWhole ? 'grid-rows-[auto_minmax(0,1fr)]' : 'grid-rows-[minmax(0,1fr)]'"
+        >
+          <div
+            v-if="canShowWhole"
+            class="whole-bar flex min-h-target min-w-0 items-center gap-2 border-b border-e border-line bg-surface ps-3 pe-1 text-sm"
+          >
+            <span class="min-w-0 flex-1 truncate text-muted">
+              <template v-if="shown.whole.value">Whole document · main.typ and {{ shown.chapters.value.length }} chapters</template>
+              <template v-else><span class="font-mono text-ink">main.typ</span></template>
+            </span>
+            <button
+              type="button"
+              class="whole-toggle min-h-target shrink-0 cursor-pointer rounded-md border border-line bg-transparent px-3 py-1 text-sm text-ink [font:inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              :aria-pressed="shown.whole.value"
+              @click="shown.setWhole(!shown.whole.value)"
+            >
+              {{ shown.whole.value ? "main.typ only" : "Whole document" }}
+            </button>
+          </div>
+          <div
+            v-if="shown.kind.value === 'blocks'"
+            class="chapter-bar flex min-h-target min-w-0 items-center gap-2 border-b border-e border-line bg-surface ps-3 pe-1 text-sm"
+          >
+            <span class="min-w-0 flex-1 truncate text-muted">
+              Chapter · <span class="font-mono text-ink">{{ shown.path.value }}</span>
+            </span>
+            <button
+              type="button"
+              class="back-to-main min-h-target shrink-0 cursor-pointer rounded-md border border-line bg-transparent px-3 py-1 text-sm text-ink [font:inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              @click="shown.show(null)"
+            >
+              Back to main.typ
+            </button>
+          </div>
+          <SourceFileView
+            v-if="shown.kind.value === 'text' && shown.text.value && shown.path.value"
+            :key="shown.path.value"
+            :path="shown.path.value"
+            :text="shown.text.value"
           />
-        </template>
-        <template #after>
-          <PageBacklinks :pages="linkedFrom" @open="documents.open" />
-        </template>
-      </EditorPane>
+          <AssetFileView
+            v-else-if="shown.kind.value === 'asset' && shown.path.value"
+            :key="shown.path.value"
+            :path="shown.path.value"
+            :resolve="pageFiles.resolve"
+            :read="pageFiles.read"
+          />
+          <EditorPane
+            v-else
+            :class="{ 'opacity-0': !revealed }"
+            :editor="editor"
+            :source="engine.source.value"
+            :visible="mode !== 'preview'"
+            :document-style="documentLook.style"
+            :outline="numberedOutline"
+            @jump="preview.reveal"
+          >
+            <template #before>
+              <FrontMatter
+                v-if="templates.template.value && editor && shown.isMain.value"
+                :template="templates.template.value"
+                :parse="engine.parse"
+                :serialize="engine.serialize"
+                @save="(args) => templates.saveArgs(args, editor)"
+                @open-options="context.openOptions()"
+              />
+            </template>
+            <template #after>
+              <template v-if="shown.whole.value && shown.isMain.value">
+                <ChapterEditor
+                  v-for="chapter in shown.chapters.value"
+                  :key="chapter.path"
+                  :ref="(el) => chapterRef(chapter.path, el)"
+                  :path="chapter.path"
+                  :fragment="chapter.fragment"
+                  :resolve-image="pageFiles.resolve"
+                  @open="(path) => shown.show(path)"
+                />
+              </template>
+              <PageBacklinks :pages="linkedFrom" @open="documents.open" />
+            </template>
+          </EditorPane>
+        </div>
+      </div>
 
       <!-- Clicking a page jumps to its block; keyboard users have the editor itself. -->
       <PreviewPane

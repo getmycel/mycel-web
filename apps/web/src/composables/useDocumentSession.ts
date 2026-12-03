@@ -7,7 +7,7 @@
  */
 import type { BlockDoc } from "@mycel/engine";
 import type { OpenPage } from "@mycel/store";
-import { nextTick, shallowRef, type Ref } from "vue";
+import { nextTick, shallowRef, type Ref, type ShallowRef } from "vue";
 import ieeeSample from "../sample-ieee.typ?raw";
 import sample from "../sample.typ?raw";
 import type { ProjectFile } from "../protocol";
@@ -38,6 +38,8 @@ export interface DocumentSessionOptions {
 export interface DocumentSession {
   /** The page open in this pane. */
   pageId: Readonly<Ref<string | undefined>>;
+  /** The open page's document, once its editor is built (`undefined` while none is). */
+  page: Readonly<ShallowRef<OpenPage | undefined>>;
   /** Close the open page (if any) and open `id` in a fresh editor. */
   open(id: string): Promise<void>;
   /** Close the open page; resolves once this pane has let go of its document. */
@@ -68,6 +70,7 @@ export interface DocumentSession {
 export function useDocumentSession(options: DocumentSessionOptions): DocumentSession {
   const { engine, workspace, editor, templates, pageFiles, render, notify } = options;
   const pageId = shallowRef<string>();
+  const current = shallowRef<OpenPage>();
   let openPage: OpenPage | undefined;
   let importTarget: string | undefined;
   /** The page title of a template starter that is loading. */
@@ -106,6 +109,7 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
 
   /** Tear down and detach the open page; returns the document to close. */
   function release(): OpenPage | undefined {
+    current.value = undefined;
     teardown();
     pageFiles.detach();
     const page = openPage;
@@ -141,6 +145,7 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
     // Saving continues in the background until the old page has let go.
     void previous?.page.close();
     editor.create(page);
+    current.value = page;
     const saved = looks.get(id);
     if (saved) {
       looks.delete(id);
@@ -251,6 +256,7 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
 
   return {
     pageId,
+    page: current,
     open,
     close,
     createPage,

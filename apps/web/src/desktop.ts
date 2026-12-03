@@ -115,6 +115,41 @@ export const missingFiles = (pageId: string, paths: string[]) => invoke<string[]
 export const writeNewFile = (pageId: string, rel: string, data: Uint8Array) =>
   invokeBytes<boolean>("file_write_new", data, { page: pageId, rel });
 
+/**
+ * Write one of a linked page's files next to its linked file. `"changed"`:
+ * the file changed on disk since Mycel last read or wrote it (or exists and
+ * was never read); nothing was written, `force` overwrites it.
+ */
+export const saveProjectFile = (pageId: string, rel: string, data: Uint8Array, force = false) =>
+  invokeBytes<SaveOutcome>("project_save_file", data, { page: pageId, rel, force: force ? 1 : 0 });
+
+/** After loading a linked page from disk: its files `rels` are known as they are on disk now. */
+export const noteProjectFiles = (pageId: string, rels: string[]) =>
+  invoke<void>("project_note_files", { pageId, rels });
+
+/** A Typst project found in a local folder. */
+export interface FolderProject {
+  /** The project's main `.typ` (absolute). */
+  path: string;
+  /** The same, relative to the folder. */
+  rel: string;
+  /** Its folder's name for a `main.typ`, else the file's name. */
+  title: string;
+}
+
+/** Pick a folder with the native dialog; `null` when cancelled. */
+export const pickFolder = () => invoke<string | null>("folder_pick_dialog");
+
+/** The Typst projects in folder `path`. */
+export const scanFolder = (path: string) => invoke<FolderProject[]>("folder_scan", { path });
+
+/** Open a project's main `.typ` (from `scanFolder`), as the Open dialog would. */
+export const openFolderProject = (path: string) => invoke<OpenedFile>("folder_open", { path });
+
+/** Write a new file at `rel` under folder `dir` unless one exists; returns whether it wrote. */
+export const writeNewInFolder = (dir: string, rel: string, data: Uint8Array) =>
+  invokeBytes<boolean>("folder_write_new", data, { dir, rel });
+
 /** Choose where to save a page and link it there; `null` when cancelled. */
 export const saveAsDialog = (pageId: string, name: string) =>
   invoke<string | null>("file_save_as_dialog", { pageId, name });

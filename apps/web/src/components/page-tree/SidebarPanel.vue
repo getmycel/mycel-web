@@ -1,22 +1,47 @@
 <script setup lang="ts">
-/** The shell's sidebar slot: visibility and the page tree. */
+/**
+ * The shell's sidebar slot: visibility, the workspace switcher, and what the
+ * chosen workspace holds (the page tree, the open files, or a local
+ * folder's Typst documents).
+ */
 import type { PageMeta } from "@mycel/store";
-import { shallowRef } from "vue";
+import { computed, shallowRef } from "vue";
+import type { LocalFolders } from "../../composables/useLocalFolders";
 import { draggingFiles, entriesFromDrop } from "../../utils/dropEntries";
 import type { ImportEntry } from "../../utils/projectFiles";
+import FolderProjects from "./FolderProjects.vue";
 import OpenFiles, { type FileAction } from "./OpenFiles.vue";
 import Sidebar from "./Sidebar.vue";
+import SpaceSwitcher from "./SpaceSwitcher.vue";
 
 const props = defineProps<{
   visible: boolean;
   pages: readonly PageMeta[];
-  /** Files on disk open as pages (desktop); listed apart from the workspace. */
+  /** Files on disk open as pages; listed apart from the workspace. */
   files?: readonly PageMeta[];
   /** The open file with unsaved changes, if any. */
   dirtyId?: string;
   currentId: string | undefined;
   path: readonly PageMeta[];
+  /** Local folders, where this app has them. */
+  local?: LocalFolders;
 }>();
+
+const space = computed(() => {
+  const chosen = props.local?.space.value ?? "mycel";
+  // "Open files" is gone once the last one is closed.
+  return chosen === "files" && !props.files?.length ? "mycel" : chosen;
+});
+const folder = computed(() => (space.value === "mycel" || space.value === "files" ? undefined : props.local?.current.value));
+/** The open page's project in the shown folder, by the file it is a copy of. */
+const currentRel = computed(() => {
+  const at = folder.value;
+  const file = props.files?.find((f) => f.id === props.currentId)?.file;
+  if (!at || !file) return undefined;
+  const prefix = at.path ? `${at.path.replace(/[\\/]+$/, "")}/` : `${at.name}/`;
+  return file.startsWith(prefix) ? file.slice(prefix.length) : undefined;
+});
+const showSwitcher = computed(() => !!props.local?.supported || !!props.files?.length);
 const emit = defineEmits<{
   open: [id: string];
   /** Open `id` in the other pane (creating it), leaving this one as it is. */
@@ -70,14 +95,37 @@ async function onDrop(event: DragEvent) {
     @dragleave="onDragLeave"
     @drop="onDrop"
   >
+    <SpaceSwitcher
+      v-if="showSwitcher"
+      :space="space"
+      :folders="props.local?.folders.value ?? []"
+      :has-files="!!props.files?.length"
+      :can-add-folders="!!props.local?.supported"
+      @show="(next) => props.local?.show(next)"
+      @add-folder="props.local?.add()"
+      @remove-folder="(id) => props.local?.remove(id)"
+    />
     <OpenFiles
+      v-if="space === 'files'"
       :files="props.files ?? []"
       :current-id="props.currentId"
       :dirty-id="props.dirtyId"
       @open="(id) => emit('open', id)"
       @action="(id, action) => emit('fileAction', id, action)"
     />
+    <FolderProjects
+      v-else-if="folder && props.local"
+      :folder="folder"
+      :projects="props.local.projects.value"
+      :status="props.local.status.value"
+      :error="props.local.error.value"
+      :current-rel="currentRel"
+      @open="(project) => props.local?.open(project)"
+      @refresh="props.local?.refresh()"
+      @allow="props.local?.allow()"
+    />
     <Sidebar
+      v-else
       :pages="props.pages"
       :current-id="props.currentId"
       :path="props.path"

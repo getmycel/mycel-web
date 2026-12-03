@@ -14,6 +14,7 @@ import { isTauriDesktop } from "../connect";
 import type { ProjectFile } from "../protocol";
 import { exportBundle, fileStem, unpackBundle } from "../utils/projectFiles";
 import type { PaneHandle } from "../components/pane/context";
+import { filesEdited, markFilesSaved } from "./usePageFiles";
 import type { WorkspaceState } from "./useWorkspace";
 
 type Glue = typeof import("../desktop");
@@ -71,8 +72,10 @@ export interface Desktop {
   closeFile(id: string): Promise<void>;
   /** Show open file `id` in the file manager. */
   showInFolder(id: string): Promise<void>;
-  /** Make open file `id` a workspace page again, no longer saved to its file. */
-  moveIntoWorkspace(id: string): Promise<void>;
+  /** Copy open file `id` (with its files) into a new workspace page; the file stays open. */
+  copyIntoWorkspace(id: string): Promise<void>;
+  /** Open a project's main `.typ` found in a local folder (absolute path). */
+  openProject(path: string): Promise<void>;
 }
 
 const basename = (path: string) => path.slice(path.lastIndexOf("/") + 1) || path;
@@ -91,12 +94,10 @@ export function useDesktop(options: DesktopOptions): Desktop {
   // Before the first render `source` is empty: not a difference.
   const dirty = computed(() => {
     const pane = options.pane();
-    return (
-      !!link.value &&
-      !!pane &&
-      pane.engine.source.value !== "" &&
-      pane.engine.source.value !== link.value.saved
-    );
+    const id = pane?.documents.pageId.value;
+    if (!link.value || !pane || !id) return false;
+    if (filesEdited(id)) return true;
+    return pane.engine.source.value !== "" && pane.engine.source.value !== link.value.saved;
   });
   let disposed = false;
   let unlistenMenu: (() => void) | undefined;
@@ -166,6 +167,8 @@ export function useDesktop(options: DesktopOptions): Desktop {
     await pane.pageFiles.addFiles(contents.files);
     await pane.documents.importInto(id, contents.source);
     await m.linkOpened(id, file.path, await options.serialize());
+    if (!file.bundle) await noteLoaded(m, id, contents.files);
+    else markFilesSaved(id);
     options.workspace.setFile(id, file.path);
     await refreshLink();
     options.notify(`Opened ${basename(file.path)}`);
@@ -199,9 +202,10 @@ export function useDesktop(options: DesktopOptions): Desktop {
 
   /** The Typst source of `pane`'s document, as a save writes it. */
   async function serializePane(pane: PaneHandle): Promise<string> {
-    const editor = pane.editor.value;
-    if (!editor) throw new Error("no page is open");
-    return pane.engine.serialize(editor.getJSON() as BlockDoc);
+    // The main document, even while the pane shows one of its chapters.
+    const doc = pane.shown.mainDoc();
+    if (!doc) throw new Error("no page is open");
+    return pane.engine.serialize(doc);
   }
 
   /** Pages whose file is being checked or asked about; a second trigger for the page joins the first. */
@@ -282,6 +286,8 @@ export function useDesktop(options: DesktopOptions): Desktop {
       clearTimeout(timer);
     }
     await m.linkOpened(id, file.path, await serializePane(pane));
+    if (!file.bundle) await noteLoaded(m, id, contents.files);
+    else markFilesSaved(id);
     await refreshLink();
     options.notify(`Loaded ${name} from disk`);
   }
@@ -351,23 +357,42 @@ export function useDesktop(options: DesktopOptions): Desktop {
   }
 
   /**
-   * Write the page's files next to its linked file (only ones that aren't
-   * there: an existing file is never replaced). Returns how many it wrote.
+   * Write the page's other files next to its linked file. A file changed on
+   * disk since Mycel last read or wrote it (or one Mycel never read) is only
+   * overwritten when the user agrees. Returns whether every file was written.
    */
-  async function writeMissing(m: Glue, pageId: string): Promise<number> {
-    const files = (await options.pane()?.pageFiles.list()) ?? [];
-    if (!files.length) return 0;
+  async function writeFiles(m: Glue, pageId: string): Promise<boolean> {
     try {
-      const missing = new Set(await m.missingFiles(pageId, files.map((file) => file.path)));
-      let wrote = 0;
+      const files = (await options.pane()?.pageFiles.list()) ?? [];
+      const changed: ProjectFile[] = [];
       for (const file of files) {
-        if (missing.has(file.path) && (await m.writeNewFile(pageId, file.path, file.data))) wrote++;
+        if ((await m.saveProjectFile(pageId, file.path, file.data)) === "changed") changed.push(file);
       }
-      return wrote;
+      if (!changed.length) return true;
+      const names = changed.map((file) => file.path).join(", ");
+      const overwrite = await options.confirm(
+        changed.length === 1
+          ? `${names} changed on disk since Mycel last saved it. Overwrite it with this page's version?`
+          : `${changed.length} files changed on disk since Mycel last saved them: ${names}. Overwrite them with this page's versions?`,
+        "Overwrite",
+        "Files changed on disk",
+      );
+      if (!overwrite) {
+        options.notify(`Saved the document, but not ${names}: changed on disk`);
+        return false;
+      }
+      for (const file of changed) await m.saveProjectFile(pageId, file.path, file.data, true);
+      return true;
     } catch (error) {
       options.notify(`Saved the document, but couldn't write its other files: ${message(error)}`);
-      return 0;
+      return false;
     }
+  }
+
+  /** After loading page `id` from disk: its files are known as they are there, and nothing is unsaved. */
+  async function noteLoaded(m: Glue, id: string, files: readonly ProjectFile[]) {
+    await m.noteProjectFiles(id, files.map((file) => file.path));
+    markFilesSaved(id);
   }
 
   /** Write the open page `source` to `path` (its link), asking before overwriting a changed file. */
@@ -388,10 +413,14 @@ export function useDesktop(options: DesktopOptions): Desktop {
       }
       outcome = await m.saveLinked(pageId, source, true, bundle);
     }
-    const extra = bundle ? 0 : await writeMissing(m, pageId);
+    // A .mycel holds the files; a .typ has them written next to it.
+    const complete = bundle ? true : await writeFiles(m, pageId);
+    if (complete) {
+      markFilesSaved(pageId);
+      options.notify(`Saved ${basename(path)}`);
+    }
+    // After the files: newly written ones are watched from now on.
     await refreshLink();
-    const also = extra === 1 ? " and 1 file" : extra ? ` and ${extra} files` : "";
-    options.notify(`Saved ${basename(path)}${also}`);
   }
 
   async function save() {
@@ -453,7 +482,7 @@ export function useDesktop(options: DesktopOptions): Desktop {
       if (!pane || !(await editorReady(pane, id))) return;
       const found = await m.getLink(id);
       const source = await serializePane(pane);
-      if (found && source !== found.saved) {
+      if (found && (source !== found.saved || filesEdited(id))) {
         const choice = await options.choose(
           `${name} has changes that aren't saved. Save them before closing?`,
           "Save",
@@ -477,21 +506,39 @@ export function useDesktop(options: DesktopOptions): Desktop {
     await m.revealFile(file).catch((error: unknown) => options.notify(`Couldn't show the folder: ${message(error)}`));
   }
 
-  async function moveIntoWorkspace(id: string) {
-    const m = await glue;
+  async function copyIntoWorkspace(id: string) {
     const meta = options.workspace.get(id);
-    if (!m || !meta?.file) return;
+    if (!meta?.file) return;
     const title = meta.title || "Untitled";
-    const move = await options.confirm(
-      `"${title}" becomes a workspace page and is no longer saved to ${basename(meta.file)}. The file stays where it is.`,
-      "Move into workspace",
-      "Move into workspace",
-    );
-    if (!move) return;
-    await m.removeLink(id);
-    options.workspace.setFile(id, null);
-    if (pageId() === id) await refreshLink();
-    options.notify(`Moved "${title}" into the workspace`);
+    try {
+      // The copy is made from the page as it is here, unsaved changes included.
+      let pane = paneShowing(id);
+      if (!pane) {
+        pane = options.pane();
+        await pane?.documents.open(id);
+      }
+      if (!pane || !(await editorReady(pane, id))) return;
+      const source = await serializePane(pane);
+      const files = await pane.pageFiles.list();
+      const copy = await pane.documents.createPage(title);
+      if (!copy) return;
+      await pane.pageFiles.addFiles(files);
+      await pane.documents.importInto(copy, source);
+      options.notify(`Copied "${title}" into the workspace`);
+    } catch (error) {
+      options.notify(`Couldn't copy "${title}": ${message(error)}`);
+    }
+  }
+
+  async function openProject(path: string) {
+    const m = await glue;
+    if (!m) return;
+    try {
+      await options.ready();
+      await openFile(m, await m.openFolderProject(path));
+    } catch (error) {
+      options.notify(`Couldn't open ${basename(path)}: ${message(error)}`);
+    }
   }
 
   async function saveBytes(name: string, data: Uint8Array): Promise<boolean> {
@@ -511,7 +558,7 @@ export function useDesktop(options: DesktopOptions): Desktop {
       if (!id || seen.has(id) || source === "") continue;
       seen.add(id);
       const found = id === pageId() ? link.value : await m.getLink(id).catch(() => null);
-      if (!found || source === found.saved) continue;
+      if (!found || (source === found.saved && !filesEdited(id))) continue;
       const title = options.workspace.pageList.value.find((page) => page.id === id)?.title;
       unsaved.push({ title: title || "Untitled", file: basename(found.path) });
     }
@@ -619,6 +666,7 @@ export function useDesktop(options: DesktopOptions): Desktop {
     openPending: takeOpened,
     closeFile,
     showInFolder,
-    moveIntoWorkspace,
+    copyIntoWorkspace,
+    openProject,
   };
 }

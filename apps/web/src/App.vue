@@ -34,6 +34,8 @@ import { useAnnouncer } from "./composables/useAnnouncer";
 import { useDesktop } from "./composables/useDesktop";
 import { useFileDropGuard } from "./composables/useFileDropGuard";
 import { useLibrary } from "./composables/useLibrary";
+import { useLocalFolders } from "./composables/useLocalFolders";
+import { useWebFolderFiles } from "./composables/useWebFolderFiles";
 import { useOnline } from "./composables/useOnline";
 import { usePlugins } from "./composables/usePlugins";
 import { useOpenPages } from "./composables/useOpenPages";
@@ -251,9 +253,9 @@ const desktop = useDesktop({
   ready,
   serialize: async () => {
     const pane = focusedPane.value;
-    const editor = pane?.editor.value;
-    if (!pane || !editor) throw new Error("no page is open");
-    return pane.engine.serialize(editor.getJSON() as BlockDoc);
+    const doc = pane?.shown.mainDoc();
+    if (!pane || !doc) throw new Error("no page is open");
+    return pane.engine.serialize(doc);
   },
   confirm: (message, ok, title) => dialogs.value?.confirm(message, ok, title) ?? Promise.resolve(false),
   choose: (message, ok, alternative, title) =>
@@ -262,6 +264,37 @@ const desktop = useDesktop({
   command: onMenuCommand,
   notify,
 });
+
+// Local folders (desktop paths, or Chromium's folder handles) and, in the
+// browser, pages saved back into them.
+const localFolders = useLocalFolders({ desktop, webFiles: () => webFiles, notify });
+const webFiles = useWebFolderFiles({
+  pane: () => focusedPane.value,
+  workspace,
+  serialize: async () => {
+    const pane = focusedPane.value;
+    const doc = pane?.shown.mainDoc();
+    if (!pane || !doc) throw new Error("no page is open");
+    return pane.engine.serialize(doc);
+  },
+  handle: (id) => localFolders.handle(id),
+  confirm: (message, ok, title) => dialogs.value?.confirm(message, ok, title) ?? Promise.resolve(false),
+  notify,
+});
+/** Whether the focused page is a file's working copy with unsaved changes. */
+const fileDirty = computed(() => desktop.dirty.value || webFiles.dirty.value);
+
+// An opened file isn't in the page tree: show the workspace that holds it.
+watch(
+  () => focusedPage.value?.file,
+  (file) => {
+    if (!file || localFolders.space.value !== "mycel") return;
+    const folder = localFolders.folders.value.find((f) =>
+      f.path ? file.startsWith(`${f.path.replace(/[\\/]+$/, "")}/`) : file.startsWith(`${f.name}/`),
+    );
+    localFolders.show(folder?.id ?? "files");
+  },
+);
 
 // Follow the focused pane's page in the workspace (the sidebar and title use it).
 watch(
@@ -334,40 +367,6 @@ async function startPanes() {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-const pageFileEntries = computed(() => focusedPane.value?.pageFiles.entries.value ?? []);
-const filesUsed = computed(() => focusedPane.value?.engine.filesRead.value ?? null);
-
-async function removeFiles(paths: string[]) {
-  const pane = focusedPane.value;
-  if (!pane) return;
-  try {
-    await pane.pageFiles.remove(paths);
-    notify(`Deleted ${paths.length === 1 ? paths[0] : plural(paths.length, "file")}`);
-  } catch (error) {
-    notify(`Couldn't delete the files: ${error instanceof Error ? error.message : String(error)}`);
-  }
-}
-
-async function addFiles(files: File[]) {
-  const pane = focusedPane.value;
-  if (!pane) return;
-  const paths = await pane.pageFiles.addUploads(files);
-  notify(paths.length === 1 ? `Added ${paths[0]}` : `Added ${plural(paths.length, "file")}`);
-}
-
-async function downloadPageFile(path: string) {
-  const data = await focusedPane.value?.pageFiles.read(path);
-  if (data) downloadFile(data, path.split("/").pop() ?? path, "application/octet-stream");
-}
-
-/** The files dialog's readers: empty answers while no pane is focused. */
-function resolvePageFile(path: string) {
-  return focusedPane.value ? focusedPane.value.pageFiles.resolve(path) : Promise.resolve(undefined);
-}
-function readPageFile(path: string) {
-  return focusedPane.value ? focusedPane.value.pageFiles.read(path) : Promise.resolve(undefined);
-}
-
 const myTemplates = computed(() =>
   library.packages.value.map((pkg) => ({
     spec: pkg.spec,
@@ -413,7 +412,12 @@ const optionsSignature = computed(() => focusedPane.value?.templates.optionsSign
 
 /** The page menu (⋯) and the workspace menu (Mycel ▾), from `commands.ts`. */
 /** An open file's menu has Close instead of Delete: closing never touches the file. */
-const pageActions = computed<MenuItem[]>(() => menuItems(focusedPage.value?.file ? FILE_MENU : PAGE_MENU));
+const pageActions = computed<MenuItem[]>(() =>
+  focusedPage.value?.file
+    ? // The browser can't show a folder; it saves from this menu (the desktop app from its menu bar).
+      menuItems(FILE_MENU, (command) => (desktop.active ? command.id === "save" : command.id === "show-in-folder"))
+    : menuItems(PAGE_MENU, (command) => command.id === "export-to-folder" && !localFolders.supported),
+);
 
 /** The workspace's own pages (the tree) and the files on disk open as pages. */
 const workspacePages = computed(() => workspace.pageList.value.filter((page) => !page.file));
@@ -426,13 +430,30 @@ const fileBadge = computed(() => {
   const path = focusedPage.value?.file;
   if (!path) return undefined;
   const cut = path.lastIndexOf("/");
-  return { path, name: path.slice(cut + 1), folder: path.slice(0, cut) || "/", dirty: desktop.dirty.value };
+  return { path, name: path.slice(cut + 1), folder: path.slice(0, cut) || "/", dirty: fileDirty.value };
 });
 
-function onFileAction(id: string, action: "close-file" | "show-in-folder" | "move-into-workspace") {
-  if (action === "close-file") void desktop.closeFile(id);
+function onFileAction(id: string, action: "close-file" | "show-in-folder" | "copy-into-workspace") {
+  if (action === "close-file") void (desktop.active ? desktop.closeFile(id) : closeWebFile(id));
   else if (action === "show-in-folder") void desktop.showInFolder(id);
-  else void desktop.moveIntoWorkspace(id);
+  else void desktop.copyIntoWorkspace(id);
+}
+
+/** Close a page that is a working copy of a folder's file (browser): the file stays. */
+async function closeWebFile(id: string) {
+  const meta = workspace.get(id);
+  if (!meta?.file) return;
+  const name = meta.file.slice(meta.file.lastIndexOf("/") + 1);
+  if (id === focusedPageId.value && webFiles.dirty.value) {
+    const choice = await (dialogs.value?.choose(`${name} has changes that aren't saved. Save them before closing?`, "Save", "Don't save", "Close file") ??
+      Promise.resolve("cancel" as const));
+    if (choice === "cancel") return;
+    if (choice === "confirm") await webFiles.save();
+    if (webFiles.dirty.value && choice === "confirm") return;
+  }
+  await actions.deleteNode(id);
+  webFiles.forget(id);
+  notify(`Closed ${name}`);
 }
 const workspaceActions: MenuItem[] = menuItems(WORKSPACE_MENU);
 
@@ -467,7 +488,8 @@ async function onMenuCommand(id: string) {
       await desktop.importCopy();
       break;
     case "save":
-      await desktop.save();
+      if (desktop.active) await desktop.save();
+      else if (page && webFiles.linked(page)) await webFiles.save();
       break;
     case "save-as":
       await desktop.saveAs();
@@ -488,9 +510,25 @@ async function onMenuCommand(id: string) {
       pane?.engine.flushRender();
       pane?.engine.send({ type: "html" });
       break;
-    case "export-typst":
-      if (editor) pane?.engine.send({ type: "typst", doc: editor.getJSON() as BlockDoc });
+    case "export-to-folder": {
+      const doc = pane?.shown.mainDoc();
+      if (!pane || !doc) break;
+      try {
+        const source = await pane.engine.serialize(doc);
+        const files = await pane.pageFiles.list();
+        const written = await localFolders.exportProject(fileStem(focusedPage.value?.title), source, files);
+        if (written) notify(`Exported to ${written}/main.typ`);
+      } catch (error) {
+        notify(`Couldn't export to the folder: ${error instanceof Error ? error.message : String(error)}`);
+      }
       break;
+    }
+    case "export-typst": {
+      // The main document, even while the pane shows one of its chapters.
+      const doc = pane?.shown.mainDoc();
+      if (doc) pane?.engine.send({ type: "typst", doc });
+      break;
+    }
     case "undo":
       editor?.chain().focus().undo().run();
       break;
@@ -522,7 +560,8 @@ async function onMenuCommand(id: string) {
       dialogs.value?.openOptions();
       break;
     case "files":
-      dialogs.value?.openFiles();
+      // The page's files live in a rail beside the editor.
+      await pane?.revealFiles();
       break;
     case "library":
       dialogs.value?.openLibrary();
@@ -544,7 +583,7 @@ async function onMenuCommand(id: string) {
       break;
     case "close-file":
     case "show-in-folder":
-    case "move-into-workspace":
+    case "copy-into-workspace":
       if (page) onFileAction(page, id);
       break;
     case "shortcuts":
@@ -561,6 +600,13 @@ function onKeydown(event: KeyboardEvent) {
   if (mod && !event.altKey && event.key === "/") {
     event.preventDefault();
     dialogs.value?.openShortcuts();
+  } else if (mod && !event.altKey && !event.shiftKey && event.code === "KeyS" && !desktop.active) {
+    // The desktop app's menu bar has its own Ctrl+S; the browser saves folder files here.
+    const page = focusedPageId.value;
+    if (page && webFiles.linked(page)) {
+      event.preventDefault();
+      void webFiles.save();
+    }
   } else if (mod && event.altKey && !event.shiftKey && event.code === "KeyP") {
     event.preventDefault();
     focusedPane.value?.preview.showCaret();
@@ -648,7 +694,8 @@ const workspaceStyle = computed(() =>
             :class="mobile ? 'max-h-none! flex-1 border-b-0!' : ''"
             :pages="workspacePages"
             :files="openFiles"
-            :dirty-id="desktop.dirty.value ? focusedPageId : undefined"
+            :dirty-id="fileDirty ? focusedPageId : undefined"
+            :local="localFolders"
             :current-id="focusedPageId"
             :path="focusedPath"
             @open="openPage"
@@ -721,13 +768,6 @@ const workspaceStyle = computed(() =>
         if (pane?.editor.value) pane.templates.saveArgs(args, pane.editor.value);
       }
     "
-    :files="pageFileEntries"
-    :files-used="filesUsed"
-    :resolve-file="resolvePageFile"
-    :read-file="readPageFile"
-    @remove-files="removeFiles"
-    @add-files="addFiles"
-    @download-file="downloadPageFile"
   />
   <!-- The one live region (useAnnouncer): rendered from the start, so changes are announced. -->
   <p class="announcer sr-only" role="status">{{ announcer.message.value }}</p>

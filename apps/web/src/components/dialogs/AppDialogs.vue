@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Global dialogs: template gallery, template options, delete confirmation, page files, the Library (templates, fonts, plugins) and shortcut help. */
+/** Global dialogs: template gallery, template options, delete confirmation, the Library (templates, fonts, plugins) and shortcut help. */
 import type { TemplateAttr } from "@mycel/editor";
 import type { FunctionInfo, TemplateEntry } from "@mycel/engine";
 import type { LibraryFont, PageMeta } from "@mycel/store";
@@ -7,10 +7,8 @@ import { computed, ref, useTemplateRef } from "vue";
 import TemplateGallery, { type MyTemplate } from "../templates/TemplateGallery.vue";
 import TemplateOptions from "../templates/TemplateOptions.vue";
 import ConfirmDialog, { type Choice } from "../ui/ConfirmDialog.vue";
-import type { PageFileEntry } from "../../composables/usePageFiles";
 import type { ImportEntry } from "../../utils/projectFiles";
 import LibraryDialog, { type LibraryTab } from "./LibraryDialog.vue";
-import PageFilesDialog from "./PageFilesDialog.vue";
 import ShortcutsDialog from "./ShortcutsDialog.vue";
 import ExportDialog, { type ExportFormat } from "./ExportDialog.vue";
 import StarterDialog from "./StarterDialog.vue";
@@ -32,11 +30,6 @@ const props = defineProps<{
   /** The template the options form edits (Mycel's default one without a template). */
   template: TemplateAttr;
   signature: FunctionInfo | undefined;
-  /** The open page's files and which the document uses (see `PageFilesDialog`). */
-  files: readonly PageFileEntry[];
-  filesUsed: ReadonlySet<string> | null;
-  resolveFile: (path: string) => Promise<string | undefined>;
-  readFile: (path: string) => Promise<Uint8Array<ArrayBuffer> | undefined>;
 }>();
 const emit = defineEmits<{
   /** The format chosen in the Export dialog, as its command id. */
@@ -46,9 +39,6 @@ const emit = defineEmits<{
   removeTemplate: [spec: string];
   removeFont: [key: string];
   save: [args: TemplateAttr["args"]];
-  removeFiles: [paths: string[]];
-  addFiles: [files: File[]];
-  downloadFile: [path: string];
 }>();
 
 const gallery = useTemplateRef<InstanceType<typeof TemplateGallery>>("gallery");
@@ -63,7 +53,6 @@ const starterDialog = useTemplateRef<InstanceType<typeof StarterDialog>>("starte
 function chooseStarter(spec: string, starters: readonly TemplateChoice[]): Promise<string | null> {
   return starterDialog.value?.pick(spec, starters) ?? Promise.resolve(null);
 }
-const filesDialog = useTemplateRef<InstanceType<typeof PageFilesDialog>>("filesDialog");
 const libraryDialog = useTemplateRef<InstanceType<typeof LibraryDialog>>("libraryDialog");
 const deleting = ref<PageMeta>();
 
@@ -128,10 +117,6 @@ function openShortcuts() {
   shortcutsDialog.value?.open();
 }
 
-function openFiles() {
-  filesDialog.value?.open();
-}
-
 /** The Library on `tab`, or on the tab used last. */
 function openLibrary(tab?: LibraryTab) {
   void libraryDialog.value?.open(tab);
@@ -145,7 +130,7 @@ function openPlugins() {
   openLibrary("plugins");
 }
 
-defineExpose({ chooseStarter, openGallery, openOptions, openExport, openShortcuts, openFiles, openLibrary, openFonts, openPlugins, confirmDelete, confirm, choose });
+defineExpose({ chooseStarter, openGallery, openOptions, openExport, openShortcuts, openLibrary, openFonts, openPlugins, confirmDelete, confirm, choose });
 </script>
 
 <template>
@@ -189,16 +174,6 @@ defineExpose({ chooseStarter, openGallery, openOptions, openExport, openShortcut
       will be removed from this device.
     </p>
   </ConfirmDialog>
-  <PageFilesDialog
-    ref="filesDialog"
-    :entries="props.files"
-    :used="props.filesUsed"
-    :resolve="props.resolveFile"
-    :read="props.readFile"
-    @remove="(paths) => emit('removeFiles', paths)"
-    @add="(files) => emit('addFiles', files)"
-    @download="(path) => emit('downloadFile', path)"
-  />
   <LibraryDialog
     ref="libraryDialog"
     :my-templates="props.myTemplates"

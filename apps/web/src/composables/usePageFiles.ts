@@ -1,35 +1,47 @@
 /**
- * The open page's project files (images, bibliographies, chapters): kept as
- * content-addressed assets with a path → key map in the page's Yjs document,
- * mirrored into the engine with "files" messages, and shown in the editor
- * through object URLs.
+ * The open page's project files. Binary files (images) are content-addressed
+ * assets with a path → key map in the page's Yjs document; text files
+ * (chapters, bibliographies, data) are `Y.Text` sources in the same document.
+ * Both are mirrored into the engine with "files" messages, and images are
+ * shown in the editor through object URLs.
  */
-import type { ImageAttrs } from "@mycel/editor";
+import { type ImageAttrs, fragmentToJson } from "@mycel/editor";
+import type { BlockDoc } from "@mycel/engine";
 import {
   type AssetStore,
   type OpenPage,
   type Workspace,
   freePath,
+  isBlockSource,
   isProjectPath,
   memoryAssets,
+  moveTextAssets,
+  newSource,
+  sourceText,
 } from "@mycel/store";
-import { shallowRef, type ShallowRef } from "vue";
-import type { ProjectFile, ToWorker } from "../protocol";
+import { reactive, shallowRef, type ShallowRef } from "vue";
+import type * as Y from "yjs";
+import type { EngineFile, ProjectFile, ToWorker } from "../protocol";
 import { localStores } from "../storage";
 
 export interface PageFilesOptions {
   send(message: ToWorker): void;
-  /** The files changed after the page was opened (paste, drop, pick): compile again. */
+  /** The files changed after the page was opened (paste, drop, pick, an edit): compile again. */
   changed(): void;
+  /** Serialize a chapter's blocks as Typst, for exports and saving. */
+  serialize(doc: BlockDoc): Promise<string>;
   /** The workspace, which knows which stored files pages still refer to. */
   workspace(): Workspace | undefined;
   /** Benchmarks keep everything in memory. */
   inMemory?: boolean;
 }
 
-/** One of the open page's files: its project path and asset key. */
+/** One of the open page's files. */
 export interface PageFileEntry {
   path: string;
+  /** An editable text file (`OpenPage.sources`) or stored bytes (`OpenPage.files`). */
+  kind: "source" | "asset";
+  /** Identifies the content for caches: the asset key, or `source:<path>` for a source. */
   key: string;
 }
 
@@ -54,8 +66,14 @@ export interface PageFiles {
   collect(): Promise<number>;
   /** Store files at the given paths (an opened folder, a template starter). Unsafe paths are skipped. */
   addFiles(files: readonly ProjectFile[]): Promise<void>;
-  /** Every file of the open page, for export. */
+  /** Every file of the open page, for export (block chapters serialized). */
   list(): Promise<ProjectFile[]>;
+  /**
+   * The chapter the editor shows as blocks (`null`: the main document). Its
+   * edits reach the engine with each render, so this stops sending it; the
+   * chapter it leaves is sent again as an ordinary file.
+   */
+  setShown(path: string | null): void;
 }
 
 /** MIME types for object URLs; `<img>` needs the SVG one. */
@@ -75,6 +93,30 @@ const EXTENSIONS: Record<string, string> = {
   "image/webp": "webp",
   "image/svg+xml": "svg",
 };
+
+/**
+ * The origin of transactions that change how a file is kept without changing
+ * what it says (a chapter's text turned into blocks): not an edit.
+ */
+export const CONVERTING = Symbol("converting a page file");
+
+/**
+ * Pages whose files (not their main document) were edited in this session
+ * since `markFilesSaved`: a page linked to a file on disk has unsaved
+ * changes then. Shared by every pane; edits from other devices don't count.
+ */
+const editedPages = reactive(new Set<string>());
+
+/** Whether page `id`'s files have edits not yet saved to disk. */
+export const filesEdited = (id: string) => editedPages.has(id);
+
+/** Page `id`'s files were just saved to disk or loaded from it. */
+export function markFilesSaved(id: string) {
+  editedPages.delete(id);
+}
+
+/** Whether a transaction is an edit made here (not a sync, not a conversion). */
+const isLocalEdit = (transaction: Y.Transaction) => transaction.local && transaction.origin !== CONVERTING;
 
 const typeOf = (path: string) => IMAGE_TYPES[path.slice(path.lastIndexOf(".") + 1).toLowerCase()] ?? "";
 
@@ -105,38 +147,133 @@ export function usePageFiles(options: PageFilesOptions): PageFiles {
     return found;
   }
 
+  const encoder = new TextEncoder();
+  /** A failed update is reported, and later ones still run. */
+  const warnSync = (error: unknown) => console.warn("sending page files to the engine failed:", error);
+
+  /** The bytes of project file `path` on page `of`: a source (a block chapter serialized) or an asset. */
+  async function fileBytes(of: OpenPage, path: string): Promise<Uint8Array<ArrayBuffer> | undefined> {
+    const source = of.sources.get(path);
+    if (source) {
+      const text = isBlockSource(source) ? await options.serialize(fragmentToJson(source) as BlockDoc) : source.toString();
+      return encoder.encode(text);
+    }
+    const key = of.files.get(path);
+    return key ? bytes(key) : undefined;
+  }
+
+  /** Project file `path` as the engine gets it (block chapters as blocks); `undefined` if gone. */
+  async function engineFile(of: OpenPage, path: string): Promise<EngineFile | undefined> {
+    if (!isProjectPath(path)) return undefined;
+    const source = of.sources.get(path);
+    if (source) {
+      return isBlockSource(source)
+        ? { path, doc: fragmentToJson(source) as BlockDoc }
+        : { path, data: encoder.encode(source.toString()) };
+    }
+    const key = of.files.get(path);
+    const data = key ? await bytes(key) : undefined;
+    // A copy: the cached bytes stay usable (posting may transfer them).
+    return data ? { path, data: data.slice() } : undefined;
+  }
+
   async function current(of: OpenPage): Promise<ProjectFile[]> {
-    const entries = [...of.files.entries()];
-    const files = await Promise.all(entries.map(async ([path, key]) => ({ path, data: await bytes(key) })));
+    const paths = [...of.sources.keys(), ...of.files.keys()];
+    const files = await Promise.all(paths.map(async (path) => ({ path, data: await fileBytes(of, path) })));
     return files.filter((file): file is ProjectFile => !!file.data && isProjectPath(file.path));
   }
 
-  async function sync(of: OpenPage) {
+  /** Send every file of `of` to the engine, replacing the previous page's. */
+  async function syncAll(of: OpenPage) {
     const n = ++syncs;
-    const files = await current(of);
+    const files = await Promise.all([...of.sources.keys(), ...of.files.keys()].map((path) => engineFile(of, path)));
     if (n !== syncs || of !== page) return;
-    // Copies: the cached bytes stay usable (posting may transfer them).
-    options.send({ type: "files", files: files.map((file) => ({ path: file.path, data: file.data.slice() })) });
+    options.send({ type: "files", files: files.filter((file): file is EngineFile => !!file) });
+  }
+
+  /** Send the current state of `paths` (changed, added or removed) to the engine. */
+  async function syncPaths(of: OpenPage, paths: Iterable<string>) {
+    const updates = await Promise.all(
+      [...paths].filter((path) => path !== shown).map(async (path) => ({ path, file: (await engineFile(of, path)) ?? null })),
+    );
+    if (of !== page) return;
+    for (const update of updates) options.send({ type: "file", ...update });
   }
 
   function list(of: OpenPage) {
-    entries.value = [...of.files.entries()]
-      .map(([path, key]) => ({ path, key }))
-      .sort((a, b) => a.path.localeCompare(b.path));
+    const sources = [...of.sources.keys()].map((path): PageFileEntry => ({ path, kind: "source", key: `source:${path}` }));
+    const files = [...of.files.entries()].map(([path, key]): PageFileEntry => ({ path, kind: "asset", key }));
+    entries.value = [...sources, ...files].sort((a, b) => a.path.localeCompare(b.path));
+  }
+
+  /** The chapter the editor shows: its edits reach the engine with renders, not from here. */
+  let shown: string | null = null;
+  /** Paths edited inside (typing in a source), sent together after a short pause. */
+  const edited = new Set<string>();
+  let editTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Edits inside sources wait this long, so a burst of typing is one engine update. */
+  const EDIT_SYNC_MS = 150;
+
+  function flushEdits(of: OpenPage) {
+    clearTimeout(editTimer);
+    editTimer = undefined;
+    if (!edited.size) return;
+    const paths = [...edited];
+    edited.clear();
+    synced = synced.then(() => syncPaths(of, paths)).catch(warnSync);
+    void synced.then(() => of === page && options.changed());
   }
 
   async function attach(next: OpenPage) {
     detach();
     page = next;
-    list(next);
-    const onChange = () => {
+    // Files added, replaced or removed: send just those at once.
+    const onFiles = (event: Y.YMapEvent<string>) => {
+      if (isLocalEdit(event.transaction)) editedPages.add(next.id);
       list(next);
-      synced = sync(next);
+      synced = synced.then(() => syncPaths(next, event.keysChanged)).catch(warnSync);
       void synced.then(() => next === page && options.changed());
     };
-    next.files.observe(onChange);
-    stopObserving = () => next.files.unobserve(onChange);
-    synced = sync(next);
+    const onSources = (events: Y.YEvent<Y.AbstractType<unknown>>[], transaction: Y.Transaction) => {
+      if (isLocalEdit(transaction)) editedPages.add(next.id);
+      let structural = false;
+      for (const event of events) {
+        if (event.target === next.sources) {
+          structural = true;
+          for (const key of (event as Y.YMapEvent<unknown>).keysChanged) edited.add(key);
+        } else {
+          // An edit inside one source: the first step of its path is its key.
+          const key = event.path[0];
+          if (typeof key === "string") edited.add(key);
+        }
+      }
+      if (structural) {
+        list(next);
+        flushEdits(next);
+      } else {
+        clearTimeout(editTimer);
+        editTimer = setTimeout(() => flushEdits(next), EDIT_SYNC_MS);
+      }
+    };
+    // Text files of pages saved before sources existed become sources
+    // first, so the engine and the file list see them only once.
+    try {
+      await moveTextAssets(next, assets);
+    } catch (error) {
+      console.warn("moving text files into sources failed:", error);
+    }
+    if (next !== page) return;
+    list(next);
+    next.files.observe(onFiles);
+    next.sources.observeDeep(onSources);
+    stopObserving = () => {
+      next.files.unobserve(onFiles);
+      next.sources.unobserveDeep(onSources);
+      clearTimeout(editTimer);
+      editTimer = undefined;
+      edited.clear();
+    };
+    synced = syncAll(next);
     await synced;
   }
 
@@ -144,13 +281,26 @@ export function usePageFiles(options: PageFilesOptions): PageFiles {
     stopObserving?.();
     stopObserving = undefined;
     page = undefined;
+    shown = null;
     entries.value = [];
     for (const url of urls.values()) URL.revokeObjectURL(url);
     urls.clear();
   }
 
+  function setShown(path: string | null) {
+    const left = shown;
+    shown = path;
+    // The chapter the editor leaves goes back to being an ordinary file.
+    const of = page;
+    if (left && left !== path && of) synced = synced.then(() => syncPaths(of, [left])).catch(warnSync);
+  }
+
+  /** Whether `path` is taken on page `of`, as a source or an asset. */
+  const taken = (of: OpenPage) => (path: string) => of.sources.has(path) || of.files.has(path);
+
   async function resolve(path: string) {
     const of = page;
+    // Only assets: the editor shows images, which are never sources.
     const key = of?.files.get(path);
     if (!of || !key) return undefined;
     const cached = urls.get(key);
@@ -183,14 +333,23 @@ export function usePageFiles(options: PageFilesOptions): PageFiles {
     const paths: string[] = [];
     for (const file of files) {
       const data = new Uint8Array(await file.arrayBuffer());
+      // Screenshots arrive as "image.png"; an image without an extension gets one from its type.
+      const name =
+        /\.[a-z0-9]+$/i.test(file.name) || !EXTENSIONS[file.type]
+          ? file.name
+          : `${file.name || "image"}.${EXTENSIONS[file.type]}`;
+      const text = sourceText(name, data);
+      if (text !== undefined) {
+        if (of !== page) return [];
+        // Sources aren't content-addressed: an upload never reuses another file's path.
+        const free = freePath(of.files, name, "", "assets", taken(of));
+        of.sources.set(free, newSource(text));
+        paths.push(free);
+        continue;
+      }
       const path = await store(data, (key) => {
         if (of !== page) return undefined;
-        // Screenshots arrive as "image.png"; an image without an extension gets one from its type.
-        const name =
-          /\.[a-z0-9]+$/i.test(file.name) || !EXTENSIONS[file.type]
-            ? file.name
-            : `${file.name || "image"}.${EXTENSIONS[file.type]}`;
-        const free = freePath(of.files, name, key);
+        const free = freePath(of.files, name, key, "assets", (p) => of.sources.has(p));
         of.files.set(free, key);
         return free;
       });
@@ -208,9 +367,15 @@ export function usePageFiles(options: PageFilesOptions): PageFiles {
   async function addFiles(files: readonly ProjectFile[]) {
     const of = page;
     if (!of) return;
+    const safe = files.filter((file) => isProjectPath(file.path));
+    const texts = new Map<string, string>();
+    for (const file of safe) {
+      const text = sourceText(file.path, file.data);
+      if (text !== undefined) texts.set(file.path, text);
+    }
     const keyed = await Promise.all(
-      files
-        .filter((file) => isProjectPath(file.path))
+      safe
+        .filter((file) => !texts.has(file.path))
         .map(async (file) => {
           const key = await assets.put(file.data);
           loaded.set(key, Promise.resolve(file.data));
@@ -220,9 +385,17 @@ export function usePageFiles(options: PageFilesOptions): PageFiles {
     for (const { key } of keyed) storing.add(key);
     try {
       if (of !== page) return;
-      // One transaction: one engine update for the whole folder.
+      // One transaction: one engine update for the whole folder. A path is
+      // a source or an asset, so setting one drops the other.
       of.doc.transact(() => {
-        for (const { path, key } of keyed) of.files.set(path, key);
+        for (const [path, text] of texts) {
+          of.files.delete(path);
+          of.sources.set(path, newSource(text));
+        }
+        for (const { path, key } of keyed) {
+          of.sources.delete(path);
+          of.files.set(path, key);
+        }
       });
     } finally {
       for (const { key } of keyed) storing.delete(key);
@@ -231,8 +404,7 @@ export function usePageFiles(options: PageFilesOptions): PageFiles {
   }
 
   async function read(path: string) {
-    const key = page?.files.get(path);
-    return key ? bytes(key) : undefined;
+    return page ? fileBytes(page, path) : undefined;
   }
 
   /** One collection at a time; a second request runs after the first. */
@@ -258,7 +430,10 @@ export function usePageFiles(options: PageFilesOptions): PageFiles {
     const of = page;
     if (!of) return;
     of.doc.transact(() => {
-      for (const path of paths) of.files.delete(path);
+      for (const path of paths) {
+        of.files.delete(path);
+        of.sources.delete(path);
+      }
     });
     await synced;
     await collect();
@@ -280,5 +455,6 @@ export function usePageFiles(options: PageFilesOptions): PageFiles {
     remove,
     collect,
     list: listFiles,
+    setShown,
   };
 }

@@ -8,7 +8,7 @@ import type { PageMeta } from "@mycel/store";
 import ActionMenu, { type MenuItem } from "../ui/ActionMenu.vue";
 import Icon from "../ui/Icon.vue";
 
-export type FileAction = "close-file" | "show-in-folder" | "move-into-workspace";
+export type FileAction = "close-file" | "show-in-folder" | "copy-into-workspace";
 
 const props = defineProps<{
   files: readonly PageMeta[];
@@ -23,7 +23,7 @@ const emit = defineEmits<{
 
 const actions: MenuItem[] = [
   { id: "show-in-folder", label: "Show in folder" },
-  { id: "move-into-workspace", label: "Move into workspace" },
+  { id: "copy-into-workspace", label: "Copy into workspace" },
   { id: "close-file", label: "Close file", separatorBefore: true },
 ];
 

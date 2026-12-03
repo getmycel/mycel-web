@@ -94,7 +94,7 @@ try {
     ids: [...el.querySelectorAll<HTMLElement>("[data-action]")].map((b) => b.dataset.action),
     separators: el.querySelectorAll("[role=separator]").length,
   }));
-  if (pageMenu.ids.join() !== "template-options,files,export,delete" || pageMenu.separators !== 2) {
+  if (pageMenu.ids.join() !== "template-options,files,export,export-to-folder,delete" || pageMenu.separators !== 2) {
     throw new Error(`unexpected page menu: ${JSON.stringify(pageMenu)}`);
   }
   await page.keyboard.press("Escape");
@@ -1066,6 +1066,62 @@ try {
   await page.waitForFunction(() => document.querySelector(".announcer")?.textContent === "Imported Field notes with 2 files", { timeout: 5_000 });
   console.log("importing a folder works (main.typ + image + chapter, announced)");
 
+  // The files rail lists the document, its chapters (in include order) and the assets.
+  const railPaths = (group: string) =>
+    page.$$eval(`.files-rail [data-group=${group}] [data-rail-item]`, (rows) => rows.map((row) => (row as HTMLElement).dataset.path));
+  const railCurrent = () => page.$$eval(".files-rail [data-rail-item][aria-current=true]", (rows) => rows.map((row) => (row as HTMLElement).dataset.path));
+  await page.waitForSelector('.files-rail nav[aria-label="Page files"]', { timeout: 10_000 });
+  await page.waitForFunction(() => !!document.querySelector(".files-rail [data-group=chapters] [data-path='chapter.typ']"), { timeout: 10_000 });
+  const [documentRows, chapterRows, assetRows] = [await railPaths("document"), await railPaths("chapters"), await railPaths("assets")];
+  if (documentRows.join() !== "main.typ" || chapterRows.join() !== "chapter.typ" || assetRows.join() !== "fig.png") {
+    throw new Error(`the rail lists ${documentRows} / ${chapterRows} / ${assetRows}`);
+  }
+  if ((await railCurrent()).join() !== "main.typ") throw new Error(`the rail marks ${await railCurrent()} as shown`);
+  if (!(await page.$(".files-rail .entry-dot"))) throw new Error("the rail doesn't mark main.typ as the entry point");
+  // A chapter opens in the block editor; typing there reaches the preview.
+  const glyphCount = () => page.$$eval(".page svg use", (uses) => uses.length);
+  const glyphsBefore = await glyphCount();
+  await page.click(".files-rail [data-path='chapter.typ']");
+  await page.waitForFunction(() => document.querySelector(".doc-editor")?.textContent?.includes("Chapter text from the folder."), { timeout: 15_000 });
+  await page.waitForSelector(".chapter-bar", { timeout: 5_000 });
+  if (!(await page.$eval(".chapter-bar", (bar) => bar.textContent?.includes("chapter.typ")))) throw new Error("the chapter bar doesn't name the chapter");
+  if ((await railCurrent()).join() !== "chapter.typ") throw new Error(`the rail marks ${await railCurrent()} as shown`);
+  await page.click(".doc-editor .tiptap p");
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Zebra stripes");
+  await page.waitForFunction((before) => document.querySelectorAll(".page svg use").length >= before + 10, { timeout: 20_000 }, glyphsBefore);
+  // Back to the main document; the chapter keeps what was typed.
+  await page.click(".chapter-bar .back-to-main");
+  await page.waitForFunction(() => document.querySelector(".doc-editor")?.textContent?.includes("Field notes") && !document.querySelector(".chapter-bar"), { timeout: 10_000 });
+  if ((await railCurrent()).join() !== "main.typ") throw new Error(`the rail marks ${await railCurrent()} after going back`);
+  await page.click(".files-rail [data-path='chapter.typ']");
+  await page.waitForFunction(() => document.querySelector(".doc-editor")?.textContent?.includes("Zebra stripes"), { timeout: 10_000 });
+  await page.click(".files-rail [data-group=document] [data-path='main.typ']");
+  await page.waitForFunction(() => !document.querySelector(".chapter-bar") && !!document.querySelector(".doc-editor")?.textContent?.includes("Field notes"), { timeout: 10_000 });
+  await compiled('#image("fig.png", width: 2cm)', "main document after the chapter");
+  // An image opens as a preview with a download button.
+  await page.click(".files-rail [data-path='fig.png']");
+  await page.waitForSelector(".asset-file-view .asset-preview", { timeout: 5_000 });
+  await page.click(".files-rail [data-group=document] [data-path='main.typ']");
+  await page.waitForSelector(".editor-pane", { timeout: 5_000 });
+  console.log("files rail works (main.typ, chapter, image listed; chapter opens in the block editor, edits reach the preview, back to main)");
+
+  // Whole document: the chapters stack below main.typ, each editable in place.
+  await page.click(".whole-bar .whole-toggle");
+  await page.waitForSelector(".chapter-editor[data-path='chapter.typ'] .tiptap", { timeout: 10_000 });
+  if (!(await page.$eval(".chapter-editor[data-path='chapter.typ']", (el) => el.textContent?.includes("Zebra stripes")))) {
+    throw new Error("the whole document doesn't show the chapter's text");
+  }
+  const glyphsWhole = await glyphCount();
+  await page.click(".chapter-editor[data-path='chapter.typ'] .tiptap p");
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Quokka herds");
+  await page.waitForFunction((before) => document.querySelectorAll(".page svg use").length >= before + 10, { timeout: 20_000 }, glyphsWhole);
+  await page.screenshot({ path: `${shots}/whole-document.png` });
+  await page.click(".whole-bar .whole-toggle");
+  await page.waitForFunction(() => !document.querySelector(".chapter-editor"), { timeout: 5_000 });
+  console.log("whole document works (the chapter stacks below main.typ, edits in it reach the preview, back to main.typ only)");
+
   // Paste an image file, then drop one: both are stored with the page.
   const putImage = (type: "paste" | "drop", base64: string, name: string) =>
     page.$eval(
@@ -1203,39 +1259,35 @@ try {
   // The page's files: pic.png is used; once its image is deleted it isn't,
   // and "Remove unused" takes it off the page.
   const fileUsage = () =>
-    page.$$eval(".page-files-dialog[open] .page-file", (rows) =>
-      rows.map((row) => `${row.querySelector(".font-mono")?.textContent}: ${row.querySelector(".file-usage")?.textContent}`),
-    );
+    page.$$eval(".files-rail [data-group=assets] [data-rail-item]", (rows) => rows.map((row) => `${(row as HTMLElement).dataset.path}: ${(row as HTMLElement).dataset.usage}`));
   const waitForUsage = (expected: string) =>
     page.waitForFunction(
       (want) =>
-        Array.from(document.querySelectorAll(".page-files-dialog[open] .page-file"), (row) =>
-          `${row.querySelector(".font-mono")?.textContent}: ${row.querySelector(".file-usage")?.textContent}`,
-        ).join() === want,
+        Array.from(document.querySelectorAll(".files-rail [data-group=assets] [data-rail-item]"), (row) => `${(row as HTMLElement).dataset.path}: ${(row as HTMLElement).dataset.usage}`).join() === want,
       { timeout: 5_000 },
       expected,
     ).catch(async () => {
-      throw new Error(`files dialog shows ${await fileUsage()}, expected ${expected}`);
+      throw new Error(`files rail shows ${await fileUsage()}, expected ${expected}`);
     });
+  // "Files…" in the page menu focuses the rail (on the shown file's row).
   await pageAction("files");
-  await waitForUsage("pic.png: Used");
-  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !!document.activeElement?.closest(".files-rail nav"), { timeout: 5_000 });
+  await waitForUsage("pic.png: used");
   await page.click(".doc-editor div[data-image-view] > img");
   await page.keyboard.press("Delete");
   await page.waitForFunction(
     () => /^Compiled in/.test(document.querySelector(".status")?.textContent ?? "") && !(document.querySelector(".source pre")?.textContent ?? "").includes("#image"),
     { timeout: 10_000 },
   );
-  await pageAction("files");
-  await waitForUsage("pic.png: Not used");
-  await page.click(".page-files-dialog[open] .remove-unused");
-  await page.waitForSelector(".page-files-dialog .confirm-dialog[open] button[value=confirm]", { timeout: 5_000 });
-  await page.click(".page-files-dialog .confirm-dialog[open] button[value=confirm]");
-  await page.waitForFunction(() => document.querySelector(".announcer")?.textContent === "Deleted pic.png", { timeout: 10_000 });
-  await page.waitForFunction(() => document.querySelector(".page-files-dialog[open]")?.textContent?.includes("This page has no files."), { timeout: 5_000 });
+  await waitForUsage("pic.png: unused");
   await page.screenshot({ path: `${shots}/web-files.png` });
-  await page.keyboard.press("Escape");
-  console.log("page files view works (used, not used after deleting the image, remove unused)");
+  await page.click(".files-rail .remove-unused");
+  await page.waitForSelector(".files-rail .confirm-dialog[open] button[value=confirm]", { timeout: 5_000 });
+  await page.click(".files-rail .confirm-dialog[open] button[value=confirm]");
+  await page.waitForFunction(() => document.querySelector(".announcer")?.textContent === "Deleted pic.png", { timeout: 10_000 });
+  // With no files left the rail goes away.
+  await page.waitForFunction(() => !document.querySelector(".files-rail"), { timeout: 5_000 });
+  console.log("page files in the rail work (used, not used after deleting the image, remove unused, rail gone without files)");
 
   // My templates: upload a package as a .zip, start a page from it, and it
   // still compiles after a reload (the library loads before the first render).
@@ -1343,6 +1395,42 @@ try {
     { timeout: 10_000 },
   );
   console.log("references work (citations and labels as Typst printed them, @ menu, heading numbers)");
+
+  // A bibliography opens in the source editor, beside the entries it defines; typing there reaches the engine and the rail.
+  await page.click(".files-rail [data-path='refs.bib']");
+  await page.waitForSelector(".source-file-view textarea.source-text", { timeout: 5_000 });
+  const bibText = () => page.$eval(".source-file-view textarea", (el) => (el as HTMLTextAreaElement).value);
+  if (!(await bibText()).includes("knuth1984")) throw new Error(`the source editor shows ${await bibText()}`);
+  const bibEntries = () => page.$$eval(".source-file-view .bib-entry", (rows) => rows.map((row) => row.textContent?.replace(/\s+/g, " ").trim()));
+  await page.waitForFunction(() => document.querySelectorAll(".source-file-view .bib-entry").length === 1, { timeout: 5_000 });
+  await page.click(".source-file-view textarea");
+  await page.keyboard.down("Control");
+  await page.keyboard.press("End");
+  await page.keyboard.up("Control");
+  await page.keyboard.type("\n@book{lamport1994,\n  author = {Lamport, Leslie},\n  title = {LaTeX},\n  year = {1994},\n}\n");
+  await page.waitForFunction(() => document.querySelectorAll(".source-file-view .bib-entry").length === 2, { timeout: 5_000 });
+  await page.waitForFunction(
+    () => document.querySelector(".files-rail [data-path='refs.bib']")?.textContent?.includes("2 entries"),
+    { timeout: 20_000 },
+  ).catch(async () => {
+    throw new Error(`the rail shows ${await page.$eval(".files-rail [data-path='refs.bib']", (e) => e.textContent)}, entries: ${await bibEntries()}`);
+  });
+  // What was typed is in the page's file: leaving and coming back shows it.
+  await page.click(".files-rail [data-group=document] [data-path='main.typ']");
+  await page.waitForSelector(".editor-pane", { timeout: 5_000 });
+  await page.click(".files-rail [data-path='refs.bib']");
+  await page.waitForFunction(() => (document.querySelector(".source-file-view textarea") as HTMLTextAreaElement | null)?.value.includes("lamport1994"), { timeout: 5_000 });
+  await page.screenshot({ path: `${shots}/web-source-file.png` });
+  // The editor's text shows in the rail's count and in @ citations (the page lists 2 sources until the entry goes).
+  await page.$eval(".source-file-view textarea", (el) => {
+    const area = el as HTMLTextAreaElement;
+    area.value = area.value.replace(/\n@book\{lamport1994[\s\S]*$/, "");
+    area.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await page.waitForFunction(() => document.querySelectorAll(".source-file-view .bib-entry").length === 1, { timeout: 5_000 });
+  await page.click(".files-rail [data-group=document] [data-path='main.typ']");
+  await page.waitForSelector(".editor-pane", { timeout: 5_000 });
+  console.log("source files work (a .bib opens as text with its entries, typing adds one, the rail counts it)");
   // Backlinks in the document: the labelled heading and the bibliography list where they're referenced.
   await page.waitForFunction(
     () => document.querySelector('.doc-editor h1 .backlinks[data-backlinks="label"] summary')?.textContent === "Referenced once",
@@ -1361,7 +1449,8 @@ try {
   // Page links: `[[` searches the workspace's pages and links one; Ctrl-click opens it,
   // and the linked page lists this one under "Linked from".
   await page.keyboard.press("Escape");
-  await page.click(".doc-editor .tiptap > p:last-of-type");
+  // At the paragraph's start: its middle can sit on the reference chip when the files rail narrows the column.
+  await (await page.$(".doc-editor .tiptap > p:last-of-type"))!.click({ offset: { x: 2, y: 6 } });
   await page.keyboard.press("End");
   await page.keyboard.type(" Also [[basic-res");
   await page.waitForFunction(

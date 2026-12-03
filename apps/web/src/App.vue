@@ -673,7 +673,7 @@ const workspaceStyle = computed(() =>
           :status="status"
           :offline="!online"
           :page-actions="pageActions"
-          :workspace-actions="workspaceActions"
+          :workspace-actions="desktop.active ? [] : workspaceActions"
           :split="split"
           :mode="shownMode(layout.focused.value.mode)"
           @toggle-sidebar="sidebar.toggle"

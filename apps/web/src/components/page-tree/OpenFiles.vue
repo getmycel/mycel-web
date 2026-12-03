@@ -34,7 +34,7 @@ const folder = (file: PageMeta) => (file.file ?? "").slice(0, (file.file ?? "").
 <template>
   <section v-if="props.files.length" class="open-files side-section flex flex-col gap-px" aria-labelledby="open-files-heading">
     <h2 id="open-files-heading" class="side-heading mb-1 mt-1 px-2 text-xs font-semibold uppercase tracking-wide text-muted">
-      Open files
+      Local files
     </h2>
     <ul class="flat-list m-0 list-none p-0">
       <li v-for="file in props.files" :key="file.id" class="tree-row flex items-center rounded-md">

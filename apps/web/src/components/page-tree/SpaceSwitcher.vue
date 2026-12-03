@@ -12,7 +12,7 @@ import Icon from "../ui/Icon.vue";
 const props = defineProps<{
   space: Space;
   folders: readonly LocalFolder[];
-  /** Whether single files are open (the "Open files" space exists). */
+  /** Whether single files are open (the "Local files" space exists). */
   hasFiles: boolean;
   /** Whether local folders can be added here. */
   canAddFolders: boolean;
@@ -24,12 +24,12 @@ const emit = defineEmits<{
 }>();
 
 const folder = computed(() => props.folders.find((f) => f.id === props.space));
-const label = computed(() => (props.space === "files" ? "Open files" : (folder.value?.name ?? "Mycel")));
+const label = computed(() => (props.space === "files" ? "Local files" : (folder.value?.name ?? "Mycel")));
 const local = computed(() => props.space !== "mycel");
 
 const items = computed<MenuItem[]>(() => {
   const list: MenuItem[] = [{ id: "space:mycel", label: "Mycel workspace" }];
-  if (props.hasFiles) list.push({ id: "space:files", label: "Open files", separatorBefore: true });
+  if (props.hasFiles) list.push({ id: "space:files", label: "Local files", separatorBefore: true });
   props.folders.forEach((f, i) =>
     list.push({ id: `space:${f.id}`, label: f.name, separatorBefore: i === 0 && !props.hasFiles }),
   );

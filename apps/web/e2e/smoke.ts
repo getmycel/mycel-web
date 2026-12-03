@@ -38,6 +38,16 @@ try {
   page.on("request", (r) => {
     if (r.url().includes("/fonts/store/") && r.url().endsWith(".otf")) storeFonts.push(r.url().split("/").pop() ?? "");
   });
+  // Toasts sit over the top of the window and take clicks (to dismiss them), so
+  // they would catch clicks meant for the UI below. Hidden except in the step
+  // that checks them (`data-smoke-toasts` on <html>).
+  await page.evaluateOnNewDocument(() => {
+    addEventListener("DOMContentLoaded", () => {
+      const style = document.createElement("style");
+      style.textContent = "html:not([data-smoke-toasts]) .toast-stack { display: none; }";
+      document.head.append(style);
+    });
+  });
   await page.goto(url);
   const status = () => page.$eval(".status", (el) => el.textContent ?? "");
   /**
@@ -1034,6 +1044,7 @@ try {
     await page.waitForSelector(`.action-menu:popover-open [data-action=${action}]`, { timeout: 5_000 });
     await page.click(`.action-menu:popover-open [data-action=${action}]`);
   };
+  await page.evaluate(() => (document.documentElement.dataset.smokeToasts = ""));
   const [folderChooser] = await Promise.all([page.waitForFileChooser(), importAction("folder")]);
   await folderChooser.accept([folder]);
   /** Wait for a successful compile whose source passes `check`; returns the source. */
@@ -1065,6 +1076,15 @@ try {
   if ((await shownImage()).join() !== "blob:") throw new Error(`folder image not shown: ${await shownImage()}`);
   await page.waitForFunction(() => document.querySelector(".announcer")?.textContent === "Imported Field notes with 2 files", { timeout: 5_000 });
   console.log("importing a folder works (main.typ + image + chapter, announced)");
+  // The same message shows as a toast at the top; tapping it dismisses it.
+  const importToast = ".toast[aria-label='Dismiss: Imported Field notes with 2 files']";
+  await page.waitForSelector(importToast, { visible: true, timeout: 5_000 });
+  const toastTop = await page.$eval(importToast, (toast) => toast.getBoundingClientRect().top / innerHeight);
+  if (toastTop > 0.25) throw new Error(`the toast is ${Math.round(toastTop * 100)}% down the window`);
+  await page.click(importToast);
+  await page.waitForFunction((selector) => !document.querySelector(selector), { timeout: 2_000 }, importToast);
+  await page.evaluate(() => delete document.documentElement.dataset.smokeToasts);
+  console.log("toasts work (shown at the top, dismissed by a tap)");
 
   // The files rail lists the document, its chapters (in include order) and the assets.
   const railPaths = (group: string) =>

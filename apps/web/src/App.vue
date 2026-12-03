@@ -30,7 +30,9 @@ import { type PaneHandle, WorkspaceContextKey } from "./components/pane/context"
 import PageView from "./components/pane/PageView.vue";
 import SplitDivider from "./components/pane/SplitDivider.vue";
 import type { MenuItem } from "./components/ui/ActionMenu.vue";
+import ToastStack from "./components/ui/ToastStack.vue";
 import { useAnnouncer } from "./composables/useAnnouncer";
+import { useToasts } from "./composables/useToasts";
 import { useDesktop } from "./composables/useDesktop";
 import { useFileDropGuard } from "./composables/useFileDropGuard";
 import { useLibrary } from "./composables/useLibrary";
@@ -66,6 +68,7 @@ document.documentElement.dataset.layout = mobile ? "mobile" : "desktop";
 /** On a phone there's no room for split mode: a page left in it shows its editor. */
 const shownMode = (mode: ViewMode): ViewMode => (mobile && mode === "split" ? "edit" : mode);
 const announcer = useAnnouncer();
+const toasts = useToasts();
 const online = useOnline();
 useFileDropGuard();
 
@@ -96,12 +99,13 @@ const focusedPath = computed(() => {
 const appStatus = shallowRef("Loading engine…");
 const status = computed(() => focusedPane.value?.engine.status.value ?? appStatus.value);
 
-/** A message worth hearing: shown in the status line and announced. */
+/** A message worth hearing: shown in the status line and as a toast, and announced. */
 function notify(text: string) {
   appStatus.value = text;
   const pane = focusedPane.value;
   if (pane) pane.engine.status.value = text;
   announcer.announce(text);
+  toasts.show(text);
 }
 watch(online, (now) =>
   announcer.announce(now ? "Back online." : "Offline. Edits are saved on this device."),
@@ -774,6 +778,7 @@ const workspaceStyle = computed(() =>
       }
     "
   />
+  <ToastStack :toasts="toasts.list.value" @dismiss="toasts.dismiss" />
   <!-- The one live region (useAnnouncer): rendered from the start, so changes are announced. -->
   <p class="announcer sr-only" role="status">{{ announcer.message.value }}</p>
 </template>

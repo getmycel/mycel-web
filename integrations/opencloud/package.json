@@ -1,0 +1,31 @@
+{
+  "name": "web-app-mycel",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Open and edit Typst (.typ) files from OpenCloud in Mycel",
+  "license": "AGPL-3.0-or-later",
+  "author": "Mycel",
+  "type": "module",
+  "scripts": {
+    "build": "vite build && bun scripts/copy-editor.ts",
+    "build:app": "vite build && bun scripts/copy-editor.ts --skip-build",
+    "build:w": "vite build --watch --mode development",
+    "check:types": "vue-tsc --noEmit",
+    "test": "bun e2e/bundled.ts && bun e2e/bundled.ts --no-app-csp",
+    "package": "bun run build && rm -rf mycel && cp -r dist mycel && rm -f web-app-mycel.zip && zip -qr web-app-mycel.zip mycel && rm -rf mycel"
+  },
+  "devDependencies": {
+    "@opencloud-eu/extension-sdk": "^8.1.0",
+    "@opencloud-eu/tsconfig": "^8.0.0",
+    "@opencloud-eu/web-client": "^8.0.0",
+    "@opencloud-eu/web-pkg": "^8.0.0",
+    "fflate": "^0.8.3",
+    "puppeteer-core": "^26.0.0",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^6.0.3",
+    "vite": "^8.0.3",
+    "vue": "^3.4.21",
+    "vue-tsc": "^3.2.6",
+    "vue3-gettext": "4.0.1"
+  }
+}

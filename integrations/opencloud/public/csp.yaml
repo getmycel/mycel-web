@@ -1,0 +1,17 @@
+# What the Mycel editor this app ships (editor/) needs on top of OpenCloud's
+# default CSP. OpenCloud after 9.2.0 merges it when PROXY_CSP_CONFIG_FILE_LOCATION
+# lists <apps folder>/*/csp.yaml; on 9.2.0 and earlier, copy these into your own
+# CSP file (see README.md). These apply to the whole
+# OpenCloud web UI, not only to the editor's frame.
+directives:
+  script-src:
+    # Compiling Typst's WebAssembly engine (not JavaScript eval).
+    - "'wasm-unsafe-eval'"
+  connect-src:
+    # Typst Universe: template and package downloads, the template list.
+    - 'https://packages.typst.org/'
+    # The built-in GitHub card plugin's request() host.
+    - 'https://api.github.com/'
+  img-src:
+    # Template thumbnails in the template gallery.
+    - 'https://packages.typst.org/'

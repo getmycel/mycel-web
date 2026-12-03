@@ -47,7 +47,11 @@ Keep design and tricky code on the main model.
 - `packages/editor` (`@mycel/editor`): the Tiptap 3 schema mirroring the Rust model.
 - `crates/engine-wasm` + `packages/engine` (`@mycel/engine`): the WASM bindings and the typed TS API with the host
   loop (`compileSettled`).
-- `apps/web`: the Vue 3 demo (editor + live preview, engine in a Web Worker).
+- `apps/web`: the Vue 3 demo (editor + live preview, engine in a Web Worker). `/embed`
+  (`src/embed.ts`) is the same app for hosts that frame it: one file, in memory.
+- `integrations/opencloud`: an OpenCloud web app that opens `.typ` files in Mycel's `/embed`, which it
+  ships (`apps/web` `bun run build:embed`, copied to `dist/editor/`). It has its
+  own `bun install` and is outside the Bun workspace.
 - `examples/`: sample `.typ` documents.
 
 The full architecture and milestones are in the planning doc. Key decisions:
@@ -105,6 +109,8 @@ bun run test                                                 # editor + engine (
 bun run dev   # then, in another terminal: bun run smoke     # web demo + headless smoke test
 bun run offline                                              # production build + service worker offline test (vite preview :4174)
 (cd apps/web && bun run build && bun e2e/csp.ts)             # the desktop CSP (from tauri.conf.json) against the built app in Chromium
+(cd apps/web && bun run build && bun e2e/embed.ts)           # /embed: framed from another origin, message protocol, _headers CSPs
+(cd integrations/opencloud && bun install && bun run check:types && bun run build && bun run test)   # OpenCloud app with Mycel bundled → dist/, tested under OpenCloud's CSP
 # desktop app with the native engine: self-test (report in apps/web/selftest-results.json)
 (cd apps/desktop-mobile && cargo tauri dev --release --config '{"build":{"devUrl":"http://localhost:5174/?selftest","beforeDevCommand":""}}')
 ```

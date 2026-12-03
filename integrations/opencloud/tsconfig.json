@@ -1,0 +1,4 @@
+{
+  "extends": "@opencloud-eu/tsconfig",
+  "include": ["src/**/*", "extension.d.ts", "l10n/*.json"]
+}

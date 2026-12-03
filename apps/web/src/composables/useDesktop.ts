@@ -421,6 +421,10 @@ export function useDesktop(options: DesktopOptions): Desktop {
     }
     // After the files: newly written ones are watched from now on.
     await refreshLink();
+    // `dirty` compares the last full compile's source with what was saved. In
+    // edit mode (and beside a preview pane) that compile waits for a pause in
+    // typing, so the page would read "unsaved" until then: compile now.
+    pane?.render(0);
   }
 
   async function save() {

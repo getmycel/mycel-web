@@ -52,6 +52,8 @@ import Icon from "../ui/Icon.vue";
 import AssetFileView from "./AssetFileView.vue";
 import ChapterEditor from "./ChapterEditor.vue";
 import FilesRail from "./FilesRail.vue";
+import ResizeHandle from "../ui/ResizeHandle.vue";
+import { useStoredWidth } from "../../composables/useStoredWidth";
 import SourceFileView from "./SourceFileView.vue";
 import { WorkspaceContextKey } from "./context";
 
@@ -205,6 +207,14 @@ const documents = useDocumentSession({
 });
 const preview = usePreviewJump({ mode, editor, send: engine.send, notify, openPage: openLinkedPage });
 const shown = useShownFile({ documents, editor: editorSession, engine, pageFiles, render, notify });
+
+// ---- Split: the editor's share of the pane -----------------------------------
+
+/** In tenths of a percent, so dragging moves smoothly; the preview takes the rest. */
+const editorShare = useStoredWidth("mycel:split-share", 500, 200, 800);
+const paneBody = useTemplateRef<HTMLElement>("paneBody");
+const unitsPerPixel = () => 1000 / Math.max(1, paneBody.value?.clientWidth ?? 1000);
+const shareText = (value: number) => `Editor ${Math.round(value / 10)}% of the pane`;
 
 // ---- The files rail -----------------------------------------------------------
 
@@ -545,13 +555,32 @@ const title = computed(() => page.value?.title || "Untitled");
     </div>
 
     <div
-      class="pane-body grid min-h-0 grid-cols-1 shell:grid-rows-1"
+      ref="paneBody"
+      class="pane-body relative grid min-h-0 grid-cols-1 shell:grid-rows-1"
       :class="[
-        mode === 'split' ? 'grid-rows-2 shell:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]' : '',
+        mode === 'split'
+          ? 'grid-rows-2 shell:grid-cols-[minmax(0,calc(var(--editor-share)*100%))_minmax(0,1fr)]'
+          : '',
         props.split && !props.focused ? 'max-shell:hidden' : '',
       ]"
+      :style="{ '--editor-share': editorShare.width.value / 1000 }"
       :data-mode="mode"
     >
+      <!-- Between editor and preview: a zero-width box at the editor's edge holds the handle (side by side only). -->
+      <div
+        v-if="mode === 'split'"
+        class="pointer-events-none absolute inset-y-0 w-0 max-shell:hidden"
+        :style="{ insetInlineStart: `${editorShare.width.value / 10}%` }"
+      >
+        <ResizeHandle
+          class="pointer-events-auto"
+          :size="editorShare"
+          label="Resize the editor and preview"
+          :units-per-pixel="unitsPerPixel"
+          :step="20"
+          :value-text="shareText"
+        />
+      </div>
       <!-- The editor's side of the pane: the files rail and the shown file (hidden in preview-only mode). -->
       <div
         v-show="mode !== 'preview'"

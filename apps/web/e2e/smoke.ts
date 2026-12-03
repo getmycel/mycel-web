@@ -1106,6 +1106,47 @@ try {
   await page.waitForSelector(".editor-pane", { timeout: 5_000 });
   console.log("files rail works (main.typ, chapter, image listed; chapter opens in the block editor, edits reach the preview, back to main)");
 
+  // The sidebar, the files rail and the split between editor and preview are
+  // as wide as their edges are dragged; arrow keys move them too.
+  const widthOf = (selector: string) => page.$eval(selector, (el) => Math.round(el.getBoundingClientRect().width));
+  const dragHandle = async (label: string, dx: number) => {
+    const box = await (await page.$(`[role=separator][aria-label="${label}"]`))!.boundingBox();
+    if (!box) throw new Error(`no handle "${label}"`);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + dx, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.up();
+  };
+  const sidebarBefore = await widthOf("#sidebar");
+  await dragHandle("Resize the sidebar", 80);
+  const sidebarAfter = await widthOf("#sidebar");
+  if (Math.abs(sidebarAfter - sidebarBefore - 80) > 4) throw new Error(`sidebar ${sidebarBefore} → ${sidebarAfter} px after an 80 px drag`);
+  const railBefore = await widthOf(".files-rail");
+  await page.focus('[role=separator][aria-label="Resize the files list"]');
+  await page.keyboard.press("ArrowRight");
+  const railAfter = await widthOf(".files-rail");
+  if (railAfter - railBefore !== 16) throw new Error(`files rail ${railBefore} → ${railAfter} px after ArrowRight`);
+  // Enter restores the default; the sidebar goes back too, so later steps see the usual layout.
+  await page.keyboard.press("Enter");
+  await page.focus('[role=separator][aria-label="Resize the sidebar"]');
+  await page.keyboard.press("Enter");
+  if ((await widthOf("#sidebar")) !== sidebarBefore) throw new Error("Enter didn't restore the sidebar's width");
+  // Split: one pane, one engine; the divider between editor and preview moves.
+  const wasSplit = (await page.$eval(".modes button:nth-child(2)", (b) => b.getAttribute("aria-pressed"))) === "true";
+  if (!wasSplit) await page.click(".modes button:nth-child(2)");
+  if ((await page.$$eval(".page-view", (els) => els.length)) !== 1) throw new Error("Split opened another pane");
+  const editorBefore = await widthOf(".page-view .editor-side");
+  await dragHandle("Resize the editor and preview", 120);
+  const editorAfter = await widthOf(".page-view .editor-side");
+  if (Math.abs(editorAfter - editorBefore - 120) > 6) throw new Error(`editor ${editorBefore} → ${editorAfter} px after a 120 px drag`);
+  await page.focus('[role=separator][aria-label="Resize the editor and preview"]');
+  await page.keyboard.press("Enter");
+  if (Math.abs((await widthOf(".page-view .editor-side")) - editorBefore) > 2) throw new Error("Enter didn't restore the split");
+  if (!wasSplit) await page.click(".modes button:nth-child(1)");
+  console.log(
+    `resizing works (sidebar ${sidebarBefore} → ${sidebarAfter} px by dragging, files rail ${railBefore} → ${railAfter} px by keyboard, editor ${editorBefore} → ${editorAfter} px in split)`,
+  );
+
   // Whole document: the chapters stack below main.typ, each editable in place.
   await page.click(".whole-bar .whole-toggle");
   await page.waitForSelector(".chapter-editor[data-path='chapter.typ'] .tiptap", { timeout: 10_000 });

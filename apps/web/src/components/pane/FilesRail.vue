@@ -11,8 +11,10 @@ import { parseBibtex } from "@mycel/editor";
 import { computed, nextTick, shallowReactive, useId, useTemplateRef, watch } from "vue";
 import type { PageFileEntry } from "../../composables/usePageFiles";
 import { pickFiles } from "../../utils/pickFiles";
+import { useStoredWidth } from "../../composables/useStoredWidth";
 import ConfirmDialog from "../ui/ConfirmDialog.vue";
 import Icon from "../ui/Icon.vue";
+import ResizeHandle from "../ui/ResizeHandle.vue";
 
 const props = defineProps<{
   entries: readonly PageFileEntry[];
@@ -26,6 +28,9 @@ const props = defineProps<{
   top: boolean;
   read: (path: string) => Promise<Uint8Array<ArrayBuffer> | undefined>;
 }>();
+/** The rail's width beside the editor, dragged from its edge (shared by the panes). */
+const railWidth = useStoredWidth("mycel:files-rail-width", 224, 160, 480);
+
 const emit = defineEmits<{
   /** Show a file (`null`: the main document). */
   show: [path: string | null];
@@ -161,14 +166,15 @@ const buttonClass =
 
 <template>
   <aside
-    class="files-rail flex min-h-0 min-w-0 flex-col bg-surface"
+    class="files-rail relative flex min-h-0 min-w-0 flex-col bg-surface"
     :class="[
       props.top ? 'border-b border-line' : 'border-e border-line',
-      !props.top && !folded ? 'w-56' : '',
       props.top && !folded ? 'max-h-[45dvh]' : '',
     ]"
+    :style="!props.top && !folded ? { width: `${railWidth.width.value}px` } : undefined"
     :data-folded="folded"
   >
+    <ResizeHandle v-if="!props.top && !folded" :size="railWidth" label="Resize the files list" />
     <button
       type="button"
       class="files-rail-toggle flex min-h-target shrink-0 cursor-pointer items-center gap-2 border-0 bg-transparent px-1.5 text-start text-muted [font:inherit] hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
@@ -197,8 +203,11 @@ const buttonClass =
                 @click="emit('show', null)"
               >
                 <span class="truncate font-mono">main.typ</span>
-                <span class="entry-dot text-xs text-accent" aria-hidden="true" title="Entry point">●</span>
-                <span class="sr-only">(entry point)</span>
+                <!-- A word, not a dot: a dot next to a file name reads as "unsaved". -->
+                <span
+                  class="entry-dot ms-auto shrink-0 rounded border border-line px-1 text-[0.65rem] uppercase tracking-wide text-muted"
+                  title="The file Typst compiles; it includes the others"
+                >entry</span>
               </button>
             </li>
           </ul>

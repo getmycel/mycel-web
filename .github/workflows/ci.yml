@@ -19,8 +19,17 @@ jobs:
   rust:
     name: Rust (clippy + tests)
     runs-on: ubuntu-24.04
+    env:
+      # Debug info filled the runner's disk (the Typst + Tauri test binaries);
+      # CI only needs the tests to run, not a debugger.
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
     steps:
       - uses: actions/checkout@v5
+
+      # The runner image ships SDKs this repo never uses (~20 GB).
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
 
       # The workspace includes the Tauri app, which links WebKitGTK.
       - name: Install system packages

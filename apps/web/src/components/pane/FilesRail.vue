@@ -43,20 +43,27 @@ const id = useId();
 const bodyId = `${id}-body`;
 const nav = useTemplateRef<HTMLElement>("nav");
 const confirm = useTemplateRef<InstanceType<typeof ConfirmDialog>>("confirm");
-/** The paths the open confirmation is about. */
-const confirming = shallowReactive<{ paths: string[]; used: boolean }>({ paths: [], used: false });
+/** What the open confirmation is about: file paths, or package specs. */
+const confirming = shallowReactive<{ labels: string[]; used: boolean }>({ labels: [], used: false });
 
 const isTypst = (path: string) => path.toLowerCase().endsWith(".typ");
 const isBib = (path: string) => path.toLowerCase().endsWith(".bib");
 
 interface Row {
+  /** The file's path, or a bundled package's folder. */
   path: string;
+  /** What the row shows: the path, or the package's spec. */
+  label: string;
+  /** The files the row stands for: its own path, or every file of the package. */
+  files: string[];
+  /** A bundled package: not a file to open. */
+  package: boolean;
   /** Not read by the last compile (known only while it had no errors). */
   unused: boolean;
   detail: string;
 }
 interface Group {
-  id: "chapters" | "not-included" | "sources" | "assets";
+  id: "chapters" | "not-included" | "sources" | "assets" | "packages";
   label: string;
   dimmed: boolean;
   rows: Row[];
@@ -80,45 +87,90 @@ watch(
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const entryCount = (n: number) => (n === 1 ? "1 entry" : `${n} entries`);
 
+/**
+ * The package a bundled file belongs to: `packages/<namespace>/<name>/<version>/…`
+ * (the `typst --package-path` layout a `.mycel` file uses).
+ */
+function packageOf(path: string): { dir: string; spec: string } | undefined {
+  const match = /^packages\/([^/]+)\/([^/]+)\/([^/]+)\//.exec(path);
+  return match ? { dir: match[0].slice(0, -1), spec: `@${match[1]}/${match[2]}:${match[3]}` } : undefined;
+}
+
 const groups = computed<Group[]>(() => {
   const used = props.used;
   const row = (entry: PageFileEntry, chapter: boolean): Row => ({
     path: entry.path,
+    label: entry.path,
+    files: [entry.path],
+    package: false,
     // A chapter the document includes is used by definition.
     unused: !chapter && !!used && !used.has(entry.path),
     detail: isBib(entry.path) && bibEntries.has(entry.path) ? entryCount(bibEntries.get(entry.path) ?? 0) : "",
   });
-  const byPath = new Map(props.entries.map((entry) => [entry.path, entry]));
+  // A bundled package is one row, not its files: they aren't the document's to edit.
+  const packages = new Map<string, Row>();
+  const own: PageFileEntry[] = [];
+  for (const entry of props.entries) {
+    const pkg = packageOf(entry.path);
+    if (!pkg) {
+      own.push(entry);
+      continue;
+    }
+    const found = packages.get(pkg.dir) ?? {
+      path: pkg.dir,
+      label: pkg.spec,
+      files: [],
+      package: true,
+      unused: !!used,
+      detail: "bundled",
+    };
+    found.files.push(entry.path);
+    // Used when the compile read any of its files.
+    if (used?.has(entry.path)) found.unused = false;
+    packages.set(pkg.dir, found);
+  }
+  const byPath = new Map(own.map((entry) => [entry.path, entry]));
   const typSources = (entry: PageFileEntry | undefined): entry is PageFileEntry =>
     !!entry && entry.kind === "source" && isTypst(entry.path);
   const chapters = [...new Set(props.includes)].map((path) => byPath.get(path)).filter(typSources);
   const chapterPaths = new Set(chapters.map((entry) => entry.path));
-  const rest = props.entries.filter((entry) => typSources(entry) && !chapterPaths.has(entry.path));
-  const sources = props.entries.filter((entry) => entry.kind === "source" && !isTypst(entry.path));
-  const assets = props.entries.filter((entry) => entry.kind === "asset");
+  const rest = own.filter((entry) => typSources(entry) && !chapterPaths.has(entry.path));
+  const sources = own.filter((entry) => entry.kind === "source" && !isTypst(entry.path));
+  const assets = own.filter((entry) => entry.kind === "asset");
   return [
     { id: "chapters", label: "Chapters", dimmed: false, rows: chapters.map((entry) => row(entry, true)) },
     { id: "not-included", label: "Not included", dimmed: true, rows: rest.map((entry) => row(entry, false)) },
     { id: "sources", label: "Sources", dimmed: false, rows: sources.map((entry) => row(entry, false)) },
     { id: "assets", label: "Assets", dimmed: false, rows: assets.map((entry) => row(entry, false)) },
+    { id: "packages", label: "Packages", dimmed: false, rows: [...packages.values()].sort((a, b) => a.label.localeCompare(b.label)) },
   ].filter((group): group is Group => group.rows.length > 0);
 });
 
-const unused = computed(() => groups.value.flatMap((group) => group.rows.filter((r) => r.unused).map((r) => r.path)));
+const rowsByPath = computed(() => new Map(groups.value.flatMap((group) => group.rows.map((r) => [r.path, r] as const))));
+const unusedRows = computed(() => groups.value.flatMap((group) => group.rows.filter((r) => r.unused)));
 const info = computed(() => {
   if (props.used === null) return "Whether files are used shows once the document compiles without errors.";
-  return unused.value.length ? `${plural(unused.value.length, "file")} not used.` : "A file is used when the document reads it.";
+  return unusedRows.value.length
+    ? `${plural(unusedRows.value.length, "file")} not used.`
+    : "A file is used when the document reads it.";
 });
 
-async function ask(paths: string[], isUsed: boolean) {
-  if (!paths.length) return;
-  confirming.paths = paths;
+/** Ask before deleting `rows` (a package row deletes all its files). */
+async function ask(rows: readonly Row[], isUsed: boolean) {
+  if (!rows.length) return;
+  confirming.labels = rows.map((r) => r.label);
   confirming.used = isUsed;
-  if (await confirm.value?.ask()) emit("remove", paths);
+  if (await confirm.value?.ask()) emit("remove", rows.flatMap((r) => r.files));
+}
+
+/** Ask before deleting the row at `path`. */
+function askFor(path: string, isUsed: boolean) {
+  const found = rowsByPath.value.get(path);
+  if (found) void ask([found], isUsed);
 }
 
 const confirmTitle = computed(() =>
-  confirming.paths.length === 1 ? "Delete this file?" : `Delete ${confirming.paths.length} files?`,
+  confirming.labels.length === 1 ? "Delete this file?" : `Delete ${confirming.labels.length} files?`,
 );
 
 async function addFiles() {
@@ -141,9 +193,9 @@ function onKeydown(event: KeyboardEvent) {
   if (target) {
     event.preventDefault();
     target.focus();
-  } else if (event.key === "Delete" && row.dataset.path) {
+  } else if (event.key === "Delete" && row.dataset.path && row.dataset.path !== "main.typ") {
     event.preventDefault();
-    void ask([row.dataset.path], row.dataset.usage !== "unused");
+    askFor(row.dataset.path, row.dataset.usage !== "unused");
   }
 }
 
@@ -224,7 +276,22 @@ const buttonClass =
           <h2 :id="`${id}-${group.id}`" class="m-0 px-2 pt-2 text-xs font-semibold tracking-wide text-muted uppercase">{{ group.label }}</h2>
           <ul class="m-0 list-none p-0">
             <li v-for="row in group.rows" :key="row.path" class="group/row flex items-center">
+              <!-- A bundled package isn't opened: its files are the package's, not the document's. -->
+              <div
+                v-if="row.package"
+                data-rail-item
+                tabindex="0"
+                :data-path="row.path"
+                :data-usage="props.used === null ? 'unknown' : row.unused ? 'unused' : 'used'"
+                :class="[rowClass, 'cursor-default hover:bg-transparent']"
+                :title="`${row.label}: a package that comes with this document, so it compiles offline and as written`"
+              >
+                <span class="truncate font-mono">{{ row.label }}</span>
+                <span class="shrink-0 text-xs text-muted">{{ row.detail }}</span>
+                <span v-if="row.unused" class="file-usage shrink-0 text-xs text-warn">Not used</span>
+              </div>
               <button
+                v-else
                 type="button"
                 data-rail-item
                 :data-path="row.path"
@@ -234,16 +301,16 @@ const buttonClass =
                 :aria-current="props.current === row.path ? 'true' : undefined"
                 @click="emit('show', row.path)"
               >
-                <span class="truncate font-mono">{{ row.path }}</span>
+                <span class="truncate font-mono">{{ row.label }}</span>
                 <span v-if="row.detail" class="shrink-0 text-xs text-muted">{{ row.detail }}</span>
                 <span v-if="row.unused" class="file-usage shrink-0 text-xs text-warn">Not used</span>
               </button>
               <button
                 type="button"
                 class="icon-button files-rail-delete opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 pointer-coarse:opacity-100 min-h-target min-w-target"
-                :aria-label="`Delete ${row.path}`"
-                :title="`Delete ${row.path}`"
-                @click="ask([row.path], !row.unused)"
+                :aria-label="`Delete ${row.label}`"
+                :title="`Delete ${row.label}`"
+                @click="ask([row], !row.unused)"
               >
                 <Icon name="close" />
               </button>
@@ -255,22 +322,22 @@ const buttonClass =
       <div class="files-rail-footer flex shrink-0 flex-col gap-1.5 border-t border-line p-2">
         <p class="files-rail-info m-0 text-xs text-muted">{{ info }}</p>
         <button
-          v-if="unused.length"
+          v-if="unusedRows.length"
           type="button"
           class="remove-unused"
           :class="buttonClass"
-          @click="ask(unused, false)"
+          @click="ask(unusedRows, false)"
         >
-          Remove unused ({{ unused.length }})
+          Remove unused ({{ unusedRows.length }})
         </button>
         <button type="button" class="add-files" :class="buttonClass" @click="addFiles">Add files…</button>
       </div>
     </div>
 
     <ConfirmDialog ref="confirm" :title="confirmTitle" confirm-label="Delete" cancel-label="Keep">
-      <p v-if="confirming.paths.length === 1" class="font-mono text-sm">{{ confirming.paths[0] }}</p>
+      <p v-if="confirming.labels.length === 1" class="font-mono text-sm">{{ confirming.labels[0] }}</p>
       <ul v-else class="max-h-40 overflow-auto font-mono text-sm">
-        <li v-for="path in confirming.paths" :key="path">{{ path }}</li>
+        <li v-for="label in confirming.labels" :key="label">{{ label }}</li>
       </ul>
       <p v-if="confirming.used">
         The document uses this file; after deleting it, the document shows an error where it's used.

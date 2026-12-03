@@ -43,7 +43,7 @@ function formatSize(bytes: number) {
 
 async function download() {
   const data = await props.read(props.path);
-  if (data) downloadFile(data, name.value, "application/octet-stream");
+  if (data) await downloadFile(data, name.value, "application/octet-stream");
 }
 </script>
 

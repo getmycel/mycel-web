@@ -22,6 +22,16 @@ export function isTauriDesktop(): boolean {
   return isTauri() && !/Android|iPhone|iPad/i.test(navigator.userAgent);
 }
 
+/**
+ * Whether this is the Tauri Android or iOS app. Its webview can't save
+ * through download links or pick folders: Tauri's Android file chooser
+ * crashes the app on a folder request (wry's `RustWebChromeClient` reads
+ * the intent's MIME type, which a folder intent lacks).
+ */
+export function isTauriMobile(): boolean {
+  return isTauri() && !isTauriDesktop();
+}
+
 export function connectEngine(onMessage: (message: FromWorker) => void): EngineConnection {
   const forced = new URLSearchParams(location.search).get("engine");
   if (isTauriDesktop() && forced !== "wasm") return connectNative(onMessage);

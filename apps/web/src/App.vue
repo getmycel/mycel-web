@@ -224,7 +224,12 @@ async function saveExport(name: string, bytes: Uint8Array<ArrayBuffer>, type: st
     if (await desktop.saveBytes(name, bytes)) notify(pdf ? "Exported PDF" : `Exported ${name}`);
     return;
   }
-  downloadFile(bytes, name, type);
+  try {
+    if (!(await downloadFile(bytes, name, type))) return;
+  } catch (error) {
+    notify(`Couldn't export ${name}: ${error instanceof Error ? error.message : String(error)}`);
+    return;
+  }
   notify(pdf ? `Exported PDF (${Math.round(bytes.byteLength / 1024)} KB)` : `Exported ${name}`);
 }
 

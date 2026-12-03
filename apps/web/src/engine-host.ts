@@ -24,6 +24,8 @@ import previewCheckboxes from "./preview-checkboxes.typ?raw";
 import { DEFAULT_ARGS_ATTR, defaultTemplateShow, defaultTemplateSource } from "./default-template";
 import type { TemplateAttr } from "@mycel/editor";
 import type { EngineFile, FromWorker, ToWorker } from "./protocol";
+import { appUrl } from "./app-url";
+import { refusingOwnHost } from "./own-host";
 import { includeOrder } from "./utils/includes";
 import { pinLocalImports } from "./utils/packages";
 
@@ -104,9 +106,14 @@ export class HostAllowlist {
  * again; fonts a document names from the app's font store; `request()` only
  * to allowed hosts, any other reported as "blocked" so the app can ask.
  * Later all of it goes through the Mycel server.
+ *
+ * The app's own host is never allowed (loopback excepted, for development):
+ * framed inside OpenCloud the app shares OpenCloud's origin, and a document
+ * mustn't be able to talk to its API.
  */
 export function appFetcher(allowlist: HostAllowlist, post: Post): Fetcher {
-  return withHostAllowlist(withFontStore(cachedPackages(directFetcher), "/fonts/store/"), allowlist.allows, (host) =>
+  const allows = refusingOwnHost(location.hostname, allowlist.allows);
+  return withHostAllowlist(withFontStore(cachedPackages(directFetcher), appUrl("fonts/store/")), allows, (host) =>
     post({ type: "blocked", host }),
   );
 }
@@ -127,9 +134,9 @@ export async function prepareEngine(engine: MycelEngine, post: Post, allowlist?:
   }
   let fonts = 0;
   if (!engine.core.embedsFonts) {
-    const names: string[] = await (await fetch("/fonts/fonts.json")).json();
+    const names: string[] = await (await fetch(appUrl("fonts/fonts.json"))).json();
     const data = await Promise.all(
-      names.map(async (name) => new Uint8Array(await (await fetch(`/fonts/${name}`)).arrayBuffer())),
+      names.map(async (name) => new Uint8Array(await (await fetch(appUrl(`fonts/${name}`))).arrayBuffer())),
     );
     for (const font of data) fonts += await engine.addFont(font);
   }

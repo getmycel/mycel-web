@@ -6,8 +6,10 @@ import ActionMenu, { type MenuItem } from "../ui/ActionMenu.vue";
 import Icon from "../ui/Icon.vue";
 import ViewToolbar from "./ViewToolbar.vue";
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   sidebarOpen: boolean;
+  /** Whether there is a sidebar to toggle (the embed has one only when its host lists documents). */
+  hasSidebar?: boolean;
   path: readonly PageMeta[];
   currentPage: PageMeta | undefined;
   /** Routine progress; announcements go through the root's live region. */
@@ -23,7 +25,7 @@ const props = defineProps<{
   split: boolean;
   /** The file on disk the open page is the working copy of, and whether it's saved. */
   file?: { path: string; name: string; folder: string; dirty: boolean };
-}>();
+}>(), { hasSidebar: true });
 const emit = defineEmits<{
   toggleSidebar: [];
   openPage: [id: string];
@@ -42,6 +44,7 @@ const mode = defineModel<ViewMode>("mode", { required: true });
     class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface pt-[max(0.5rem,env(safe-area-inset-top,0px))] pb-2 ps-[max(1rem,env(safe-area-inset-left,0px))] pe-[max(1rem,env(safe-area-inset-right,0px))]"
   >
     <button
+      v-if="props.hasSidebar"
       type="button"
       class="icon-button"
       aria-controls="sidebar"
@@ -121,7 +124,7 @@ const mode = defineModel<ViewMode>("mode", { required: true });
           >
             <Icon name="file" class="size-3.5 shrink-0" />
             <span class="truncate text-ink">{{ props.file.name }}</span>
-            <span class="truncate max-shell:hidden">— {{ props.file.folder }}</span>
+            <span v-if="props.file.folder" class="truncate max-shell:hidden">— {{ props.file.folder }}</span>
             <span v-if="props.file.dirty" class="text-accent" aria-label="Unsaved changes">●</span>
           </span>
         </li>

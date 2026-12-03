@@ -53,6 +53,9 @@ const serviceWorker = (): Plugin => {
   return {
     name: "mycel-service-worker",
     apply: "build",
+    // After Vite's HTML plugin, which drops the empty entry chunks of the two
+    // pages (`index.html`, `embed.html`): they mustn't be in the precache list.
+    enforce: "post",
     buildStart() {
       this.emitFile({ type: "chunk", id: fileURLToPath(new URL("src/sw.ts", import.meta.url)), fileName: "sw.js" });
     },
@@ -80,18 +83,47 @@ const serviceWorker = (): Plugin => {
   };
 };
 
-export default defineConfig({
-  define: {
-    __APP_VERSION__: JSON.stringify(pkg.version),
-    __APP_BUILD__: JSON.stringify(appBuild()),
-  },
-  // `<search>` is an HTML element, not a component.
-  plugins: [vue({ template: { compilerOptions: { isCustomElement: (tag) => tag === "search" } } }), benchSink(), tailwindcss(), serviceWorker()],
-  worker: { format: "es" },
-  // Fixed: the Tauri shell (`devUrl`) and the e2e scripts expect this port.
-  server: {
-    port: 5174,
-    strictPort: true,
-    fs: { allow: ["../.."] },
-  },
+/**
+ * `--mode embed`: only `embed.html`, relocatable (relative base, `src/app-url.ts`)
+ * and without the service worker, into `dist-embed/`. The OpenCloud app ships
+ * it in its own folder (`integrations/opencloud`), so no Mycel host is needed.
+ */
+export default defineConfig(({ mode }) => {
+  const embed = mode === "embed";
+  return {
+    base: embed ? "./" : "/",
+    define: {
+      __APP_VERSION__: JSON.stringify(pkg.version),
+      __APP_BUILD__: JSON.stringify(appBuild()),
+    },
+    // `<search>` is an HTML element, not a component.
+    plugins: [
+      vue({ template: { compilerOptions: { isCustomElement: (tag) => tag === "search" } } }),
+      tailwindcss(),
+      ...(embed ? [] : [benchSink(), serviceWorker()]),
+    ],
+    worker: { format: "es" },
+    // `embed.html`: the same app for hosts that frame it (`src/embed.ts`); served
+    // at `/embed` with its own CSP (`apps/web-host/_headers`).
+    build: embed
+      ? {
+          outDir: "dist-embed",
+          emptyOutDir: true,
+          rollupOptions: { input: { embed: fileURLToPath(new URL("embed.html", import.meta.url)) } },
+        }
+      : {
+          rollupOptions: {
+            input: {
+              main: fileURLToPath(new URL("index.html", import.meta.url)),
+              embed: fileURLToPath(new URL("embed.html", import.meta.url)),
+            },
+          },
+        },
+    // Fixed: the Tauri shell (`devUrl`) and the e2e scripts expect this port.
+    server: {
+      port: 5174,
+      strictPort: true,
+      fs: { allow: ["../.."] },
+    },
+  };
 });

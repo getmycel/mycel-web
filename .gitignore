@@ -1,6 +1,7 @@
 target/
 node_modules/
 dist/
+dist-embed/
 *.pdf
 packages/editor/test/fixtures/tiptap-out/
 packages/engine/pkg/

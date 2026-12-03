@@ -5,6 +5,7 @@
  * the pages in it are remembered per viewer, so a reload brings them back.
  */
 import { computed, shallowRef, type ComputedRef, type ShallowRef } from "vue";
+import { embedded } from "../embed";
 import type { ViewMode } from "../types";
 
 const STORAGE_KEY = "mycel:layout";
@@ -67,7 +68,9 @@ function load(): SavedLayout | null {
 }
 
 export function useSplitLayout(): SplitLayout {
-  const saved = load();
+  // The embed shares this origin's storage when framed by a site on the same
+  // domain: it starts with one pane and never restores the normal app's.
+  const saved = embedded ? null : load();
   const initial = saved?.panes ?? [{ page: null, mode: "split" as const }];
   const panes = shallowRef<readonly PaneSlot[]>(initial.map((pane, key) => ({ key, mode: pane.mode })));
   const focusedKey = shallowRef(

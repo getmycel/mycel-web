@@ -5,6 +5,7 @@
  */
 import { type PageMeta, Workspace } from "@mycel/store";
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from "vue";
+import { embedded } from "../embed";
 import { localStores } from "../storage";
 
 const LAST_PAGE = "mycel:last-page";
@@ -88,6 +89,8 @@ export function useWorkspace(inMemory = false): WorkspaceState {
 
   function select(id: string) {
     currentId.value = id;
+    // The embed's pages live in memory: the normal app mustn't look for them.
+    if (embedded) return;
     try {
       localStorage.setItem(LAST_PAGE, id);
     } catch {}

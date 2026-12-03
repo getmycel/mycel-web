@@ -12,6 +12,7 @@ import {
   memoryStorage,
 } from "@mycel/store";
 import { isTauri } from "./connect";
+import { embedded } from "./embed";
 
 export interface LocalStores {
   docs: DocStorage;
@@ -20,9 +21,14 @@ export interface LocalStores {
 
 let shared: LocalStores | undefined;
 
-/** The app's stores; `inMemory` gives fresh in-memory ones (benchmarks). */
+/**
+ * The app's stores; `inMemory` gives fresh in-memory ones (benchmarks). The
+ * embed (`embed.ts`) shares one in-memory pair: it must never touch the
+ * workspace the normal app keeps on this origin.
+ */
 export function localStores(inMemory = false): LocalStores {
   if (inMemory) return { docs: memoryStorage(), assets: memoryAssets() };
+  if (embedded) return (shared ??= { docs: memoryStorage(), assets: memoryAssets() });
   shared ??= isTauri() ? nativeStores() : { docs: indexedDbStorage(), assets: indexedDbAssets() };
   return shared;
 }

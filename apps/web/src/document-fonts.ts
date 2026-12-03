@@ -4,6 +4,7 @@
  * (`/fonts/store/`). Then the editor shows a page's chosen font as the
  * preview does. Unknown families are ignored, and CSS falls back.
  */
+import { appUrl } from "./app-url";
 
 /** Families `style.css` declares with `@font-face` already. */
 const DECLARED = new Set(["inter", "dejavu sans mono"]);
@@ -35,11 +36,11 @@ function descriptors(file: string): FontFaceDescriptors {
 
 async function files(family: string): Promise<string[]> {
   const builtIn = DEFAULT_FONTS[family];
-  if (builtIn) return builtIn.map((file) => `/fonts/${file}`);
-  storeIndex ??= fetch("/fonts/store/index.json")
+  if (builtIn) return builtIn.map((file) => appUrl(`fonts/${file}`));
+  storeIndex ??= fetch(appUrl("fonts/store/index.json"))
     .then((r): Promise<Record<string, string[]>> | Record<string, string[]> => (r.ok ? r.json() : {}))
     .catch(() => ({}));
-  return ((await storeIndex)[family] ?? []).map((file) => `/fonts/store/${encodeURIComponent(file)}`);
+  return ((await storeIndex)[family] ?? []).map((file) => appUrl(`fonts/store/${encodeURIComponent(file)}`));
 }
 
 /**

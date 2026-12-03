@@ -22,6 +22,7 @@ import AppDialogs from "./components/dialogs/AppDialogs.vue";
 import AppHeader from "./components/layout/AppHeader.vue";
 import BlockedHostPrompt from "./components/layout/BlockedHostPrompt.vue";
 import MissingFontsNotice from "./components/layout/MissingFontsNotice.vue";
+import EmbedDocuments from "./components/page-tree/EmbedDocuments.vue";
 import SidebarPanel from "./components/page-tree/SidebarPanel.vue";
 import DesktopLayout from "./layouts/DesktopLayout.vue";
 import MobileLayout from "./layouts/MobileLayout.vue";
@@ -34,6 +35,8 @@ import ToastStack from "./components/ui/ToastStack.vue";
 import { useAnnouncer } from "./composables/useAnnouncer";
 import { useToasts } from "./composables/useToasts";
 import { useDesktop } from "./composables/useDesktop";
+import { useEmbedHost } from "./composables/useEmbedHost";
+import { embedded } from "./embed";
 import { useFileDropGuard } from "./composables/useFileDropGuard";
 import { useLibrary } from "./composables/useLibrary";
 import { useLocalFolders } from "./composables/useLocalFolders";
@@ -290,8 +293,22 @@ const webFiles = useWebFolderFiles({
   confirm: (message, ok, title) => dialogs.value?.confirm(message, ok, title) ?? Promise.resolve(false),
   notify,
 });
+// Embed mode (`embed.ts`): one file from the framing page, saved through it.
+const embedHost = useEmbedHost({
+  pane: () => focusedPane.value,
+  workspace,
+  readOnly: () => setFocusedMode("preview"),
+  notify,
+});
+// A read-only file can't be edited, whichever view shows it (editors are made per page and view).
+watch(
+  () => [focusedPane.value?.editor.value, embedHost.readOnly.value] as const,
+  ([editor, readOnly]) => {
+    if (embedded && editor && editor.isEditable === readOnly) editor.setEditable(!readOnly);
+  },
+);
 /** Whether the focused page is a file's working copy with unsaved changes. */
-const fileDirty = computed(() => desktop.dirty.value || webFiles.dirty.value);
+const fileDirty = computed(() => desktop.dirty.value || webFiles.dirty.value || embedHost.dirty.value);
 
 // An opened file isn't in the page tree: show the workspace that holds it.
 watch(
@@ -419,10 +436,25 @@ const optionsTemplate = computed(
 );
 const optionsSignature = computed(() => focusedPane.value?.templates.optionsSignature.value);
 
+/** In the embed, New items when the host keeps documents (it creates and opens them). */
+const embedNewItems = computed<MenuItem[]>(() =>
+  embedded && embedHost.documents.value
+    ? [
+        { id: "embed-new-typ", label: "New Typst document" },
+        { id: "embed-new-mycel", label: "New Mycel document" },
+      ]
+    : [],
+);
+/** Whether the sidebar toggle does something: in the embed only with the host's documents. */
+const hasSidebar = computed(() => !embedded || !!embedHost.documents.value);
+
 /** The page menu (⋯) and the workspace menu (Mycel ▾), from `commands.ts`. */
 /** An open file's menu has Close instead of Delete: closing never touches the file. */
 const pageActions = computed<MenuItem[]>(() =>
-  focusedPage.value?.file
+  embedded
+    ? // The framing page opens and closes the file; it saves through "save".
+      [...embedNewItems.value, ...menuItems(FILE_MENU, (command) => command.desktop === true && command.id !== "save")]
+    : focusedPage.value?.file
     ? // The browser can't show a folder; it saves from this menu (the desktop app from its menu bar).
       menuItems(FILE_MENU, (command) => (desktop.active ? command.id === "save" : command.id === "show-in-folder"))
     : menuItems(PAGE_MENU, (command) => command.id === "export-to-folder" && !localFolders.supported),
@@ -439,7 +471,9 @@ const fileBadge = computed(() => {
   const path = focusedPage.value?.file;
   if (!path) return undefined;
   const cut = path.lastIndexOf("/");
-  return { path, name: path.slice(cut + 1), folder: path.slice(0, cut) || "/", dirty: fileDirty.value };
+  // A bare name (the embed's file) has no folder to show.
+  const folder = cut < 0 ? "" : path.slice(0, cut) || "/";
+  return { path, name: path.slice(cut + 1), folder, dirty: fileDirty.value };
 });
 
 function onFileAction(id: string, action: "close-file" | "show-in-folder" | "copy-into-workspace") {
@@ -481,6 +515,12 @@ async function onMenuCommand(id: string) {
   const editor = pane?.editor.value;
   const page = focusedPageId.value;
   switch (id) {
+    case "embed-new-typ":
+      embedHost.create("typ");
+      break;
+    case "embed-new-mycel":
+      embedHost.create("mycel");
+      break;
     case "new-page":
       await actions.addNode(null, "page");
       break;
@@ -497,7 +537,8 @@ async function onMenuCommand(id: string) {
       await desktop.importCopy();
       break;
     case "save":
-      if (desktop.active) await desktop.save();
+      if (embedded) await embedHost.save();
+      else if (desktop.active) await desktop.save();
       else if (page && webFiles.linked(page)) await webFiles.save();
       break;
     case "save-as":
@@ -612,7 +653,11 @@ function onKeydown(event: KeyboardEvent) {
   } else if (mod && !event.altKey && !event.shiftKey && event.code === "KeyS" && !desktop.active) {
     // The desktop app's menu bar has its own Ctrl+S; the browser saves folder files here.
     const page = focusedPageId.value;
-    if (page && webFiles.linked(page)) {
+    if (embedded) {
+      // Never the browser's "Save page as" inside the host.
+      event.preventDefault();
+      void embedHost.save();
+    } else if (page && webFiles.linked(page)) {
       event.preventDefault();
       void webFiles.save();
     }
@@ -627,6 +672,15 @@ function onKeydown(event: KeyboardEvent) {
 
 onMounted(async () => {
   window.addEventListener("keydown", onKeydown);
+  if (embedded) {
+    // The host's `load` opens the page: wait for the workspace, the pane and its
+    // engine first, so `ready` means the file can be opened right away.
+    await ready();
+    const pane = slots.value[0] ? await paneHandle(slots.value[0].key) : undefined;
+    await pane?.engine.backend;
+    embedHost.start();
+    return;
+  }
   // Benchmarks use their own in-memory page, created when the engine is ready.
   if (!benchSize) {
     await startPanes();
@@ -637,6 +691,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKeydown);
+  embedHost.stop();
 });
 
 onUnmounted(() => {
@@ -670,19 +725,20 @@ const workspaceStyle = computed(() =>
             onAction: (id: string) => void onMenuCommand(id),
             onToggleStar: () => void onMenuCommand('star'),
           }
-        : { sidebarOpen: sidebar.open.value }
+        : { sidebarOpen: hasSidebar && sidebar.open.value }
     "
   >
     <template #header>
       <AppHeader
-          :sidebar-open="sidebar.open.value"
+          :sidebar-open="hasSidebar && sidebar.open.value"
+          :has-sidebar="hasSidebar"
           :path="focusedPath"
           :current-page="focusedPage"
           :file="fileBadge"
           :status="status"
           :offline="!online"
           :page-actions="pageActions"
-          :workspace-actions="desktop.active ? [] : workspaceActions"
+          :workspace-actions="desktop.active || embedded ? [] : workspaceActions"
           :split="split"
           :mode="shownMode(layout.focused.value.mode)"
           @toggle-sidebar="sidebar.toggle"
@@ -698,7 +754,16 @@ const workspaceStyle = computed(() =>
       <MissingFontsNotice :missing="missingFonts" @add-font="void onMenuCommand('fonts')" />
     </template>
     <template #sidebar>
+      <EmbedDocuments
+            v-if="embedded"
+            :visible="!!embedHost.documents.value && (mobile || sidebar.open.value)"
+            :class="mobile ? 'max-h-none! flex-1 border-b-0!' : ''"
+            :items="embedHost.documents.value ?? []"
+            @open="embedHost.open"
+            @create="embedHost.create"
+          />
       <SidebarPanel
+            v-else
             :visible="mobile || sidebar.open.value"
             :class="mobile ? 'max-h-none! flex-1 border-b-0!' : ''"
             :pages="workspacePages"

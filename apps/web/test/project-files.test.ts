@@ -84,6 +84,15 @@ describe("expandZips", () => {
     expect(plan?.files.map((f) => f.path)).toEqual(["refs.bib"]);
   });
 
+  test("should_leave_a_mycel_files_manifest_and_thumbnail_out", async () => {
+    const plan = planImport(
+      await expandZips([
+        zip("Notes.mycel", { "main.typ": "x", "mycel.json": "{}", ".mycel/thumbnail.png": "png", "fig.png": "y" }),
+      ]),
+    );
+    expect(plan?.files.map((f) => f.path)).toEqual(["fig.png"]);
+  });
+
   test("should_import_several_loose_files_together", () => {
     const plan = planImport([file("notes.typ"), file("photo.png")]);
     expect(plan?.title).toBe("notes");

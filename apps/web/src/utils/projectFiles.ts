@@ -60,8 +60,12 @@ export async function expandZips(entries: readonly ImportEntry[]): Promise<Impor
         return total <= MAX_IMPORT_BYTES;
       },
     });
-    // A .mycel file's manifest describes the file; it isn't one of the page's files.
-    if (bundle) delete unpacked[BUNDLE_MANIFEST];
+    // A .mycel file's manifest and its own folder (the thumbnail) describe the
+    // file; they aren't the page's files.
+    if (bundle) {
+      delete unpacked[BUNDLE_MANIFEST];
+      for (const name of Object.keys(unpacked)) if (name.startsWith(BUNDLE_OWN_DIR)) delete unpacked[name];
+    }
     const names = Object.keys(unpacked);
     const tops = new Set(names.map((name) => (name.includes("/") ? name.slice(0, name.indexOf("/")) : "")));
     const prefix = tops.size === 1 && !tops.has("") ? "" : `${stem(basename(entry.path))}/`;

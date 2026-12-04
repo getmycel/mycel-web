@@ -8,6 +8,7 @@ import type { FunctionInfo } from "@mycel/engine";
 import type { Editor } from "@tiptap/vue-3";
 import { computed, shallowRef, type ComputedRef, type ShallowRef } from "vue";
 import { DEFAULT_ARGS_ATTR, defaultTemplateAttr, defaultTemplateSignature } from "../default-template";
+import { type TopBlock, ownsLayout } from "../utils/ownLayout";
 import type { FromWorker, ToWorker } from "../protocol";
 
 export interface TemplateState {
@@ -15,6 +16,11 @@ export interface TemplateState {
   template: ShallowRef<TemplateAttr | null>;
   functions: ShallowRef<FunctionInfo[]>;
   signature: ComputedRef<FunctionInfo | undefined>;
+  /**
+   * The document has no template header but sets up its own layout
+   * (`ownsLayout`), so Mycel's default template and its options don't apply.
+   */
+  ownLayout: ShallowRef<boolean>;
   /**
    * What the options form edits: the document's template, or Mycel's default
    * template (with the page's options for it) when there is none.
@@ -36,6 +42,7 @@ export function useTemplateState(
   const template = shallowRef<TemplateAttr | null>(null);
   const defaultArgs = shallowRef<TemplateAttr["args"] | null>(null);
   const functions = shallowRef<FunctionInfo[]>([]);
+  const ownLayout = shallowRef(false);
 
   const signature = computed(() =>
     functions.value.find((f) => f.name === template.value?.name),
@@ -55,6 +62,9 @@ export function useTemplateState(
         | TemplateAttr
         | null
         | undefined) ?? null;
+    const top: TopBlock[] = [];
+    editor?.state.doc.forEach((node) => top.push({ type: node.type.name, attrs: node.attrs }));
+    ownLayout.value = !next && ownsLayout(top);
     defaultArgs.value =
       (editor?.state.doc.attrs[DEFAULT_ARGS_ATTR] as TemplateAttr["args"] | null | undefined) ?? null;
     const previous = template.value?.package;
@@ -66,6 +76,7 @@ export function useTemplateState(
 
   function reset() {
     template.value = null;
+    ownLayout.value = false;
     defaultArgs.value = null;
     functions.value = [];
   }
@@ -96,6 +107,7 @@ export function useTemplateState(
     signature,
     optionsTemplate,
     optionsSignature,
+    ownLayout,
     slashItems,
     sync,
     reset,

@@ -23,6 +23,7 @@ import {
 } from "@mycel/engine";
 import previewCheckboxes from "./preview-checkboxes.typ?raw";
 import { DEFAULT_ARGS_ATTR, defaultTemplateShow, defaultTemplateSource } from "./default-template";
+import { type TopBlock, ownsLayout } from "./utils/ownLayout";
 import type { TemplateAttr } from "@mycel/editor";
 import type { EngineFile, FromWorker, ToWorker } from "./protocol";
 import { appUrl } from "./app-url";
@@ -70,12 +71,14 @@ async function loadCatalog(post: Post): Promise<void> {
 
 /**
  * The main file around `/doc.typ`. A document without a template gets
- * Mycel's default one, which looks like the editor, with its options.
+ * Mycel's default one, which looks like the editor, with its options,
+ * unless it sets up its own layout (`ownsLayout`).
  */
 function previewMain(doc: BlockDoc): string {
   const attrs = (doc.attrs ?? {}) as Record<string, unknown>;
+  const content = Array.isArray(doc.content) ? (doc.content as TopBlock[]) : [];
   const template =
-    attrs.template != null
+    attrs.template != null || ownsLayout(content)
       ? ""
       : `${defaultTemplateSource}\n${defaultTemplateShow(attrs[DEFAULT_ARGS_ATTR] as TemplateAttr["args"] | null)}\n`;
   return `${template}${previewCheckboxes}\n#include "/doc.typ"\n`;

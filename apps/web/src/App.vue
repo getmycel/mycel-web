@@ -439,6 +439,7 @@ const optionsTemplate = computed(
   () => focusedPane.value?.templates.optionsTemplate.value ?? defaultTemplateAttr([]),
 );
 const optionsSignature = computed(() => focusedPane.value?.templates.optionsSignature.value);
+const optionsOwnLayout = computed(() => focusedPane.value?.templates.ownLayout.value ?? false);
 
 /** In the embed, New items when the host keeps documents (it creates and opens them). */
 const embedNewItems = computed<MenuItem[]>(() =>
@@ -841,6 +842,7 @@ const workspaceStyle = computed(() =>
     :catalog-saved-at="catalog.savedAt.value"
     :template="optionsTemplate"
     :signature="optionsSignature"
+    :own-layout="optionsOwnLayout"
     :my-templates="myTemplates"
     :upload-template="uploadTemplate"
     :fonts="library.fonts.value"

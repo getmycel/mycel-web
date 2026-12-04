@@ -15,6 +15,8 @@ const props = defineProps<{
   template: TemplateAttr;
   /** The template function's signature, or `undefined` while it loads. */
   signature: FunctionInfo | undefined;
+  /** The document sets up its own layout (`ownsLayout`): explain instead of a form. */
+  ownLayout?: boolean;
 }>();
 const emit = defineEmits<{ save: [args: TemplateAttr["args"]] }>();
 
@@ -103,6 +105,12 @@ defineExpose({ open });
   >
     <form method="dialog">
       <h1 :id="`${id}-title`" class="m-0 mb-1 text-xl">Template options</h1>
+      <p v-if="ownLayout" class="template-own-layout m-0 mb-2">
+        This document sets up its own layout with <code class="font-mono text-[0.9em]">#show:</code> or
+        <code class="font-mono text-[0.9em]">#set page</code> in its body, so Mycel's default template isn't used
+        and there are no options to set here. Edit those blocks to change the layout.
+      </p>
+      <template v-else>
       <p class="template-package m-0 mb-2 text-muted">
         <code class="font-mono text-[0.9em]">#show: {{ template.name }}.with(..)</code> <template v-if="template.package">from <code class="font-mono text-[0.9em]">{{ template.package }}</code></template><template v-else>(Mycel's default template)</template>
       </p>
@@ -163,6 +171,7 @@ defineExpose({ open });
         </datalist>
       </div>
       <p class="hint text-[0.85rem] text-muted">Leave a field empty for the template's default.</p>
+      </template>
       <div class="dialog-actions mt-4 flex justify-end gap-2">
         <button
           type="submit"
@@ -170,9 +179,10 @@ defineExpose({ open });
           formnovalidate
           class="min-h-target cursor-pointer rounded-md border border-line bg-transparent px-4 py-2 text-ink [font:inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
-          Cancel
+          {{ ownLayout ? "Close" : "Cancel" }}
         </button>
         <button
+          v-if="!ownLayout"
           type="submit"
           value="save"
           class="primary min-h-target cursor-pointer rounded-md border border-accent bg-accent px-4 py-2 text-on-accent [font:inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"

@@ -388,11 +388,14 @@ watch([engine.blockRenders, editor], ([renders, ed]) => {
 
 /**
  * The editor's text follows the document: without a template, the default
- * template's options; with one, the body font Typst used (headings follow
- * the template through `HeadingLookExtension`).
+ * template's options; with one (or a layout of its own, `ownsLayout`), the
+ * body font Typst used (headings follow the template through
+ * `HeadingLookExtension`).
  */
 const documentLook = computed(() => {
-  if (!templates.template.value) return defaultTemplateEditorStyle(templates.optionsTemplate.value.args);
+  if (!templates.template.value && !templates.ownLayout.value) {
+    return defaultTemplateEditorStyle(templates.optionsTemplate.value.args);
+  }
   const family = engine.bodyStyle.value?.family;
   return family ? { style: { "--doc-font": JSON.stringify(family) }, fonts: [family] } : { style: {}, fonts: [] };
 });

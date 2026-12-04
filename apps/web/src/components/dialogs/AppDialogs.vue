@@ -30,6 +30,8 @@ const props = defineProps<{
   /** The template the options form edits (Mycel's default one without a template). */
   template: TemplateAttr;
   signature: FunctionInfo | undefined;
+  /** The document sets up its own layout: no template options apply. */
+  ownLayout: boolean;
 }>();
 const emit = defineEmits<{
   /** The format chosen in the Export dialog, as its command id. */
@@ -148,6 +150,7 @@ defineExpose({ chooseStarter, openGallery, openOptions, openExport, openShortcut
     ref="optionsDialog"
     :template="props.template"
     :signature="props.signature"
+    :own-layout="props.ownLayout"
     @save="(args) => emit('save', args)"
   />
   <ConfirmDialog

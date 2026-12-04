@@ -15,7 +15,8 @@
   else if type(it) == str { it }
   else if it.func() == text { it.text }
   else if it.func() == [ ].func() { " " }
-  else if it.has("children") { it.children.map(mycel-plain).join() }
+  // An empty sequence joins to `none`, so `.trim()` on it would fail.
+  else if it.has("children") { it.children.map(mycel-plain).join() + "" }
   else if it.has("body") { mycel-plain(it.body) }
   else { "" }
 }

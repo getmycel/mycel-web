@@ -122,6 +122,12 @@ and a web job (WASM build, `bun run test`, the web build with vue-tsc, the embed
 the OpenCloud app's types, build and e2e). `smoke` and `offline` need a dev or preview server and
 are not in CI; run them locally. A change to the commands above may need the same change there.
 
+Other workflows: `desktop-release.yml` (a `v*` tag: draft release with every bundle, updater
+signatures and `latest.json`), `triage.yml` and `claude.yml` (Claude on new issues and on
+`@claude`, on the maintainer's quota; new labels go in `.github/triage/label.sh` and on GitHub),
+and `outside-prs.yml` (closes pull requests from non-collaborators: code contributions aren't
+accepted yet, see `CONTRIBUTING.md`).
+
 ## Git
 
 - Remote: `git@github.com:getmycel/mycel.git` (GitHub org `getmycel`).

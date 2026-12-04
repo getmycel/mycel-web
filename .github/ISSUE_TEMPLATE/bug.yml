@@ -1,0 +1,59 @@
+name: Bug report
+description: Something does not work as it should.
+labels: [bug, triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please search [existing issues](https://github.com/getmycel/mycel/issues?q=is%3Aissue) first.
+        For a security problem, do not open an issue: see [SECURITY.md](https://github.com/getmycel/mycel/blob/main/SECURITY.md).
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which app
+      multiple: true
+      options:
+        - Web app (browser)
+        - Desktop app (Linux)
+        - Desktop app (macOS)
+        - Desktop app (Windows)
+        - Android app
+        - OpenCloud app
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Mycel version
+      description: Mycel ▾ › About, or the release file name.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: Browser and version, or the operating system (for Linux, the distribution and desktop).
+      placeholder: "Arch Linux, KDE Plasma 6 on Wayland"
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: If a document shows it, attach the `.typ` or `.mycel` file (remove anything private), or paste the smallest source that does.
+      placeholder: |
+        1. New page from the IEEE template
+        2. …
+  - type: textarea
+    id: logs
+    attributes:
+      label: Errors
+      description: Messages shown in the app, the browser console, or the desktop app's output when started from a terminal.
+      render: text

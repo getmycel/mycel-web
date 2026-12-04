@@ -1,0 +1,29 @@
+name: Feature request
+description: An idea for something Mycel could do.
+labels: [enhancement, triage]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to do
+      description: The situation and what gets in the way today. Describe the need before the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How it could work
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part
+      multiple: true
+      options:
+        - Editor
+        - Preview and export
+        - Templates, packages and fonts
+        - Web app
+        - Desktop app
+        - Android app
+        - OpenCloud app
+        - Not sure

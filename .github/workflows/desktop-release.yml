@@ -220,10 +220,14 @@ jobs:
         with:
           bun-version: 1.4.5
 
-      # Must match the `wasm-bindgen` crate version in Cargo.lock.
+      # wasm-bindgen must match the crate version in Cargo.lock. The Gradle
+      # project (gen/android, made with `cargo tauri android init`) builds the
+      # Rust library by running `cargo tauri android android-studio-script`
+      # (buildSrc/.../BuildTask.kt), so the CLI must exist as a cargo
+      # subcommand, not only through bunx.
       - uses: taiki-e/install-action@v2
         with:
-          tool: wasm-bindgen@0.2.130
+          tool: wasm-bindgen@0.2.130,tauri-cli@2.12.4
 
       - run: bun install --frozen-lockfile
       - run: cargo fetch
@@ -256,7 +260,7 @@ jobs:
 
       # From the repo root, like the desktop build; `beforeBuildCommand` builds apps/web.
       - name: Build APK
-        run: bunx @tauri-apps/cli@2.12.4 android build --apk --target aarch64
+        run: cargo tauri android build --apk --target aarch64
 
       - name: Collect APK
         run: |

@@ -153,6 +153,12 @@ export type FromWorker =
       shownFile: string;
       /** Requests still being fetched (the preview shows placeholders). */
       pending: number;
+      /**
+       * What the compile gave up on (package specs, `font …`, URLs): it
+       * stopped fetching with these unresolved, so `pending` is 0 and
+       * nothing more will arrive until the next compile.
+       */
+      unresolved: string[];
       millis: number;
     }
   /**

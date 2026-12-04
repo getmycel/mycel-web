@@ -15,6 +15,7 @@ import {
   blockAt,
   cachedPackages,
   cursorOffset,
+  describeRequest,
   directFetcher,
   templateCatalog,
   withFontStore,
@@ -575,7 +576,7 @@ export function createEngineHost(
         const includes = includeOrder(typstTexts);
         const started = performance.now();
         let passes = 0;
-        const compiling = engine.compileSettled((output) => {
+        const compiling = engine.compileSettled((output, last) => {
           passes += 1;
           if (message.seq !== latest) return;
           let pages: (string | null)[] = [];
@@ -635,7 +636,9 @@ export function createEngineHost(
             source: main?.source ?? source,
             spans,
             shownFile: target,
-            pending: output.requests.length,
+            // The last pass's leftover requests were given up on, not pending.
+            pending: last ? 0 : output.requests.length,
+            unresolved: last ? output.requests.map(describeRequest) : [],
             millis: Math.round(performance.now() - started),
           });
         });

@@ -381,7 +381,9 @@ export function useEngineClient(): EngineClient {
     status.value =
       message.pending > 0
         ? `Fetching ${message.pending}…`
-        : `Compiled in ${message.millis} ms`;
+        : message.unresolved.length
+          ? `Couldn't load ${message.unresolved.join(", ")}`
+          : `Compiled in ${message.millis} ms`;
     return true;
   }
 

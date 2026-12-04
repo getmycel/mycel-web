@@ -326,6 +326,10 @@
     display: block; overflow: hidden; inline-size: 100%; max-inline-size: 100%; border-radius: 4px;
   }
   .editor .block-render-crop > img { display: block; max-inline-size: none; block-size: auto; }
+  /* Whole pages a call filled (a cover or title page): a row of thumbnails,
+     each outlined like a sheet, instead of full-width page images. */
+  .editor .block-render[data-pages] { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+  .editor .block-render[data-pages] > .block-render-crop { inline-size: 9rem; box-shadow: 0 0 0 1px var(--border); }
   @media (prefers-color-scheme: dark) {
     .editor .block-render-crop:not([data-opaque]) > img { filter: invert(1) hue-rotate(180deg); }
   }

@@ -195,6 +195,7 @@ export function useEngineClient(): EngineClient {
           width: rect.width,
           height: rect.height,
           opaque: !image.transparent,
+          page: rect.whole,
         });
       }
       return { path, crops };
@@ -350,7 +351,7 @@ export function useEngineClient(): EngineClient {
         const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
         snippetUrls.push(url);
         for (const rect of page.rects) {
-          crops.push({ url, pageWidth: width, x: rect.x, y: rect.y, width: rect.width, height: rect.height, opaque: !transparent });
+          crops.push({ url, pageWidth: width, x: rect.x, y: rect.y, width: rect.width, height: rect.height, opaque: !transparent, page: rect.whole });
         }
       }
       if (crops.length) replaced.set(path.join("."), { path, crops });

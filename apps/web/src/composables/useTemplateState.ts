@@ -51,10 +51,14 @@ export function useTemplateState(
   );
   const optionsTemplate = computed(() => template.value ?? defaultTemplateAttr(defaultArgs.value));
   const optionsSignature = computed(() => (template.value ? signature.value : defaultTemplateSignature));
-  /** Everything but the template function itself and `_private` names. */
+  /**
+   * The template package's own functions, but not the template function
+   * itself, `_private` names, or what it passes on from other packages
+   * (a template importing fontawesome with `*` would list every icon).
+   */
   const slashItems = computed(() =>
     functions.value
-      .filter((f) => f.name !== template.value?.name && !f.name.startsWith("_"))
+      .filter((f) => f.name !== template.value?.name && !f.name.startsWith("_") && !f.reexported)
       .map(templateFunctionItem),
   );
 

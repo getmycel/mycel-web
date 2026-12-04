@@ -1284,7 +1284,7 @@ try {
   const bundle = unzipSync(readFileSync(mycelPath));
   const bundleEntries = Object.keys(bundle).sort();
   const manifest = JSON.parse(new TextDecoder().decode(bundle["mycel.json"])) as { format: string; main: string };
-  if (!bundleEntries.includes("main.typ") || manifest.format !== "mycel" || manifest.main !== "main.typ" || bundleEntries.length !== 7) {
+  if (!bundleEntries.includes("main.typ") || manifest.format !== "mycel" || manifest.main !== "main.typ" || bundleEntries.length !== 8) {
     throw new Error(`unexpected .mycel contents: ${bundleEntries.join(", ")} / ${JSON.stringify(manifest)}`);
   }
   const [mycelChooser] = await Promise.all([page.waitForFileChooser(), importAction("files")]);

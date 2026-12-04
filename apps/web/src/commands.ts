@@ -47,6 +47,8 @@ export const COMMANDS = {
   plugins: { id: "plugins", label: "Plugins…", scope: "workspace" },
   shortcuts: { id: "shortcuts", label: "Keyboard shortcuts", scope: "app", keys: `${mod}/` },
   about: { id: "about", label: "About Mycel", scope: "app" },
+  // Only in the desktop Help menu: the web app updates with its service worker.
+  "check-updates": { id: "check-updates", label: "Check for updates…", scope: "app", desktop: true },
 } as const satisfies Record<string, Command>;
 
 export type CommandId = keyof typeof COMMANDS;

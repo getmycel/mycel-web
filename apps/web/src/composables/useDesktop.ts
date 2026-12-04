@@ -77,6 +77,11 @@ export interface Desktop {
   copyIntoWorkspace(id: string): Promise<void>;
   /** Open a project's main `.typ` found in a local folder (absolute path). */
   openProject(path: string): Promise<void>;
+  /**
+   * Before closing or restarting: true when nothing is unsaved to a linked
+   * file, or the user chooses `action` (the button label, e.g. "Restart") anyway.
+   */
+  confirmUnsaved(action: string): Promise<boolean>;
 }
 
 const basename = (path: string) => path.slice(path.lastIndexOf("/") + 1) || path;
@@ -574,6 +579,29 @@ export function useDesktop(options: DesktopOptions): Desktop {
     return unsaved;
   }
 
+  /**
+   * Before the app closes or restarts: true when no open page differs from its
+   * file, or the user chooses `action` anyway. The page lives in the store
+   * either way; this is about the file. `window.confirm` is never shown in
+   * WebKitGTK, so the app asks itself.
+   */
+  async function confirmUnsaved(action: string): Promise<boolean> {
+    if (!glue) return true;
+    try {
+      const unsaved = await unsavedPages(await glue);
+      if (unsaved.length === 0) return true;
+      const text =
+        unsaved.length === 1
+          ? `${unsaved[0]!.title} has changes that aren't saved to ${unsaved[0]!.file}.`
+          : `${unsaved.length} pages have changes that aren't saved to their files: ` +
+            `${unsaved.map((page) => `${page.title} (${page.file})`).join(", ")}.`;
+      return await options.confirm(`${text} ${action} anyway?`, action, "Unsaved changes");
+    } catch (error) {
+      options.notify(`Couldn't check for unsaved changes: ${message(error)}`);
+      return false;
+    }
+  }
+
   // The menu bar and files handed over by the OS or a second launch.
   if (glue) {
     void glue
@@ -588,23 +616,7 @@ export function useDesktop(options: DesktopOptions): Desktop {
         unlistenFiles = await m.onFilesOpened(() => void takeOpened());
         unlistenNotify = await m.onNotify((text) => options.notify(text));
         unlistenLinked = await m.onLinkedFileChanged((id) => void reviewLinked(m, id));
-        // The page lives in the store either way; this is about the file.
-        // `window.confirm` is never shown in WebKitGTK; the app asks itself.
-        unlistenClose = await m.onCloseRequested(async () => {
-          try {
-            const unsaved = await unsavedPages(m);
-            if (unsaved.length === 0) return true;
-            const text =
-              unsaved.length === 1
-                ? `${unsaved[0]!.title} has changes that aren't saved to ${unsaved[0]!.file}.`
-                : `${unsaved.length} pages have changes that aren't saved to their files: ` +
-                  `${unsaved.map((page) => `${page.title} (${page.file})`).join(", ")}.`;
-            return await options.confirm(`${text} Close anyway?`, "Close", "Unsaved changes");
-          } catch (error) {
-            options.notify(`Couldn't ask before closing: ${message(error)}`);
-            return false;
-          }
-        });
+        unlistenClose = await m.onCloseRequested(() => confirmUnsaved("Close"));
       })
       .catch(() => undefined);
   }
@@ -677,5 +689,6 @@ export function useDesktop(options: DesktopOptions): Desktop {
     showInFolder,
     copyIntoWorkspace,
     openProject,
+    confirmUnsaved,
   };
 }

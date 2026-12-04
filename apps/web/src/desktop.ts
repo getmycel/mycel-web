@@ -176,3 +176,19 @@ export const onCloseRequested = (handler: () => boolean | Promise<boolean>) =>
   getCurrentWindow().onCloseRequested(async (event) => {
     if (!(await handler())) event.preventDefault();
   });
+
+/** A newer version found by `checkUpdate`. */
+export interface AvailableUpdate {
+  version: string;
+  /** Release notes from the update manifest. */
+  notes: string | null;
+}
+
+/** Ask the update endpoint for a newer version; `null` when this is the latest. Rejects in unbundled builds. */
+export const checkUpdate = () => invoke<AvailableUpdate | null>("update_check");
+
+/** Download the update `checkUpdate` found (nothing is installed yet). */
+export const downloadUpdate = () => invoke<void>("update_download");
+
+/** Install the downloaded update and restart into it (Windows: the installer closes the app). */
+export const installUpdate = () => invoke<void>("update_install");

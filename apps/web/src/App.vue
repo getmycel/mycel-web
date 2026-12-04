@@ -22,6 +22,7 @@ import AppDialogs from "./components/dialogs/AppDialogs.vue";
 import AppHeader from "./components/layout/AppHeader.vue";
 import BlockedHostPrompt from "./components/layout/BlockedHostPrompt.vue";
 import MissingFontsNotice from "./components/layout/MissingFontsNotice.vue";
+import UpdateNotice from "./components/layout/UpdateNotice.vue";
 import EmbedDocuments from "./components/page-tree/EmbedDocuments.vue";
 import SidebarPanel from "./components/page-tree/SidebarPanel.vue";
 import DesktopLayout from "./layouts/DesktopLayout.vue";
@@ -35,6 +36,7 @@ import ToastStack from "./components/ui/ToastStack.vue";
 import { useAnnouncer } from "./composables/useAnnouncer";
 import { useToasts } from "./composables/useToasts";
 import { useDesktop } from "./composables/useDesktop";
+import { useAppUpdate } from "./composables/useAppUpdate";
 import { useEmbedHost } from "./composables/useEmbedHost";
 import { embedded } from "./embed";
 import { useFileDropGuard } from "./composables/useFileDropGuard";
@@ -276,6 +278,8 @@ const desktop = useDesktop({
   command: onMenuCommand,
   notify,
 });
+// Desktop app updates: a quiet check after start, Help › Check for Updates….
+const appUpdate = useAppUpdate({ confirmUnsaved: (action) => desktop.confirmUnsaved(action), notify });
 
 // Local folders (desktop paths, or Chromium's folder handles) and, in the
 // browser, pages saved back into them.
@@ -639,6 +643,9 @@ async function onMenuCommand(id: string) {
     case "shortcuts":
       dialogs.value?.openShortcuts();
       break;
+    case "check-updates":
+      await appUpdate.check(true);
+      break;
   }
 }
 
@@ -752,6 +759,13 @@ const workspaceStyle = computed(() =>
     <template #notices>
       <BlockedHostPrompt />
       <MissingFontsNotice :missing="missingFonts" @add-font="void onMenuCommand('fonts')" />
+      <UpdateNotice
+        v-if="appUpdate.available.value && appUpdate.phase.value"
+        :version="appUpdate.available.value.version"
+        :phase="appUpdate.phase.value"
+        @update="void appUpdate.update()"
+        @later="appUpdate.later"
+      />
     </template>
     <template #sidebar>
       <EmbedDocuments

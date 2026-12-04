@@ -24,6 +24,7 @@ import {
 import previewCheckboxes from "./preview-checkboxes.typ?raw";
 import { DEFAULT_ARGS_ATTR, defaultTemplateShow, defaultTemplateSource } from "./default-template";
 import { type TopBlock, ownsLayout } from "./utils/ownLayout";
+import { isSetupSource } from "./utils/setupSource";
 import type { TemplateAttr } from "@mycel/editor";
 import type { EngineFile, FromWorker, ToWorker } from "./protocol";
 import { appUrl } from "./app-url";
@@ -185,11 +186,17 @@ function nodeAtPath(doc: BlockDoc, path: readonly number[]): JsonNode | undefine
 /**
  * The spans of blocks the editor shows rendered: math, raw Typst, and calls
  * without a content body (a body is edited in place, so it isn't replaced).
+ * Raw Typst that only sets up the document (`isSetupSource`) draws nothing
+ * of its own, so it gets no crop.
  */
 function renderedBlocks(doc: BlockDoc, spans: readonly BlockSpan[]): BlockSpan[] {
   return spans.filter((span) => {
     const node = nodeAtPath(doc, span.path);
     if (!node?.type || !RENDERED_TYPES.has(node.type)) return false;
+    if (node.type === "rawTypst") {
+      const source = node.attrs?.source;
+      return typeof source !== "string" || !isSetupSource(source);
+    }
     return node.type !== "functionBlock" || !node.attrs?.hasBody;
   });
 }

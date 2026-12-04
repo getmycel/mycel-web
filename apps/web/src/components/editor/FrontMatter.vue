@@ -24,6 +24,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   save: [args: TemplateAttr["args"]];
+  savePreamble: [preamble: string[], importAt: number];
   openOptions: [];
 }>();
 
@@ -63,6 +64,29 @@ function change(index: number, value: string) {
   );
 }
 
+/**
+ * The header's setup statements (`#set`, `#let`, more imports, comments) as
+ * code: the lines before the template's import (rare) and the lines between
+ * it and the `#show:` rule.
+ */
+const setup = computed(() => {
+  const preamble = props.template.preamble ?? [];
+  const at = Math.min(props.template.importAt ?? 0, preamble.length);
+  return {
+    before: preamble.slice(0, at).join("\n"),
+    after: preamble.slice(at).join("\n"),
+    count: preamble.filter((line) => line.trim()).length,
+  };
+});
+
+function changeSetup(part: "before" | "after", event: Event) {
+  const text = (event.target as HTMLTextAreaElement).value.replace(/\s+$/, "");
+  const lines = (value: string) => (value ? value.split("\n") : []);
+  const before = lines(part === "before" ? text : setup.value.before);
+  const after = lines(part === "after" ? text : setup.value.after);
+  emit("savePreamble", [...before, ...after], before.length);
+}
+
 function changeString(index: number, event: Event) {
   change(index, typstString((event.target as HTMLInputElement).value));
 }
@@ -92,6 +116,39 @@ function changeCode(index: number, event: Event) {
       Options…
     </button>
   </div>
+  <details v-if="setup.count" class="front-setup group/setup mb-4">
+    <summary
+      class="flex cursor-pointer items-baseline gap-2 text-sm text-muted [&::-webkit-details-marker]:hidden"
+    >
+      <span aria-hidden="true" class="inline-block transition-transform group-open/setup:rotate-90">▸</span>
+      Setup
+      <span class="text-xs">{{ setup.count }} {{ setup.count === 1 ? "line" : "lines" }}</span>
+    </summary>
+    <div class="mt-2 flex flex-col gap-3">
+      <label v-if="setup.before" class="flex flex-col gap-1 text-sm font-semibold text-muted">
+        Before the template's import
+        <textarea
+          :value="setup.before"
+          :rows="setup.before.split('\n').length"
+          spellcheck="false"
+          autocapitalize="none"
+          class="front-setup-before resize-y rounded-md border border-line bg-canvas px-3 py-1.5 font-mono text-sm font-normal text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          @change="(event) => changeSetup('before', event)"
+        />
+      </label>
+      <label class="flex flex-col gap-1 text-sm font-semibold text-muted">
+        Before <code class="font-mono">#show: {{ props.template.name }}</code>
+        <textarea
+          :value="setup.after"
+          :rows="Math.max(2, setup.after.split('\n').length)"
+          spellcheck="false"
+          autocapitalize="none"
+          class="front-setup-after resize-y rounded-md border border-line bg-canvas px-3 py-1.5 font-mono text-sm font-normal text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          @change="(event) => changeSetup('after', event)"
+        />
+      </label>
+    </div>
+  </details>
   <details open class="front-matter group mb-8">
     <summary
       class="mb-4 flex cursor-pointer items-baseline gap-4 group-not-open:mb-0 [&::-webkit-details-marker]:hidden"
@@ -146,6 +203,17 @@ function changeCode(index: number, event: Event) {
           :value="stringValue(field.value)"
           class="min-h-target rounded-md border border-line bg-canvas px-3 py-1.5 text-ink [font:inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           @change="(event) => changeString(field.index, event)"
+        />
+        <!-- A one-line input would join the lines, and a `//` comment would then swallow the rest. -->
+        <textarea
+          v-else-if="field.value.includes('\n')"
+          :id="`${id}-${field.name}`"
+          :value="field.value"
+          :rows="field.value.split('\n').length"
+          spellcheck="false"
+          autocapitalize="none"
+          class="resize-y rounded-md border border-line bg-canvas px-3 py-1.5 font-mono text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          @change="(event) => changeCode(field.index, event)"
         />
         <input
           v-else

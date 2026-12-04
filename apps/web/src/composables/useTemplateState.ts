@@ -33,6 +33,8 @@ export interface TemplateState {
   reset(): void;
   handleFunctions(message: Extract<FromWorker, { type: "functions" }>): void;
   saveArgs(args: TemplateAttr["args"], editor: Editor | undefined): void;
+  /** Replace the template header's setup statements (see `TemplateAttr.preamble`). */
+  savePreamble(preamble: string[], importAt: number, editor: Editor | undefined): void;
 }
 
 /** Create template state with `send` used for function requests. */
@@ -101,6 +103,18 @@ export function useTemplateState(
       .run();
   }
 
+  function savePreamble(preamble: string[], importAt: number, editor: Editor | undefined) {
+    if (!template.value) return;
+    const next: TemplateAttr = { ...template.value, preamble, importAt };
+    editor
+      ?.chain()
+      .command(({ tr }) => {
+        tr.setDocAttribute("template", next);
+        return true;
+      })
+      .run();
+  }
+
   return {
     template,
     functions,
@@ -113,5 +127,6 @@ export function useTemplateState(
     reset,
     handleFunctions,
     saveArgs,
+    savePreamble,
   };
 }

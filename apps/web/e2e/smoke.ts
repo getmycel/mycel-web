@@ -1507,6 +1507,42 @@ try {
   await page.click('.doc-editor h1 .backlinks[data-backlinks="label"] .backlink');
   // The reference is in the last paragraph; the jump highlights it.
   await page.waitForSelector(".doc-editor .tiptap > p.mycel-revealed", { timeout: 5_000 });
+  // New sources from the `@` menu: "Add a source…" (the only item when nothing matches);
+  // cancelling puts the typed `@query` back, pasted BibTeX goes into refs.bib and is cited.
+  await page.keyboard.press("Escape");
+  await (await page.$(".doc-editor .tiptap > p:last-of-type"))!.click({ offset: { x: 2, y: 6 } });
+  await page.keyboard.press("End");
+  await page.keyboard.type(" cf. @lamp");
+  await page.waitForFunction(
+    () => document.querySelector("#slash-menu[aria-label='Insert reference'] [aria-selected=true]")?.textContent?.includes("Add a source"),
+    { timeout: 5_000 },
+  );
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(".source-dialog[open]", { timeout: 5_000 });
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(
+    () => !document.querySelector(".source-dialog[open]") && !!document.querySelector(".doc-editor .tiptap > p:last-of-type")?.textContent?.endsWith("cf. @lamp"),
+    { timeout: 5_000 },
+  );
+  if (await page.$("#slash-menu")) throw new Error("the @ menu opened again after cancelling Add a source");
+  // Like after Escape, typing on keeps the menu closed; typing `@` again opens it.
+  for (let i = 0; i < "@lamp".length; i++) await page.keyboard.press("Backspace");
+  await page.keyboard.type("@lamp");
+  await page.waitForSelector("#slash-menu [role=option]", { timeout: 5_000 });
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(".source-dialog[open]", { timeout: 5_000 });
+  await page.click(".source-dialog label:has(input[value=paste])");
+  await page.type(".source-dialog textarea", "@book{lamport1994, author={Lamport, Leslie}, title={{LaTeX}: A Document Preparation System}, year={1994}, month=jun}");
+  await page.waitForFunction(() => document.querySelector(".source-dialog .pasted-entries")?.textContent?.includes("Lamport, 1994"), { timeout: 5_000 });
+  await page.click(".source-dialog button[type=submit]");
+  await page.waitForFunction(() => (document.querySelector(".source pre")?.textContent ?? "").includes("cf. @lamport1994"), {
+    timeout: 10_000,
+  });
+  await page.waitForFunction(
+    () => document.querySelector('.doc-editor .backlinks[data-backlinks="bibliography"] summary')?.textContent === "2 of 2 sources cited",
+    { timeout: 10_000 },
+  );
+  console.log("adding a source works (@ menu → Add a source…, cancel restores @query, pasted BibTeX cited and in refs.bib)");
   // Page links: `[[` searches the workspace's pages and links one; Ctrl-click opens it,
   // and the linked page lists this one under "Linked from".
   await page.keyboard.press("Escape");

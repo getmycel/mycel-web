@@ -65,6 +65,8 @@ export interface EditorSessionOptions {
    * new uploads). Without it, the item asks for files to upload.
    */
   pickImages?(): Promise<ImageAttrs[]>;
+  /** The `@` menu's "Add a source…", after `@query` was taken out (no such item without it). */
+  addSource?(query: string): void;
   /** Import pasted Typst source into blocks. */
   parseTypst(source: string): Promise<BlockDoc | null>;
   /** Typst source as highlighted HTML for the source fields (`null` if it couldn't). */
@@ -198,7 +200,7 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
           onChange: menuChanged,
         }),
         // `@` for references; it shares the popup (only one menu is open at a time).
-        ReferenceMenu.configure({ listboxId: options.listboxId, onChange: menuChanged }),
+        ReferenceMenu.configure({ listboxId: options.listboxId, onChange: menuChanged, addSource: options.addSource }),
         // `[[` links another page; also the same popup.
         PageLinks.configure({
           listboxId: options.listboxId,

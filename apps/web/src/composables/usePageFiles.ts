@@ -54,6 +54,12 @@ export interface PageFiles {
   detach(): void;
   /** A URL showing project file `path` in the editor, if the page has it. */
   resolve(path: string): Promise<string | undefined>;
+  /**
+   * Add `text` at the end of text file `path` (after a blank line), creating
+   * the file if the page has none. Edits the file in place, so collaborators'
+   * edits merge.
+   */
+  appendText(path: string, text: string): Promise<void>;
   /** Store image files under `assets/`; returns the images to insert. */
   addImages(files: readonly File[]): Promise<ImageAttrs[]>;
   /** Store any files under `assets/`; returns their project paths. */
@@ -407,6 +413,23 @@ export function usePageFiles(options: PageFilesOptions): PageFiles {
     return page ? fileBytes(page, path) : undefined;
   }
 
+  async function appendText(path: string, text: string) {
+    const of = page;
+    if (!of || !isProjectPath(path)) return;
+    const source = of.sources.get(path);
+    if (source && !isBlockSource(source)) {
+      const before = source.toString();
+      const gap = !before.trim() ? "" : before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n";
+      source.insert(source.length, `${gap}${text}\n`);
+      return;
+    }
+    // A file kept as bytes (or none yet) becomes a text file with the addition.
+    const key = of.files.get(path);
+    const bytes = key ? await fileBytes(of, path) : undefined;
+    const before = bytes ? new TextDecoder().decode(bytes).trimEnd() : "";
+    await addFiles([{ path, data: encoder.encode(before ? `${before}\n\n${text}\n` : `${text}\n`) }]);
+  }
+
   /** One collection at a time; a second request runs after the first. */
   let collecting: Promise<number> = Promise.resolve(0);
 
@@ -452,6 +475,7 @@ export function usePageFiles(options: PageFilesOptions): PageFiles {
     addUploads,
     addFiles,
     read,
+    appendText,
     remove,
     collect,
     list: listFiles,

@@ -9,7 +9,11 @@
 import {
   type LinkablePage,
   type ReferenceTarget,
+  bibliographyFiles,
   headingNumber,
+  insertReference,
+  referenceMenuKey,
+  referenceTargets,
   pluginCommandItem,
   parseBibtex,
   refreshPageLinks,
@@ -47,6 +51,7 @@ import FormatBubble from "../editor/FormatBubble.vue";
 import FrontMatter from "../editor/FrontMatter.vue";
 import PageBacklinks from "../editor/PageBacklinks.vue";
 import ImagePicker from "../editor/ImagePicker.vue";
+import SourceDialog from "../editor/SourceDialog.vue";
 import SlashMenu from "../editor/SlashMenu.vue";
 import PreviewPane from "../preview/PreviewPane.vue";
 import Icon from "../ui/Icon.vue";
@@ -165,6 +170,43 @@ async function pickImages(): Promise<ImageAttrs[]> {
   return pick ? pick.map((src) => ({ src, alt: null })) : [];
 }
 
+const sourceDialog = useTemplateRef<InstanceType<typeof SourceDialog>>("sourceDialog");
+
+/**
+ * The `@` menu's "Add a source…": ask for the source, add it to the page's
+ * bibliography file and cite it where `@query` was typed (with several
+ * pasted entries, none is cited). Cancelling puts `@query` back.
+ */
+async function addSource(query: string) {
+  const ed = editor.value;
+  if (!ed || !sourceDialog.value) return;
+  const added = await sourceDialog.value.open(referenceTargets(ed).map((t) => t.key));
+  if (editor.value !== ed || ed.isDestroyed) return;
+  if (!added) {
+    // Back as typed, without opening the menu again.
+    ed.chain().focus().command(({ tr }) => {
+      tr.insertText(`@${query}`).setMeta(referenceMenuKey, { dismiss: true });
+      return true;
+    }).run();
+    return;
+  }
+  // The file the document's bibliography reads, else the page's .bib, else a new refs.bib.
+  const named = shown.isMain.value ? bibliographyFiles(ed.state.doc) : undefined;
+  const isBib = (path: string) => path.toLowerCase().endsWith(".bib");
+  const file = named?.find(isBib) ?? pageFiles.entries.value.map((f) => f.path).find(isBib) ?? "refs.bib";
+  await pageFiles.appendText(file, added.text);
+  if (editor.value !== ed || ed.isDestroyed) return;
+  if (added.keys.length === 1) insertReference(ed, added.keys[0]);
+  // Nothing prints a bibliography yet: one at the end of the document.
+  if (shown.isMain.value && !named) {
+    ed.commands.insertContentAt(ed.state.doc.content.size, {
+      type: "functionBlock",
+      attrs: { name: "bibliography", args: [{ name: null, value: JSON.stringify(file) }], hasBody: false },
+    });
+  }
+  notify(added.keys.length === 1 ? `Added @${added.keys[0]} to ${file}` : `Added ${added.keys.length} sources to ${file}`);
+}
+
 const editorSession = useEditorSession({
   listboxId,
   currentId: pageId,
@@ -183,6 +225,7 @@ const editorSession = useEditorSession({
   resolveImage: pageFiles.resolve,
   addImages: pageFiles.addImages,
   pickImages,
+  addSource: (query) => void addSource(query),
   parseTypst: engine.parse,
   highlightTypst: engine.highlight,
   onLinkRequest: () => bubble.editLink(),
@@ -724,5 +767,6 @@ const title = computed(() => page.value?.title || "Untitled");
       @open-page="openLinkedPage"
     />
     <ImagePicker ref="imagePicker" :resolve="pageFiles.resolve" />
+    <SourceDialog ref="sourceDialog" />
   </section>
 </template>

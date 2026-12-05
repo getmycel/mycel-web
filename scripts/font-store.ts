@@ -46,6 +46,37 @@ for (const [name, file] of [
   add(`TeX Gyre ${name} Math`, [`tex-gyre-math/opentype/texgyre${file}-math.otf`]);
 }
 
+// Free families Universe templates name most (2026-12-05 sweep), all from
+// CTAN. Licences: SIL OFL 1.1 (Source, Fira, Plex, Noto, STIX Two, Libertinus,
+// Inconsolata, Open Sans, Lato, EB Garamond, Fira Math, Font Awesome Free's
+// fonts), Apache 2.0 (Roboto), the Bitstream Vera licence (DejaVu), GUST Font
+// License (New Computer Modern).
+const four = (dir: string, files: [string, string, string, string]) => files.map((file) => `${dir}/${file}`);
+add("Source Sans 3", four("sourcesans/fonts", ["SourceSans3-Regular.otf", "SourceSans3-Bold.otf", "SourceSans3-RegularIt.otf", "SourceSans3-BoldIt.otf"]));
+add("Source Serif 4", four("sourceserif/fonts", ["SourceSerif4-Regular.otf", "SourceSerif4-Bold.otf", "SourceSerif4-RegularIt.otf", "SourceSerif4-BoldIt.otf"]));
+add("Fira Sans", four("fira/opentype", ["FiraSans-Regular.otf", "FiraSans-Bold.otf", "FiraSans-Italic.otf", "FiraSans-BoldItalic.otf"]));
+add("Fira Mono", ["FiraMono-Regular.otf", "FiraMono-Bold.otf"].map((file) => `fira/opentype/${file}`));
+add("Fira Math", ["firamath/FiraMath-Regular.otf"]);
+add("IBM Plex Sans", four("plex/opentype", ["IBMPlexSans-Regular.otf", "IBMPlexSans-Bold.otf", "IBMPlexSans-Italic.otf", "IBMPlexSans-BoldItalic.otf"]));
+add("IBM Plex Mono", four("plex/opentype", ["IBMPlexMono-Regular.otf", "IBMPlexMono-Bold.otf", "IBMPlexMono-Italic.otf", "IBMPlexMono-BoldItalic.otf"]));
+add("Roboto", four("roboto/opentype", ["Roboto-Regular.otf", "Roboto-Bold.otf", "Roboto-Italic.otf", "Roboto-BoldItalic.otf"]));
+add("Noto Sans", four("noto/truetype", ["NotoSans-Regular.ttf", "NotoSans-Bold.ttf", "NotoSans-Italic.ttf", "NotoSans-BoldItalic.ttf"]));
+add("Noto Serif", four("noto/truetype", ["NotoSerif-Regular.ttf", "NotoSerif-Bold.ttf", "NotoSerif-Italic.ttf", "NotoSerif-BoldItalic.ttf"]));
+add("DejaVu Sans", four("dejavu/truetype", ["DejaVuSans.ttf", "DejaVuSans-Bold.ttf", "DejaVuSans-Oblique.ttf", "DejaVuSans-BoldOblique.ttf"]));
+add("New Computer Modern Sans", four("newcomputermodern/otf", ["NewCMSans10-Regular.otf", "NewCMSans10-Bold.otf", "NewCMSans10-Oblique.otf", "NewCMSans10-BoldOblique.otf"]));
+add("New Computer Modern Mono", four("newcomputermodern/otf", ["NewCMMono10-Regular.otf", "NewCMMono10-Bold.otf", "NewCMMono10-Italic.otf", "NewCMMono10-BoldOblique.otf"]));
+add("Libertinus Sans", ["LibertinusSans-Regular.otf", "LibertinusSans-Bold.otf", "LibertinusSans-Italic.otf"].map((file) => `libertinus-fonts/otf/${file}`));
+add("Libertinus Math", ["libertinus-fonts/otf/LibertinusMath-Regular.otf"]);
+add("STIX Two Text", four("stix2-otf", ["STIXTwoText-Regular.otf", "STIXTwoText-Bold.otf", "STIXTwoText-Italic.otf", "STIXTwoText-BoldItalic.otf"]));
+add("STIX Two Math", ["stix2-otf/STIXTwoMath-Regular.otf"]);
+// Inconsolata's CTAN files name their family "Inconsolatazi4"; "inconsolata" is an alias.
+add("Inconsolatazi4", ["inconsolata/opentype/Inconsolatazi4-Regular.otf", "inconsolata/opentype/Inconsolatazi4-Bold.otf"]);
+add("Open Sans", four("opensans/truetype", ["OpenSans-Regular.ttf", "OpenSans-Bold.ttf", "OpenSans-Italic.ttf", "OpenSans-BoldItalic.ttf"]));
+add("Lato", four("lato/truetype", ["Lato-Regular.ttf", "Lato-Bold.ttf", "Lato-Italic.ttf", "Lato-BoldItalic.ttf"]));
+add("EB Garamond", four("ebgaramond/opentype", ["EBGaramond-Regular.otf", "EBGaramond-Bold.otf", "EBGaramond-Italic.otf", "EBGaramond-BoldItalic.otf"]));
+add("Font Awesome 7 Free", ["FontAwesome7Free-Regular-400.otf", "FontAwesome7Free-Solid-900.otf"].map((file) => `fontawesome7/opentype/${file}`));
+add("Font Awesome 7 Brands", ["fontawesome7/opentype/FontAwesome7Brands-Regular-400.otf"]);
+
 // Mycel's default template and the editor's document text.
 add("Inter", ["Regular", "Italic", "SemiBold", "SemiBoldItalic", "Bold", "BoldItalic"].map((style) => `inter/opentype/Inter-${style}.otf`));
 
@@ -62,7 +93,11 @@ const aliases: Record<string, string> = {};
 const alias = (target: string, names: string[]) => {
   for (const name of names) aliases[name] = target;
 };
-alias("tex gyre termes", ["times new roman", "times", "tinos", "nimbus roman", "nimbus roman no9 l"]);
+alias("tex gyre termes", ["times new roman", "times", "tinos", "liberation serif", "nimbus roman", "nimbus roman no9 l"]);
+// Renamed or free families not on CTAN, closest ones the store has.
+alias("source sans 3", ["source sans pro"]);
+alias("source serif 4", ["source serif pro"]);
+alias("inconsolatazi4", ["inconsolata"]);
 alias("tex gyre heros", ["arial", "helvetica", "helvetica neue", "liberation sans", "arimo", "nimbus sans", "nimbus sans l"]);
 // No condensed aliases: Typst reads the Heros Cn files as family "TeX Gyre
 // Heros" (condensed width), so "tex gyre heros cn" names no family, and an
@@ -73,7 +108,20 @@ alias("tex gyre bonum", ["bookman", "bookman old style", "itc bookman"]);
 alias("tex gyre schola", ["century schoolbook", "new century schoolbook"]);
 alias("tex gyre adventor", ["avant garde", "itc avant garde gothic"]);
 alias("tex gyre chorus", ["zapf chancery", "itc zapf chancery"]);
-alias("dejavu sans mono", ["consolas", "menlo", "monaco", "sf mono", "lucida console", "andale mono"]);
+alias("dejavu sans mono", [
+  "consolas",
+  "menlo",
+  "monaco",
+  "sf mono",
+  "lucida console",
+  "andale mono",
+  // Free, but not on CTAN: drawn monospaced rather than in the body font.
+  "jetbrains mono",
+  "fira code",
+  "cascadia code",
+  "cascadia mono",
+  "source code pro",
+]);
 alias("libertinus serif", ["linux libertine", "linux libertine o"]);
 alias("new computer modern", ["latin modern roman", "lmroman10", "cmu serif", "computer modern"]);
 

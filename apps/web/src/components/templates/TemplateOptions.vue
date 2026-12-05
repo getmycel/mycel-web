@@ -6,7 +6,7 @@
  * with Typst markup, everything else as Typst code; an empty field means
  * "use the template's default".
  */
-import { type TemplateAttr, templateShowLabel, unwrapContent, wrapContent } from "@mycel/editor";
+import { type TemplateAttr, templateArgsFromForm, templateShowLabel, unwrapContent, wrapContent } from "@mycel/editor";
 import type { FunctionInfo } from "@mycel/engine";
 import { computed, ref, useId } from "vue";
 import type { OptionParam } from "../../default-template";
@@ -83,16 +83,13 @@ function onClose() {
   // Esc sets no value; browsers differ on clearing the previous one.
   el.returnValue = "";
   if (choice !== "save") return;
-  const known = new Set(fields.value.map((f) => f.name));
-  // Keep positional args and named args the signature doesn't list (from a
-  // newer template version, or a `..rest` sink); then the form's, in order.
-  const kept = props.template.args.filter((arg) => !arg.name || !known.has(arg.name));
-  const edited = fields.value.flatMap((f) => {
-    const raw = values.value[f.name] ?? "";
-    if (raw.trim() === "") return [];
-    return [{ name: f.name, value: f.mode === "text" ? wrapContent(raw.trim()) : raw.trim() }];
+  // Arguments the form doesn't show (positional ones, or from a newer
+  // template version) stay; the rest keep their place and comments.
+  const form = fields.value.map((f): [string, string] => {
+    const raw = (values.value[f.name] ?? "").trim();
+    return [f.name, raw && f.mode === "text" ? wrapContent(raw) : raw];
   });
-  emit("save", [...kept, ...edited]);
+  emit("save", templateArgsFromForm(props.template.args, form));
 }
 
 defineExpose({ open });
@@ -114,7 +111,7 @@ defineExpose({ open });
       </p>
       <template v-else>
       <p class="template-package m-0 mb-2 text-muted">
-        <code class="font-mono text-[0.9em]">#show: {{ showLabel }}</code> <template v-if="template.package">from <code class="font-mono text-[0.9em]">{{ template.package }}</code></template><template v-else>(Mycel's default template)</template>
+        <code class="font-mono text-[0.9em]">{{ showLabel }}</code> <template v-if="template.package">from <code class="font-mono text-[0.9em]">{{ template.package }}</code></template><template v-else>(Mycel's default template)</template>
       </p>
       <p v-if="!signature" role="status">Loading the template's parameters…</p>
       <p v-else-if="!params.length">This template has no named options.</p>

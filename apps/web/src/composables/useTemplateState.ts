@@ -3,7 +3,7 @@
  * signature and slash-menu helpers. The gallery's catalog is app-wide
  * (`useTemplateCatalog`).
  */
-import { templateFunctionItem, templateWithArgs, type TemplateAttr } from "@mycel/editor";
+import { templateFunctionItem, templateWithArgs, templateWithSetup, type TemplateAttr, type TemplateSetup } from "@mycel/editor";
 import type { FunctionInfo } from "@mycel/engine";
 import type { Editor } from "@tiptap/vue-3";
 import { computed, shallowRef, type ComputedRef, type ShallowRef } from "vue";
@@ -34,7 +34,7 @@ export interface TemplateState {
   handleFunctions(message: Extract<FromWorker, { type: "functions" }>): void;
   saveArgs(args: TemplateAttr["args"], editor: Editor | undefined): void;
   /** Replace the template header's setup statements (see `TemplateAttr.preamble`). */
-  savePreamble(preamble: string[], importAt: number, editor: Editor | undefined): void;
+  savePreamble(setup: TemplateSetup, editor: Editor | undefined): void;
 }
 
 /** Create template state with `send` used for function requests. */
@@ -107,9 +107,9 @@ export function useTemplateState(
       .run();
   }
 
-  function savePreamble(preamble: string[], importAt: number, editor: Editor | undefined) {
+  function savePreamble(setup: TemplateSetup, editor: Editor | undefined) {
     if (!template.value) return;
-    const next: TemplateAttr = { ...template.value, preamble, importAt };
+    const next = templateWithSetup(template.value, setup);
     editor
       ?.chain()
       .command(({ tr }) => {

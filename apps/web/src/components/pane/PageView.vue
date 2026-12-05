@@ -720,7 +720,7 @@ const title = computed(() => page.value?.title || "Untitled");
                 :parse="engine.parse"
                 :serialize="engine.serialize"
                 @save="(args) => templates.saveArgs(args, editor)"
-                @save-preamble="(preamble, importAt) => templates.savePreamble(preamble, importAt, editor)"
+                @save-preamble="(setup) => templates.savePreamble(setup, editor)"
                 @open-options="context.openOptions()"
               />
             </template>

@@ -8,6 +8,8 @@
  */
 import {
   type TemplateAttr,
+  type TemplateSetup,
+  templateSetup,
   templateCallee,
   argKind,
   paramLabel,
@@ -25,7 +27,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   save: [args: TemplateAttr["args"]];
-  savePreamble: [preamble: string[], importAt: number];
+  savePreamble: [setup: TemplateSetup];
   openOptions: [];
 }>();
 
@@ -34,6 +36,8 @@ const id = useId();
 /** Where the template comes from: `@preview/charged-ieee:0.1.4` → "charged-ieee 0.1.4". */
 /** The `#show:` callee: `ieee`, or `t.ieee` through a module import. */
 const callee = computed(() => templateCallee(props.template));
+/** What the `#show:` rule applies: the template, or a class's `doc`. */
+const showName = computed(() => props.template.class?.show ?? callee.value);
 const source = computed(() => {
   const match = /^@([^/]+)\/([^:]+):(.+)$/.exec(props.template.package);
   if (!match) return props.template.package;
@@ -69,25 +73,24 @@ function change(index: number, value: string) {
 
 /**
  * The header's setup statements (`#set`, `#let`, more imports, comments) as
- * code: the lines before the template's import (rare) and the lines between
- * it and the `#show:` rule.
+ * code: the lines before the template's import (rare), those between it and
+ * a class's `#let (..) = documentclass(..)`, and those before the `#show:`.
  */
 const setup = computed(() => {
-  const preamble = props.template.preamble ?? [];
-  const at = Math.min(props.template.importAt ?? 0, preamble.length);
+  const parts = templateSetup(props.template);
   return {
-    before: preamble.slice(0, at).join("\n"),
-    after: preamble.slice(at).join("\n"),
-    count: preamble.filter((line) => line.trim()).length,
+    before: parts.before.join("\n"),
+    between: parts.between.join("\n"),
+    after: parts.after.join("\n"),
+    count: [...parts.before, ...parts.between, ...parts.after].filter((line) => line.trim()).length,
   };
 });
 
-function changeSetup(part: "before" | "after", event: Event) {
+function changeSetup(part: keyof TemplateSetup, event: Event) {
   const text = (event.target as HTMLTextAreaElement).value.replace(/\s+$/, "");
   const lines = (value: string) => (value ? value.split("\n") : []);
-  const before = lines(part === "before" ? text : setup.value.before);
-  const after = lines(part === "after" ? text : setup.value.after);
-  emit("savePreamble", [...before, ...after], before.length);
+  const value = (name: keyof TemplateSetup) => lines(part === name ? text : setup.value[name]);
+  emit("savePreamble", { before: value("before"), between: value("between"), after: value("after") });
 }
 
 function changeString(index: number, event: Event) {
@@ -139,8 +142,19 @@ function changeCode(index: number, event: Event) {
           @change="(event) => changeSetup('before', event)"
         />
       </label>
+      <label v-if="setup.between" class="flex flex-col gap-1 text-sm font-semibold text-muted">
+        Before <code class="font-mono">#let (..) = {{ callee }}(..)</code>
+        <textarea
+          :value="setup.between"
+          :rows="setup.between.split('\n').length"
+          spellcheck="false"
+          autocapitalize="none"
+          class="front-setup-between resize-y rounded-md border border-line bg-canvas px-3 py-1.5 font-mono text-sm font-normal text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          @change="(event) => changeSetup('between', event)"
+        />
+      </label>
       <label class="flex flex-col gap-1 text-sm font-semibold text-muted">
-        Before <code class="font-mono">#show: {{ callee }}</code>
+        Before <code class="font-mono">#show: {{ showName }}</code>
         <textarea
           :value="setup.after"
           :rows="Math.max(2, setup.after.split('\n').length)"

@@ -34,6 +34,13 @@ function svgWidth(svg: string): number | undefined {
   return Number.isFinite(width) && width > 0 ? width : undefined;
 }
 
+/** A short hash of `text` (FNV-1a), to key images by their content. */
+function hashString(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+  return (hash >>> 0).toString(36);
+}
+
 /** A preview page: its SVG and a key that changes with its content. */
 export interface PreviewPage {
   key: string;
@@ -180,11 +187,27 @@ export function useEngineClient(): EngineClient {
     renderedReferences.value = message.references;
     const images = new Map<string, PageImage>();
     retireSnippets();
+    // Pages to crop from without the boxes around blocks in a call's body
+    // (the editor draws those boxes itself), keyed by their content.
+    const plain = new Map(message.plainPages.map(({ page, svg }) => [page, svg]));
+    const plainImage = (page: number, key: string): [string, PageImage | undefined] => {
+      const svg = plain.get(page)!;
+      const plainKey = `${key}:plain:${hashString(svg)}`;
+      const known = images.get(plainKey) ?? pageImages.get(plainKey);
+      if (known) return [plainKey, known];
+      const width = svgWidth(svg);
+      if (!width) return [plainKey, undefined];
+      const stripped = withoutWhitePaper(svg);
+      const url = URL.createObjectURL(new Blob([stripped.svg], { type: "image/svg+xml" }));
+      return [plainKey, { url, width, transparent: stripped.transparent }];
+    };
     blockRenders.value = message.blocks.map(({ path, rects }) => {
       const crops: RenderCrop[] = [];
       for (const rect of rects) {
-        const key = message.pageKeys[rect.page];
-        const image = key === undefined ? undefined : pageImage(key, images);
+        let key = message.pageKeys[rect.page];
+        let image: PageImage | undefined;
+        if (key !== undefined && !rect.whole && plain.has(rect.page)) [key, image] = plainImage(rect.page, key);
+        else image = key === undefined ? undefined : pageImage(key, images);
         if (!key || !image) continue;
         images.set(key, image);
         crops.push({

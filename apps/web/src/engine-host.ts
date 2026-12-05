@@ -609,10 +609,10 @@ export function createEngineHost(
               ...(wanted.body ? [[wanted.body.start, wanted.body.end] as const] : []),
             ];
             void Promise.all([
-              engine.regions(target, blocks.map((b) => [b.start, b.end] as const), REGION_PAD),
+              engine.editorRegions(target, blocks.map((b) => [b.start, b.end] as const), REGION_PAD),
               engine.texts(target, textRanges),
             ])
-              .then(([rects, texts]) => {
+              .then(([{ rects, pages: plainPages }, texts]) => {
                 const headingTexts = texts.slice(0, wanted.headings.length);
                 const referenceTexts = texts.slice(wanted.headings.length, wanted.headings.length + wanted.references.length);
                 const bodyText = wanted.body ? texts[texts.length - 1] : undefined;
@@ -621,6 +621,7 @@ export function createEngineHost(
                   seq: message.seq,
                   pageKeys,
                   blocks: blocks.map((b, i) => ({ path: b.path, rects: rects[i] ?? [] })),
+                  plainPages,
                   headings: wanted.headings.map((h, i) => ({
                     path: h.path,
                     text: headingTexts[i]?.text ?? "",

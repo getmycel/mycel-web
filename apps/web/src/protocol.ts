@@ -190,6 +190,11 @@ export type FromWorker =
       seq: number;
       pageKeys: string[];
       blocks: BlockRegion[];
+      /**
+       * Pages whose crops (other than whole pages) come from this SVG instead
+       * of the preview's: without the boxes around blocks in a call's body.
+       */
+      plainPages: { page: number; svg: string }[];
       /** Every heading as Typst set it: its text with the number, and its style. */
       /** `text` as printed (number included); `own`, the heading's text in the compiled document. */
       headings: { path: number[]; text: string; own: string; style: TextStyle | null }[];

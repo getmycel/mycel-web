@@ -49,6 +49,7 @@ export function nativeCore(engine: number): EngineCore {
     jumpFromClick: (page, x, y) => call("engine_jump_from_click", { page, x, y }),
     jumpFromCursor: (path, offset) => call("engine_jump_from_cursor", { path, offset }),
     regions: (path, ranges, pad) => call("engine_regions", { path, ranges, pad }),
+    editorRegions: (path, ranges, pad) => call("engine_editor_regions", { path, ranges, pad }),
     usedPackages: () => call("engine_used_packages"),
     packagePaths: (spec) => call("engine_package_paths", { spec }),
     packageFile: (spec, path) =>

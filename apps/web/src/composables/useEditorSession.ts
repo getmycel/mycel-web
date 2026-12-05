@@ -83,10 +83,17 @@ export interface EditorSessionOptions {
   focusToolbar(): boolean;
 }
 
+/** Where the block menu goes, in window pixels: below `top` or above `bottom`. */
+export type MenuPosition = { left: number; top: number; bottom?: undefined } | { left: number; bottom: number; top?: undefined };
+
+/** Room the menu needs above the caret to open upward: its max height (18rem) and a margin. */
+const MENU_ROOM = 300;
+
 export interface EditorSession {
   editor: ShallowRef<Editor | undefined>;
   slash: Ref<SlashMenuState | undefined>;
-  slashPos: Ref<{ left: number; top: number }>;
+  /** Where the menu goes: below `top`, or above `bottom` (from the window's bottom edge). */
+  slashPos: Ref<MenuPosition>;
   /** Build an editor on the page's Yjs fragments. */
   create(target: EditorTarget): Editor;
   destroy(): void;
@@ -101,7 +108,7 @@ export interface EditorSession {
 export function useEditorSession(options: EditorSessionOptions): EditorSession {
   const editor = shallowRef<Editor>();
   const slash = ref<SlashMenuState>();
-  const slashPos = ref({ left: 0, top: 0 });
+  const slashPos = ref<MenuPosition>({ left: 0, top: 0 });
   let touchTimer: ReturnType<typeof setTimeout> | undefined;
   /** Whether the editor shows the main document, whose content gives the page its title. */
   let titled = true;
@@ -150,8 +157,12 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
     slash.value = state;
     const ed = editor.value;
     if (state && ed) {
+      // Above the line being typed, so the menu doesn't cover what follows;
+      // below it when there isn't room above (the top of the window).
       const at = ed.view.coordsAtPos(state.from);
-      slashPos.value = { left: at.left, top: at.bottom + 4 };
+      slashPos.value = at.top >= MENU_ROOM
+        ? { left: at.left, bottom: window.innerHeight - at.top + 4 }
+        : { left: at.left, top: at.bottom + 4 };
     }
   }
 

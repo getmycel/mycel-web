@@ -3,10 +3,12 @@
 import { runSlashItem, type SlashMenuState } from "@mycel/editor";
 import type { Editor } from "@tiptap/vue-3";
 import { computed, nextTick, watch } from "vue";
+import type { MenuPosition } from "../../composables/useEditorSession";
 
 const props = defineProps<{
   state: SlashMenuState;
-  position: { left: number; top: number };
+  /** Below `top`, or above `bottom` (from the window's bottom edge). */
+  position: MenuPosition;
   editor: Editor;
   /** The listbox's DOM id (unique per editor pane); items are `${id}-${index}`. */
   listboxId: string;
@@ -38,7 +40,11 @@ watch(
     class="slash-menu fixed z-10 m-0 max-h-72 min-w-56 overflow-auto rounded-lg border border-line bg-surface p-1 text-ink shadow-lg"
     role="listbox"
     :aria-label="label"
-    :style="{ left: `${props.position.left}px`, top: `${props.position.top}px` }"
+    :style="
+      props.position.bottom === undefined
+        ? { left: `${props.position.left}px`, top: `${props.position.top}px` }
+        : { left: `${props.position.left}px`, bottom: `${props.position.bottom}px` }
+    "
   >
     <li
       v-for="(item, i) in props.state.items"

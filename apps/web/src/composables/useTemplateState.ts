@@ -3,7 +3,7 @@
  * signature and slash-menu helpers. The gallery's catalog is app-wide
  * (`useTemplateCatalog`).
  */
-import { templateFunctionItem, type TemplateAttr } from "@mycel/editor";
+import { templateFunctionItem, templateWithArgs, type TemplateAttr } from "@mycel/editor";
 import type { FunctionInfo } from "@mycel/engine";
 import type { Editor } from "@tiptap/vue-3";
 import { computed, shallowRef, type ComputedRef, type ShallowRef } from "vue";
@@ -95,7 +95,7 @@ export function useTemplateState(
   function saveArgs(args: TemplateAttr["args"], editor: Editor | undefined) {
     // Without a template the options belong to the default template.
     const [key, value] = template.value
-      ? ["template", { ...template.value, args } satisfies TemplateAttr]
+      ? ["template", templateWithArgs(template.value, args)]
       : [DEFAULT_ARGS_ATTR, args.length ? args : null];
     // `setContent` doesn't touch doc attributes, and y-tiptap won't sync them.
     editor

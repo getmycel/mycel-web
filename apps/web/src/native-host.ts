@@ -33,6 +33,7 @@ export function nativeCore(engine: number): EngineCore {
     setFile: (path, data) => callBytes("engine_set_file", data, { path }),
     removeFile: (path) => call("engine_remove_file", { path }),
     addFont: (data) => callBytes("engine_add_font", data),
+    aliasFamily: (alias, target) => call("engine_alias_family", { alias, target }),
     addPackageArchive: (spec, archive) => callBytes("engine_add_package_archive", archive, { spec }),
     resolveResource: (kind, key, response) =>
       response.status === "ok"

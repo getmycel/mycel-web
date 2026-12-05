@@ -8,7 +8,8 @@
  * The set is curated and freely licensed, all from CTAN: TeX Gyre (GUST Font
  * License), and Inter (SIL OFL), the face of Mycel's default template and
  * editor. Valid files already present are kept, so reruns only fetch what's
- * new or broken.
+ * new or broken. The index also holds aliases (`"arial": "tex gyre heros"`),
+ * which add no files: see `aliases` below.
  *
  *     bun scripts/font-store.ts
  */
@@ -49,6 +50,34 @@ for (const [name, file] of [
 add("Inter", ["Regular", "Italic", "SemiBold", "SemiBoldItalic", "Bold", "BoldItalic"].map((style) => `inter/opentype/Inter-${style}.otf`));
 
 /**
+ * Families templates name that Mycel can't ship (proprietary or system fonts),
+ * drawn with a free family the app has: one from this store, or one of the
+ * default fonts (`/fonts/`). The engine registers the stand-in's faces under
+ * the alias, so the page renders without a missing-font warning; the preview
+ * and PDF then use the stand-in, which is close in design and, for the TeX
+ * Gyre ones, in metrics. Keep the keys lowercase.
+ */
+const DEFAULT_FAMILIES = new Set(["libertinus serif", "new computer modern", "dejavu sans mono"]);
+const aliases: Record<string, string> = {};
+const alias = (target: string, names: string[]) => {
+  for (const name of names) aliases[name] = target;
+};
+alias("tex gyre termes", ["times new roman", "times", "tinos", "nimbus roman", "nimbus roman no9 l"]);
+alias("tex gyre heros", ["arial", "helvetica", "helvetica neue", "liberation sans", "arimo", "nimbus sans", "nimbus sans l"]);
+// No condensed aliases: Typst reads the Heros Cn files as family "TeX Gyre
+// Heros" (condensed width), so "tex gyre heros cn" names no family, and an
+// alias copies a whole family, which would usually draw regular-width Heros.
+alias("tex gyre cursor", ["courier new", "courier", "liberation mono", "cousine", "nimbus mono", "nimbus mono ps"]);
+alias("tex gyre pagella", ["palatino", "palatino linotype", "book antiqua", "urw palladio l"]);
+alias("tex gyre bonum", ["bookman", "bookman old style", "itc bookman"]);
+alias("tex gyre schola", ["century schoolbook", "new century schoolbook"]);
+alias("tex gyre adventor", ["avant garde", "itc avant garde gothic"]);
+alias("tex gyre chorus", ["zapf chancery", "itc zapf chancery"]);
+alias("dejavu sans mono", ["consolas", "menlo", "monaco", "sf mono", "lucida console", "andale mono"]);
+alias("libertinus serif", ["linux libertine", "linux libertine o"]);
+alias("new computer modern", ["latin modern roman", "lmroman10", "cmu serif", "computer modern"]);
+
+/**
  * Whether `data` starts like a font file (OpenType CFF, TrueType, or a
  * collection). Some CTAN mirrors answer with an HTML bot check and status
  * 200, which must never end up in the store.
@@ -81,7 +110,7 @@ async function download(path: string, attempts = 6): Promise<Uint8Array> {
 
 const out = join(import.meta.dir, "../apps/web/public/fonts/store");
 mkdirSync(out, { recursive: true });
-const index: Record<string, string[]> = {};
+const index: Record<string, string[] | string> = {};
 let fetched = 0;
 for (const [family, paths] of Object.entries(families)) {
   index[family] = [];
@@ -93,8 +122,14 @@ for (const [family, paths] of Object.entries(families)) {
       writeFileSync(target, await download(path));
       fetched++;
     }
-    index[family].push(file);
+    (index[family] as string[]).push(file);
   }
 }
+for (const [name, target] of Object.entries(aliases)) {
+  if (name in index) throw new Error(`alias ${name}: the store already has that family`);
+  if (!(target in index) && !DEFAULT_FAMILIES.has(target)) throw new Error(`alias ${name}: no family ${target}`);
+  index[name] = target;
+}
 writeFileSync(join(out, "index.json"), JSON.stringify(index, null, 2));
-console.log(`font store: ${Object.keys(index).length} families, ${fetched} files fetched → ${out}`);
+const stored = Object.values(index).filter(Array.isArray).length;
+console.log(`font store: ${stored} families, ${Object.keys(aliases).length} aliases, ${fetched} files fetched → ${out}`);

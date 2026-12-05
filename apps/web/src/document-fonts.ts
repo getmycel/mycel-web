@@ -20,9 +20,18 @@ const DEFAULT_FONTS: Record<string, string[]> = {
     "LibertinusSerif-BoldItalic.otf",
   ],
   "new computer modern": ["NewCM10-Regular.otf", "NewCM10-Italic.otf", "NewCM10-Bold.otf", "NewCM10-BoldItalic.otf"],
+  // Declared in `style.css`; listed for the store's aliases onto it (Consolas…).
+  "dejavu sans mono": [
+    "DejaVuSansMono.ttf",
+    "DejaVuSansMono-Oblique.ttf",
+    "DejaVuSansMono-Bold.ttf",
+    "DejaVuSansMono-BoldOblique.ttf",
+  ],
 };
 
-let storeIndex: Promise<Record<string, string[]>> | undefined;
+/** The store's index: a family's files, or the family that stands in for it. */
+type StoreIndex = Record<string, string[] | string>;
+let storeIndex: Promise<StoreIndex> | undefined;
 /** Families already added (or being added), lowercase. */
 const loaded = new Set<string>();
 
@@ -34,13 +43,16 @@ function descriptors(file: string): FontFaceDescriptors {
   return { weight, style, display: "swap" };
 }
 
-async function files(family: string): Promise<string[]> {
+async function files(family: string, depth = 0): Promise<string[]> {
   const builtIn = DEFAULT_FONTS[family];
   if (builtIn) return builtIn.map((file) => appUrl(`fonts/${file}`));
   storeIndex ??= fetch(appUrl("fonts/store/index.json"))
-    .then((r): Promise<Record<string, string[]>> | Record<string, string[]> => (r.ok ? r.json() : {}))
+    .then((r): Promise<StoreIndex> | StoreIndex => (r.ok ? r.json() : {}))
     .catch(() => ({}));
-  return ((await storeIndex)[family] ?? []).map((file) => appUrl(`fonts/store/${encodeURIComponent(file)}`));
+  const entry = (await storeIndex)[family];
+  // An alias draws with its stand-in's files (one hop is all the store uses).
+  if (typeof entry === "string") return depth ? [] : files(entry.toLowerCase(), depth + 1);
+  return (entry ?? []).map((file) => appUrl(`fonts/store/${encodeURIComponent(file)}`));
 }
 
 /**

@@ -93,7 +93,7 @@ const aliases: Record<string, string> = {};
 const alias = (target: string, names: string[]) => {
   for (const name of names) aliases[name] = target;
 };
-alias("tex gyre termes", ["times new roman", "times", "tinos", "liberation serif", "nimbus roman", "nimbus roman no9 l"]);
+alias("tex gyre termes", ["times new roman", "times", "tinos", "liberation serif", "nimbus roman", "nimbus roman no9 l", "nimbusromno9l"]);
 // Renamed or free families not on CTAN, closest ones the store has.
 alias("source sans 3", ["source sans pro"]);
 alias("source serif 4", ["source serif pro"]);

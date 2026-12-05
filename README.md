@@ -87,7 +87,8 @@ bun run dev & bun run smoke           # headless end-to-end test
 | Path | What |
 |---|---|
 | `crates/doc-model` | The block document model and the conversion between blocks and `.typ` |
-| `crates/typst-world` | The Typst `World`, package store, fonts, the `@mycel/sdk` package and the compile engine |
+| `crates/typst-world` | The Typst `World`, package store, fonts and the compile engine |
+| `sdk`, `plugins` | The `@mycel/sdk` Typst package plugins build on, and plugins (Typst packages with `[tool.mycel]`) |
 | `crates/engine-wasm`, `packages/engine` | WebAssembly bindings and the typed TypeScript engine API |
 | `packages/editor` | The Tiptap editor schema and node views |
 | `packages/store` | Pages as Yjs documents |

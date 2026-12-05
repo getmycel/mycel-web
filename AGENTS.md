@@ -43,7 +43,8 @@ Keep design and tricky code on the main model.
 - `crates/typst-world` (`mycel-world`): the Typst `World`: in-memory project, package store,
   fonts, and the virtual `@mycel/sdk` package (`request()`, `current-page()`…). Also
   `Engine` (compile → SVG pages, diagnostics, requests; PDF export).
-- `crates/typst-world/sdk/`: Typst source of `@mycel/sdk:0.1.0`.
+- `sdk/`: Typst source of `@mycel/sdk:0.1.0` (MIT OR Apache-2.0), built into the engine.
+- `plugins/`: Mycel plugins (Typst packages with `[tool.mycel]`), MIT OR Apache-2.0.
 - `packages/editor` (`@mycel/editor`): the Tiptap 3 schema mirroring the Rust model.
 - `crates/engine-wasm` + `packages/engine` (`@mycel/engine`): the WASM bindings and the typed TS API with the host
   loop (`compileSettled`).

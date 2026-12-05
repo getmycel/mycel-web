@@ -100,10 +100,23 @@ export function useMycelDocuments() {
     return router.push(editorRoute(space, resource))
   }
 
+  /** Write an empty file at `path` of `space`; throws with `statusCode` 412/409 when the name is taken. */
+  function putEmpty(space: SpaceResource, path: string) {
+    return clientService.webdav.putFileContents(space, { path, content: '', overwrite: false })
+  }
+
   /**
-   * Create an empty document in `folder` of `space` (default: the top of the
-   * personal space) and open it by reloading the page at its editor route.
-   * Mycel opens an empty file as an empty page and saves a real document.
+   * Open a document just created. A full page load, not a route change: the
+   * editor and its frame start fresh with the new file. Mycel opens an empty
+   * file as an empty page and saves a real document.
+   */
+  function openNew(space: SpaceResource, resource: Resource) {
+    window.location.assign(router.resolve(editorRoute(space, resource)).href)
+  }
+
+  /**
+   * Create an empty "Untitled document" in `folder` of `space` (default: the
+   * top of the personal space), `Untitled document (2)` when taken, and open it.
    */
   async function create(kind: NewKind, space?: SpaceResource, folder = '/') {
     const target = space ?? spacesStore.personalSpace
@@ -113,23 +126,35 @@ export function useMycelDocuments() {
     for (let n = 1; n < 100; n++) {
       const name = n === 1 ? `${base}.${kind}` : `${base} (${n}).${kind}`
       try {
-        const resource = await clientService.webdav.putFileContents(target, {
-          path: `${dir}/${name}`,
-          content: '',
-          overwrite: false,
-        })
-        // A full page load, not a route change: the editor, its frame and the
-        // documents list all start fresh with the new file.
-        window.location.assign(router.resolve(editorRoute(target, resource)).href)
+        openNew(target, await putEmpty(target, `${dir}/${name}`))
         return
       } catch (error) {
         // Taken: try the next name.
-        const status = (error as { statusCode?: number }).statusCode
-        if (status !== 412 && status !== 409) throw error
+        if (!isTaken(error)) throw error
       }
     }
     throw new Error('no free name')
   }
 
-  return { list, open, create }
+  /**
+   * Create an empty file called `name` in `folder` of `space` and open it.
+   * Throws when the name is taken (see `isTaken`) or the folder can't be written.
+   *
+   * Opened by a route change, not a page load: this runs inside a dialog's
+   * confirm, which OpenCloud tracks as a loading task, and a page load while
+   * one runs makes the browser ask "leave site?" (the loading service's
+   * `beforeunload`). The editor wrapper reloads on the route's new file, and
+   * asks about unsaved changes only when there are some.
+   */
+  async function createNamed(space: SpaceResource, folder: string, name: string) {
+    await open(space, await putEmpty(space, `${folder.replace(/\/$/, '')}/${name}`))
+  }
+
+  return { list, open, create, createNamed }
+}
+
+/** Whether a failed write failed because a file of that name exists. */
+export function isTaken(error: unknown): boolean {
+  const status = (error as { statusCode?: number } | undefined)?.statusCode
+  return status === 412 || status === 409
 }

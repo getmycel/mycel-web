@@ -1,6 +1,7 @@
 <template>
   <iframe
     v-if="frameReady"
+    :key="resource.id"
     ref="frame"
     class="mycel-editor"
     :src="embedUrl"
@@ -20,12 +21,15 @@
  *
  * - Mycel `ready` → send `load { name, source | bytes, readOnly }`.
  * - Mycel `changed { source | bytes }` → `update:currentContent`.
- * - Mycel `save` → `save`.
+ * - Mycel `save` → the wrapper's `onSave`. Actions outside the editor save
+ *   through `openEditor.ts` (New in the ⋮ menu saves before it leaves).
  * - The wrapper's `isDirty` → Mycel `status { dirty }`.
- * - For a signed-in user, the other documents → Mycel `documents { items }`
- *   (its sidebar); Mycel `open { id }` and `create { kind }` → navigate to
- *   that document or a new one next to this file. Leaving with unsaved
- *   changes goes through the wrapper's own prompt.
+ * - No `documents` are sent, so Mycel shows no documents sidebar: OpenCloud
+ *   is where files are found, and a new document comes from the top bar's
+ *   ⋮ menu (`newDocument.ts`).
+ * - Mycel `rename { name }` (the user edited the file name in Mycel's header)
+ *   → the file is renamed in its folder, never over another file, then
+ *   Mycel gets `renamed { name }`; auto-naming leaves the file alone after.
  * - Mycel `title { text }` → after each save, the file is renamed after it
  *   (same folder, `Title (2).typ` when taken), unless the user named the
  *   file: only "Untitled document" names, the name matching the title the
@@ -45,7 +49,8 @@ import {
 } from '@opencloud-eu/web-pkg'
 import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import { useGettext } from 'vue3-gettext'
-import { folderOf, type MycelDocument, useMycelDocuments } from './documents'
+import { folderOf, isTaken } from './documents'
+import { setSaveOpen } from './openEditor'
 import { startRoute } from './routes'
 
 const router = useRouter()
@@ -57,11 +62,15 @@ const props = defineProps<{
   currentContent: string | ArrayBuffer
   isReadOnly: boolean
   isDirty: boolean
+  /**
+   * The wrapper's save. A prop rather than a `save` event so it can be
+   * awaited: New in the ⋮ menu saves before it moves to the new file.
+   */
+  onSave?: () => Promise<void>
 }>()
 
 const emit = defineEmits<{
   'update:currentContent': [content: string | ArrayBuffer]
-  save: []
   close: []
   /** The wrapper calls this instead of closing the app when the open file is deleted. */
   'register:onDeleteResourceCallback': [callback: () => void]
@@ -161,63 +170,6 @@ function onChanged(message: { source?: unknown; bytes?: unknown }) {
 const { $gettext } = useGettext()
 const { showErrorMessage } = useMessages()
 const userStore = useUserStore()
-const docs = useMycelDocuments()
-/** The documents last sent to Mycel, by the id it sends back. */
-let listed = new Map<string, MycelDocument>()
-
-/**
- * OpenCloud indexes a new file for search a little after it's written, so a
- * file just created isn't found yet: the list is asked for again after these
- * delays (ms) while the open file is missing from it.
- */
-const RELIST_DELAYS = [3_000, 10_000, 30_000]
-let relistTimer: ReturnType<typeof setTimeout> | undefined
-
-/** Send the user's documents for Mycel's sidebar (none on public links, or when search fails). */
-async function sendDocuments(attempt = 0): Promise<void> {
-  if (!userStore.user) return
-  try {
-    const found = await docs.list()
-    listed = new Map(found.map((doc) => [doc.resource.id, doc]))
-    const items = found.map((doc) => {
-      const current = doc.resource.id === props.resource.id
-      return {
-        id: doc.resource.id,
-        // The open file by its name now: search may still have it under an old one (just renamed).
-        name: current ? props.resource.name : doc.resource.name,
-        detail: doc.when ? `${doc.where} · ${doc.when}` : doc.where,
-        current: current || undefined,
-      }
-    })
-    // The open file is always listed, found or not (a new file isn't indexed yet).
-    const indexed = items.some((item) => item.current)
-    if (!indexed) {
-      items.unshift({ id: props.resource.id, name: props.resource.name, detail: folderOf(props.resource.path), current: true })
-    }
-    post({ type: 'documents', items })
-    clearTimeout(relistTimer)
-    if (!indexed && attempt < RELIST_DELAYS.length) {
-      relistTimer = setTimeout((): void => {
-        void sendDocuments(attempt + 1)
-      }, RELIST_DELAYS[attempt])
-    }
-  } catch (error) {
-    // No sidebar then: Mycel only shows it once it has a list.
-    console.error(error)
-  }
-}
-
-async function onCreate(kind: unknown) {
-  if (kind !== 'typ' && kind !== 'mycel') return
-  try {
-    // Next to this file, where the user has write access; else the personal space.
-    const here = !props.isReadOnly && props.space
-    await docs.create(kind, here ? props.space : undefined, here ? folderOf(props.resource.path) : '/')
-  } catch (error) {
-    console.error(error)
-    showErrorMessage({ title: $gettext('Failed to create the document'), errors: [error as Error] })
-  }
-}
 
 const clientService = useClientService()
 const resourcesStore = useResourcesStore()
@@ -227,6 +179,8 @@ let openedTitle: string | undefined
 let title = ''
 /** The name this app last gave the file, so it may rename it again. */
 let givenName: string | undefined
+/** The user renamed the file in the editor: never name it after its title again. */
+let userNamed = false
 let renaming = false
 
 /** A file name stem for `text`, by Mycel's own rule (`fileStem`): letters, digits, spaces, `_` and `-`. */
@@ -252,11 +206,66 @@ function baseOf(name: string): string {
  * user chose is left alone.
  */
 function namedByUs(): boolean {
+  if (userNamed) return false
   const name = props.resource.name
   if (name === givenName) return true
   const base = baseOf(name)
   if (base === $gettext('Untitled document')) return true
   return openedTitle !== undefined && stemFor(openedTitle) !== '' && base === stemFor(openedTitle)
+}
+
+/**
+ * Rename the open file to `next` in its folder (WebDAV MOVE, never over
+ * another file) and tell Mycel. Throws as WebDAV does; `isTaken` when the
+ * name is in use.
+ */
+async function moveTo(next: string) {
+  const { path } = props.resource
+  const folder = folderOf(path).replace(/\/$/, '')
+  await clientService.webdav.moveFiles(props.space, { path }, props.space, { path: `${folder}/${next}` }, { overwrite: false })
+  // The wrapper follows the store: it updates its resource and route, and saves to the new path.
+  resourcesStore.upsertResource(renameResource(props.space, { ...props.resource }, `${folder}/${next}`))
+  post({ type: 'renamed', name: next })
+}
+
+/** Why the open file can't be renamed to `name`, or "" when it can. */
+function renameProblem(name: string): string {
+  const current = props.resource.name ?? ''
+  const extension = current.slice(current.lastIndexOf('.')).toLowerCase()
+  const stem = name.slice(0, name.length - extension.length)
+  if (props.isReadOnly || (props.resource.canRename && !props.resource.canRename())) {
+    return $gettext('You may not rename this file')
+  }
+  if (!name.toLowerCase().endsWith(extension) || !stem.trim() || /[/\\]/.test(name) || stem === '.' || stem === '..') {
+    return $gettext('"%{name}" is not a valid file name', { name })
+  }
+  return ''
+}
+
+/** Mycel's `rename`: the user renamed the file in the editor's header. */
+async function onRename(name: unknown) {
+  if (typeof name !== 'string' || name === props.resource.name || renaming) return
+  const problem = renameProblem(name)
+  if (problem) {
+    showErrorMessage({ title: $gettext('Failed to rename the file'), desc: problem })
+    return
+  }
+  renaming = true
+  try {
+    await moveTo(name)
+    // The user's choice: auto-naming leaves it alone from now on.
+    userNamed = true
+  } catch (error) {
+    console.error(error)
+    showErrorMessage({
+      title: isTaken(error)
+        ? $gettext('A file named "%{name}" already exists', { name })
+        : $gettext('Failed to rename the file'),
+      errors: [error as Error],
+    })
+  } finally {
+    renaming = false
+  }
 }
 
 /** After a save: name the file after its `= heading`, unless the user named it. */
@@ -270,21 +279,16 @@ async function renameToTitle() {
   if (new RegExp(`^${escapeRegExp(stem)}( \\(\\d+\\))?\\.${escapeRegExp(extension)}$`).test(name)) return
   renaming = true
   try {
-    const folder = folderOf(path).replace(/\/$/, '')
     for (let n = 1; n < 100; n++) {
       const next = n === 1 ? `${stem}.${extension}` : `${stem} (${n}).${extension}`
       try {
-        await clientService.webdav.moveFiles(props.space, { path }, props.space, { path: `${folder}/${next}` }, { overwrite: false })
+        await moveTo(next)
       } catch (error) {
         // Taken: try the next name.
-        const status = (error as { statusCode?: number }).statusCode
-        if (status === 412 || status === 409) continue
+        if (isTaken(error)) continue
         throw error
       }
       givenName = next
-      // The wrapper follows the store: it updates its resource and route, and saves to the new path.
-      resourcesStore.upsertResource(renameResource(props.space, { ...props.resource }, `${folder}/${next}`))
-      post({ type: 'renamed', name: next })
       return
     }
   } catch (error) {
@@ -301,11 +305,16 @@ watch(
     if (was && !dirty) void renameToTitle()
   },
 )
-// A renamed file: its new name in the sidebar.
+// Another file in the same editor (New in the ⋮ menu is a route change): the
+// frame is keyed by the file and reloads; forget what was known about the last one.
 watch(
-  () => props.resource.path,
-  (path, was) => {
-    if (was !== undefined && path !== was) void sendDocuments()
+  () => props.resource.id,
+  () => {
+    openedTitle = undefined
+    title = ''
+    givenName = undefined
+    userNamed = false
+    loadedBytes = undefined
   },
 )
 
@@ -313,7 +322,7 @@ function onMessage(event: MessageEvent) {
   if (event.origin !== mycelOrigin.value || event.source !== frame.value?.contentWindow) return
   const data: unknown = event.data
   if (typeof data !== 'object' || data === null || (data as { mycel?: unknown }).mycel !== 1) return
-  const message = data as { type?: unknown; source?: unknown; bytes?: unknown; id?: unknown; kind?: unknown; text?: unknown }
+  const message = data as { type?: unknown; source?: unknown; bytes?: unknown; text?: unknown; name?: unknown }
   switch (message.type) {
     case 'title':
       if (typeof message.text !== 'string') break
@@ -323,21 +332,15 @@ function onMessage(event: MessageEvent) {
     case 'ready':
       sendLoad()
       post({ type: 'status', dirty: props.isDirty })
-      void sendDocuments()
-      break
-    case 'open': {
-      const doc = typeof message.id === 'string' ? listed.get(message.id) : undefined
-      if (doc && doc.resource.id !== props.resource.id) void docs.open(doc.space, doc.resource)
-      break
-    }
-    case 'create':
-      void onCreate(message.kind)
       break
     case 'changed':
       onChanged(message)
       break
+    case 'rename':
+      void onRename(message.name)
+      break
     case 'save':
-      if (!props.isReadOnly) emit('save')
+      if (!props.isReadOnly) void props.onSave?.()
       break
   }
 }
@@ -362,6 +365,11 @@ function onWindowBlur() {
   })
 }
 
+/** For actions outside the editor: save now if there are unsaved changes. */
+const clearSaveOpen = setSaveOpen(async () => {
+  if (!props.isReadOnly && props.isDirty) await props.onSave?.()
+})
+
 onMounted(() => {
   if (!hostedUrl.value) void readBundledVersion()
   window.addEventListener('message', onMessage)
@@ -374,9 +382,9 @@ onMounted(() => {
   })
 })
 onBeforeUnmount(() => {
+  clearSaveOpen()
   window.removeEventListener('message', onMessage)
   window.removeEventListener('blur', onWindowBlur)
-  clearTimeout(relistTimer)
 })
 </script>
 

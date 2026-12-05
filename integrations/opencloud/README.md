@@ -2,7 +2,7 @@
 
 An [OpenCloud](https://opencloud.eu) web app that opens Typst (`.typ`) and Mycel (`.mycel`) files in
 Mycel. Either opens in Mycel's editor with a live preview, and **New → Typst document** and
-**New → Mycel document** create one. Saving writes the file back to OpenCloud through OpenCloud's own
+**New → Mycel document** create one. Inside the editor, the top bar's ⋮ menu has **New Mycel document**: it asks for a file name, creates the file next to the open one (in your personal space when that folder is read-only) and opens it. Saving writes the file back to OpenCloud through OpenCloud's own
 editor wrapper, with its version checks and autosave.
 
 Mycel also has an entry in OpenCloud's app drawer. It opens a start page that lists your `.typ` and

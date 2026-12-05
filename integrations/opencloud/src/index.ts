@@ -1,4 +1,5 @@
 import {
+  type ActionExtension,
   type AppMenuItemExtension,
   type ApplicationInformation,
   AppWrapperRoute,
@@ -9,6 +10,7 @@ import { computed } from 'vue'
 import { useGettext } from 'vue3-gettext'
 import translations from '../l10n/translations.json'
 import App from './App.vue'
+import { useNewDocumentAction } from './newDocument'
 import { applicationId, bundleRoute, startRoute } from './routes'
 import Start from './Start.vue'
 
@@ -72,10 +74,14 @@ export default defineWebApplication({
       ],
     }
 
+    // "New Mycel document" in the editor's ⋮ menu (it shows only in the editor, for signed-in users).
+    const newDocument = useNewDocumentAction()
+
     // The app drawer entry, for signed-in users (not on public links).
-    const extensions = computed<AppMenuItemExtension[]>(() =>
+    const extensions = computed<(AppMenuItemExtension | ActionExtension)[]>(() =>
       userStore.user
         ? [
+            newDocument,
             {
               id: `app.${applicationId}.menuItem`,
               type: 'appMenuItem',

@@ -238,6 +238,19 @@ try {
       .then(() => true, () => false);
     check(renamed, "renamed: the editor shows the file's new name");
 
+    // The file name in the header renames the file: the stem is edited, the extension stays.
+    const beforeRename = (await log(page)).length;
+    await frame.click("header .file-name");
+    // It opens focused with the name selected, so typing replaces it.
+    await frame.waitForSelector("header input.file-rename", { timeout: 5_000 });
+    await page.keyboard.type("My notes");
+    await page.keyboard.press("Enter");
+    const asked = await waitFor(page, "rename", beforeRename, 5_000);
+    check(
+      (asked as (Logged & { name?: string }) | undefined)?.name === "My notes.typ",
+      `the header's file name asks the host to rename the file (${JSON.stringify(asked)})`,
+    );
+
     // A .mycel: a zip in, the page with its files, a new zip out.
     const bundle = await open("?bundle");
     check(!!(await waitFor(bundle.page, "ready")), ".mycel: the editor says ready");

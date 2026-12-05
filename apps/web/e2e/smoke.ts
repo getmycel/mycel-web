@@ -743,6 +743,30 @@ try {
   if (await page.$("#slash-menu")) throw new Error("slash menu stayed open");
   console.log("slash menu works (filter, arrows, Enter, heading + math)");
 
+  // A block's source opens in its place (the render hides), and Backspace in an empty one removes it.
+  const mathBlocks = () => page.$$eval(".doc-editor div[data-source-view='mathBlock']", (els) => els.length);
+  const mathBefore = await mathBlocks();
+  await page.keyboard.type("/math");
+  await page.waitForSelector("#slash-menu", { timeout: 5_000 });
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(".doc-editor div[data-source-view].is-editing .source-field", { timeout: 5_000 });
+  const shownWhileEditing = await page.$$eval(".doc-editor div[data-source-view].is-editing > .source-display", (els) =>
+    els.filter((el) => !(el as HTMLElement).hidden).length,
+  );
+  if (shownWhileEditing) throw new Error("the block's render stayed visible above its source while editing");
+  await page.keyboard.press("Backspace");
+  await page.waitForFunction((n) => document.querySelectorAll(".doc-editor div[data-source-view='mathBlock']").length === n, { timeout: 5_000 }, mathBefore);
+  if (await page.$(".doc-editor .source-field")) throw new Error("a source field stayed open after Backspace removed its block");
+  // Back below the earlier math block for the next step: Backspace may have selected it (an atom).
+  if (await page.$(".doc-editor .ProseMirror-selectednode")) {
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(".doc-editor .source-field", { timeout: 5_000 });
+    await page.keyboard.down("Control");
+    await page.keyboard.press("Enter");
+    await page.keyboard.up("Control");
+  }
+  console.log("block sources edit in place, and Backspace removes an empty block");
+
   // Function block: `/function` opens the call form; name + a named argument, then Done.
   await page.keyboard.press("Enter");
   await page.keyboard.type("/function call");

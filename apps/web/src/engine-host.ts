@@ -14,12 +14,14 @@ import {
   UNIVERSE_INDEX_URL,
   blockAt,
   cachedPackages,
+  catalogPlugins,
   cursorOffset,
   describeRequest,
   directFetcher,
   templateCatalog,
   withFontStore,
   withHostAllowlist,
+  withPluginCatalog,
 } from "@mycel/engine";
 import previewCheckboxes from "./preview-checkboxes.typ?raw";
 import { DEFAULT_ARGS_ATTR, defaultTemplateShow, defaultTemplateSource } from "./default-template";
@@ -105,10 +107,17 @@ export class HostAllowlist {
   }
 }
 
+/** Where the app serves Mycel's own plugins (`plugin-catalog.ts`). */
+const PLUGIN_CATALOG = appUrl("plugins/");
+
+let bundled: Promise<string[]> | undefined;
+/** The plugins that come with Mycel (always installed): the catalog's list, read once. */
+const bundledPlugins = (): Promise<string[]> => (bundled ??= catalogPlugins(PLUGIN_CATALOG));
+
 /**
  * How engines fetch in the app: packages straight from Typst Universe (it
  * sends CORS headers), kept in the Cache API so reloads don't download them
- * again; fonts a document names from the app's font store; `request()` only
+ * again; Mycel's own plugins (`@mycel/<name>`) from the app's plugin catalog; fonts a document names from the app's font store; `request()` only
  * to allowed hosts, any other reported as "blocked" so the app can ask.
  * Later all of it goes through the Mycel server.
  *
@@ -118,8 +127,10 @@ export class HostAllowlist {
  */
 export function appFetcher(allowlist: HostAllowlist, post: Post): Fetcher {
   const allows = refusingOwnHost(location.hostname, allowlist.allows);
-  return withHostAllowlist(withFontStore(cachedPackages(directFetcher), appUrl("fonts/store/")), allows, (host) =>
-    post({ type: "blocked", host }),
+  return withHostAllowlist(
+    withFontStore(withPluginCatalog(cachedPackages(directFetcher), PLUGIN_CATALOG), appUrl("fonts/store/")),
+    allows,
+    (host) => post({ type: "blocked", host }),
   );
 }
 
@@ -128,10 +139,10 @@ export function appFetcher(allowlist: HostAllowlist, post: Post): Fetcher {
  * page context, then report "ready".
  */
 export async function prepareEngine(engine: MycelEngine, post: Post, allowlist?: HostAllowlist): Promise<MycelEngine> {
-  // Built-in plugins' hosts are always allowed (their manifests are in the engine).
+  // The hosts of the plugins that come with Mycel are always allowed.
   if (allowlist) {
     const hosts: string[] = [];
-    for (const spec of await engine.builtinPlugins()) {
+    for (const spec of await bundledPlugins()) {
       const manifest = await engine.pluginManifest(spec).catch(() => undefined);
       hosts.push(...(manifest?.permissions.http ?? []));
     }
@@ -452,7 +463,7 @@ export function createEngineHost(
         return;
       }
       if (message.type === "builtinPlugins") {
-        const specs = await engine.builtinPlugins();
+        const specs = await bundledPlugins();
         const manifests = await Promise.all(specs.map((spec) => engine.pluginManifest(spec)));
         post({ type: "builtinPlugins", manifests });
         return;

@@ -72,7 +72,7 @@ function hostsText(hosts: readonly string[]): string {
     <li v-for="plugin in plugins.builtin.value" :key="plugin.spec" class="plugin-entry rounded-md border border-line px-3 py-2">
       <div class="flex items-center justify-between gap-3">
         <span class="min-w-0 truncate font-mono text-sm">{{ plugin.spec }}</span>
-        <span class="text-xs text-muted">Built in</span>
+        <span class="text-xs text-muted">Comes with Mycel</span>
       </div>
       <p v-if="plugin.description" class="m-0 text-sm">{{ plugin.description }}</p>
       <p class="m-0 text-xs text-muted">

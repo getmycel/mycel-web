@@ -2,8 +2,10 @@
  * Plugins (Typst packages with a `[tool.mycel]` manifest) and what documents
  * may fetch.
  *
- * - **Built-in plugins** ship in the engine (`@mycel/github-card`); their
- *   hosts are always allowed (the engine host reads them itself).
+ * - **Plugins that come with Mycel** (`@mycel/github-card`, from the
+ *   repository's `plugins/`) are served in the app's plugin catalog and
+ *   fetched by the engine when used; they're always installed and their
+ *   hosts always allowed (the engine host reads them itself).
  * - **Installed plugins** are kept in the workspace (`Workspace.plugins`),
  *   with the hosts the user approved when installing them.
  * - **Allowed hosts** are hosts the user let documents fetch from when asked.
@@ -24,7 +26,7 @@ export interface PluginCommandEntry {
 }
 
 export interface Plugins {
-  /** The built-in plugins' manifests (always installed). */
+  /** The manifests of the plugins that come with Mycel (always installed). */
   builtin: ShallowRef<readonly PluginManifest[]>;
   installed: ShallowRef<readonly InstalledPlugin[]>;
   allowedHosts: ShallowRef<readonly string[]>;

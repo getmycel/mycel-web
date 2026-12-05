@@ -49,7 +49,7 @@ export type ToWorker =
   | { type: "permissions"; hosts: string[] }
   /** Read a package's plugin manifest (answered with "plugin"; fetches the package first if needed). */
   | { type: "plugin"; id: number; spec: string }
-  /** The built-in plugins' manifests (answered with "builtinPlugins"). */
+  /** The manifests of the plugins that come with Mycel (answered with "builtinPlugins"). */
   | { type: "builtinPlugins" }
   /** Highlight Typst source for a source field (answered with "highlighted"); `math` for an equation's inside. */
   | { type: "highlight"; id: number; source: string; math: boolean }

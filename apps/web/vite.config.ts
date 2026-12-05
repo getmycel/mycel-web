@@ -6,6 +6,7 @@ import tailwindcss from "@tailwindcss/vite";
 import vue from "@vitejs/plugin-vue";
 import { type Plugin, defineConfig } from "vite";
 import pkg from "./package.json" with { type: "json" };
+import { pluginCatalog } from "./plugin-catalog.ts";
 
 function appBuild(): string {
   try {
@@ -36,6 +37,38 @@ const benchSink = (): Plugin => ({
     });
   },
 });
+
+/**
+ * Mycel's plugins (`../../plugins/`) as the app's `plugins/` catalog
+ * (`plugin-catalog.ts`): packed on each request by the dev server, so edits
+ * show on the next fetch, and emitted as assets by builds (the service
+ * worker precaches them with the rest of the build).
+ */
+const pluginCatalogFiles = (): Plugin => {
+  const root = fileURLToPath(new URL("../../plugins/", import.meta.url));
+  let build = false;
+  return {
+    name: "mycel-plugin-catalog",
+    configResolved(config) {
+      build = config.command === "build";
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const path = decodeURIComponent((req.url ?? "").split("?")[0]);
+        if (!path.startsWith("/plugins/")) return next();
+        const data = pluginCatalog(root).get(path.slice("/plugins/".length));
+        if (!data) return next();
+        res.setHeader("Content-Type", path.endsWith(".json") ? "application/json" : "application/gzip");
+        res.setHeader("Cache-Control", "no-store");
+        res.end(Buffer.from(data));
+      });
+    },
+    buildStart() {
+      if (!build) return;
+      for (const [name, source] of pluginCatalog(root)) this.emitFile({ type: "asset", fileName: `plugins/${name}`, source });
+    },
+  };
+};
 
 /**
  * Build only: emits `src/sw.ts` as `/sw.js` and fills in its precache list:
@@ -70,6 +103,9 @@ const serviceWorker = (): Plugin => {
         version.update(path);
         if (!built.includes(path.slice(1)) && path !== "/index.html")
           version.update(readFileSync(`${publicDir}${decodeURIComponent(path.slice(1))}`));
+        // The plugin catalog's files are named by plugin version, not content: hash their bytes too.
+        const asset = bundle[path.slice(1)];
+        if (path.startsWith("/plugins/") && asset?.type === "asset") version.update(asset.source);
       }
       // `src/sw.ts` declares these as free identifiers; swap in the values.
       const replace = (code: string, name: string, value: unknown): string => {
@@ -100,6 +136,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       vue({ template: { compilerOptions: { isCustomElement: (tag) => tag === "search" } } }),
       tailwindcss(),
+      pluginCatalogFiles(),
       ...(embed ? [] : [benchSink(), serviceWorker()]),
     ],
     worker: { format: "es" },

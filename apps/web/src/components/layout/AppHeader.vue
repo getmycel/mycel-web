@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** App bar: sidebar toggle, breadcrumbs, status, view modes and page actions. */
 import type { PageMeta } from "@mycel/store";
+import { computed, nextTick, ref, useTemplateRef } from "vue";
 import type { ViewMode } from "../../types";
 import ActionMenu, { type MenuItem } from "../ui/ActionMenu.vue";
 import Icon from "../ui/Icon.vue";
@@ -25,7 +26,9 @@ const props = withDefaults(defineProps<{
   split: boolean;
   /** The file on disk the open page is the working copy of, and whether it's saved. */
   file?: { path: string; name: string; folder: string; dirty: boolean };
-}>(), { hasSidebar: true });
+  /** Whether clicking the file's name renames the file (desktop, or a host that can). */
+  canRenameFile?: boolean;
+}>(), { hasSidebar: true, canRenameFile: false });
 const emit = defineEmits<{
   toggleSidebar: [];
   openPage: [id: string];
@@ -34,9 +37,46 @@ const emit = defineEmits<{
   toggleStar: [];
   /** Split the view, or move to the other pane when already split. */
   split: [];
+  /** Rename the open file to `name` (the extension kept). */
+  renameFile: [name: string];
 }>();
 
 const mode = defineModel<ViewMode>("mode", { required: true });
+
+/** The file's name split for editing: the stem is edited, the extension stays. */
+const fileParts = computed(() => {
+  const name = props.file?.name ?? "";
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? { stem: name.slice(0, dot), extension: name.slice(dot) } : { stem: name, extension: "" };
+});
+const renaming = ref(false);
+const draft = ref("");
+const renameInput = useTemplateRef<HTMLInputElement>("renameInput");
+
+async function startRename() {
+  if (!props.canRenameFile || !props.file) return;
+  draft.value = fileParts.value.stem;
+  renaming.value = true;
+  await nextTick();
+  renameInput.value?.focus();
+  renameInput.value?.select();
+}
+
+/** Why `stem` can't be a file name, or "" when it can. */
+function nameProblem(stem: string): string {
+  if (!stem) return "The name can't be empty";
+  if (/[/\\]/.test(stem)) return "The name can't contain / or \\";
+  if (stem === "." || stem === "..") return "Not a file name";
+  return "";
+}
+
+function finishRename(commit: boolean) {
+  if (!renaming.value) return;
+  renaming.value = false;
+  const stem = draft.value.trim();
+  if (!commit || stem === fileParts.value.stem || nameProblem(stem)) return;
+  emit("renameFile", `${stem}${fileParts.value.extension}`);
+}
 </script>
 
 <template>
@@ -123,7 +163,31 @@ const mode = defineModel<ViewMode>("mode", { required: true });
             :title="props.file.dirty ? `${props.file.path} (unsaved changes, Ctrl+S saves)` : props.file.path"
           >
             <Icon name="file" class="size-3.5 shrink-0" />
-            <span class="truncate text-ink">{{ props.file.name }}</span>
+            <span v-if="renaming" class="flex min-w-0 items-center text-ink">
+              <input
+                ref="renameInput"
+                v-model="draft"
+                class="file-rename min-w-0 rounded border border-line bg-canvas px-1 text-xs text-ink"
+                :size="Math.max(8, draft.length + 1)"
+                aria-label="File name"
+                :aria-invalid="!!nameProblem(draft.trim())"
+                :title="nameProblem(draft.trim()) || 'Enter renames, Escape cancels'"
+                spellcheck="false"
+                @keydown.enter.prevent="finishRename(true)"
+                @keydown.escape.prevent.stop="finishRename(false)"
+                @blur="finishRename(true)"
+              />{{ fileParts.extension }}
+            </span>
+            <button
+              v-else-if="props.canRenameFile"
+              type="button"
+              class="file-name truncate text-ink hover:underline"
+              title="Rename the file"
+              @click="startRename"
+            >
+              {{ props.file.name }}
+            </button>
+            <span v-else class="truncate text-ink">{{ props.file.name }}</span>
             <span v-if="props.file.folder" class="truncate max-shell:hidden">— {{ props.file.folder }}</span>
             <span v-if="props.file.dirty" class="text-accent" aria-label="Unsaved changes">●</span>
           </span>

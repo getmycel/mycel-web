@@ -481,6 +481,18 @@ const fileBadge = computed(() => {
   return { path, name: path.slice(cut + 1), folder, dirty: fileDirty.value };
 });
 
+/**
+ * Whether the header's file name renames the file: in the embed the host does
+ * it (unless the file is read-only); on desktop the app renames it on disk. A
+ * browser folder's files can't be renamed here.
+ */
+const canRenameFile = computed(() => !!fileBadge.value && (embedded ? !embedHost.readOnly.value : desktop.active));
+
+function renameFile(name: string) {
+  if (embedded) embedHost.rename(name);
+  else if (desktop.active) void desktop.renameFile(name);
+}
+
 function onFileAction(id: string, action: "close-file" | "show-in-folder" | "copy-into-workspace") {
   if (action === "close-file") void (desktop.active ? desktop.closeFile(id) : closeWebFile(id));
   else if (action === "show-in-folder") void desktop.showInFolder(id);
@@ -743,6 +755,7 @@ const workspaceStyle = computed(() =>
           :path="focusedPath"
           :current-page="focusedPage"
           :file="fileBadge"
+          :can-rename-file="canRenameFile"
           :status="status"
           :offline="!online"
           :page-actions="pageActions"
@@ -753,6 +766,7 @@ const workspaceStyle = computed(() =>
           @open-page="openPage"
           @action="(id) => void onMenuCommand(id)"
           @toggle-star="void onMenuCommand('star')"
+          @rename-file="renameFile"
           @split="toggleSplit"
           @update:mode="setFocusedMode"
         />

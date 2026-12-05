@@ -47,6 +47,8 @@ export interface EmbedHost {
   open(id: string): void;
   /** Ask the host to create a new document and open it. */
   create(kind: EmbedNewKind): void;
+  /** Ask the host to rename the file to `name` (it answers `renamed`). */
+  rename(name: string): void;
   stop(): void;
 }
 
@@ -256,6 +258,9 @@ export function useEmbedHost(options: EmbedHostOptions): EmbedHost {
     documents: computed(() => documents.value),
     open: (id) => post({ mycel: 1, type: "open", id }),
     create: (kind) => post({ mycel: 1, type: "create", kind }),
+    rename(name) {
+      if (pageId && !readOnly.value) post({ mycel: 1, type: "rename", name });
+    },
     stop() {
       window.removeEventListener("message", onMessage);
       stopWatch?.();

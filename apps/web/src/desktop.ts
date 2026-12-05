@@ -98,6 +98,9 @@ export function saveLinked(pageId: string, source: string, force: boolean, bundl
   return invokeBytes<SaveOutcome>("file_save", body, { ...headers, format: "mycel" });
 }
 
+/** Rename a page's file to `name` (same folder and extension; never replaces a file). Returns the new path. */
+export const renameLink = (pageId: string, name: string) => invoke<string>("link_rename", { pageId, name });
+
 /** Forget a page's file link (the page stays, the file stays). */
 export const removeLink = (pageId: string) => invoke<void>("link_remove", { pageId });
 

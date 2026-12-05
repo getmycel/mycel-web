@@ -73,6 +73,8 @@ export interface Desktop {
   closeFile(id: string): Promise<void>;
   /** Show open file `id` in the file manager. */
   showInFolder(id: string): Promise<void>;
+  /** Rename the open page's file to `name` in its folder (same extension). */
+  renameFile(name: string): Promise<void>;
   /** Copy open file `id` (with its files) into a new workspace page; the file stays open. */
   copyIntoWorkspace(id: string): Promise<void>;
   /** Open a project's main `.typ` found in a local folder (absolute path). */
@@ -520,6 +522,22 @@ export function useDesktop(options: DesktopOptions): Desktop {
     await m.revealFile(file).catch((error: unknown) => options.notify(`Couldn't show the folder: ${message(error)}`));
   }
 
+  async function renameFile(name: string) {
+    const m = await glue;
+    const id = pageId();
+    if (!m || !id || !options.workspace.get(id)?.file) return;
+    try {
+      const path = await m.renameLink(id, name);
+      options.workspace.setFile(id, path);
+      if (id === pageId() && link.value) link.value = { ...link.value, path };
+      // The watcher follows paths: point it at the new one.
+      await syncWatch();
+      options.notify(`Renamed to ${name}`);
+    } catch (error) {
+      options.notify(`Couldn't rename the file: ${message(error)}`);
+    }
+  }
+
   async function copyIntoWorkspace(id: string) {
     const meta = options.workspace.get(id);
     if (!meta?.file) return;
@@ -687,6 +705,7 @@ export function useDesktop(options: DesktopOptions): Desktop {
     openPending: takeOpened,
     closeFile,
     showInFolder,
+    renameFile,
     copyIntoWorkspace,
     openProject,
     confirmUnsaved,

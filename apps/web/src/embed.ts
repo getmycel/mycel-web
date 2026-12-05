@@ -31,6 +31,9 @@
  *   template its first `= heading`; "" without one (`documentTitle`). A host
  *   may name the file after it.
  * - host → embed `renamed { name }`: the host renamed the file.
+ * - embed → host `rename { name }`: the user renamed the file (by its name in
+ *   the header); `name` keeps the file's extension. The host renames it and
+ *   answers `renamed`, or tells the user why not; nothing changes until then.
  */
 
 /** One of the host's documents, as the sidebar lists it. */
@@ -63,7 +66,8 @@ export type FromEmbed =
   | { mycel: 1; type: "save" }
   | { mycel: 1; type: "open"; id: string }
   | { mycel: 1; type: "create"; kind: EmbedNewKind }
-  | { mycel: 1; type: "title"; text: string };
+  | { mycel: 1; type: "title"; text: string }
+  | { mycel: 1; type: "rename"; name: string };
 
 function isDocument(item: unknown): item is EmbedDocument {
   if (typeof item !== "object" || item === null) return false;

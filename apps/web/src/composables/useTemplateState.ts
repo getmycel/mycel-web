@@ -59,7 +59,7 @@ export function useTemplateState(
   const slashItems = computed(() =>
     functions.value
       .filter((f) => f.name !== template.value?.name && !f.name.startsWith("_") && !f.reexported)
-      .map(templateFunctionItem),
+      .map((f) => templateFunctionItem(f, template.value?.module)),
   );
 
   function sync(editor: Editor | undefined) {

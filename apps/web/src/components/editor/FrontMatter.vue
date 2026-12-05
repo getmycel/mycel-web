@@ -8,6 +8,7 @@
  */
 import {
   type TemplateAttr,
+  templateCallee,
   argKind,
   paramLabel,
   stringValue,
@@ -31,6 +32,8 @@ const emit = defineEmits<{
 const id = useId();
 
 /** Where the template comes from: `@preview/charged-ieee:0.1.4` → "charged-ieee 0.1.4". */
+/** The `#show:` callee: `ieee`, or `t.ieee` through a module import. */
+const callee = computed(() => templateCallee(props.template));
 const source = computed(() => {
   const match = /^@([^/]+)\/([^:]+):(.+)$/.exec(props.template.package);
   if (!match) return props.template.package;
@@ -137,7 +140,7 @@ function changeCode(index: number, event: Event) {
         />
       </label>
       <label class="flex flex-col gap-1 text-sm font-semibold text-muted">
-        Before <code class="font-mono">#show: {{ props.template.name }}</code>
+        Before <code class="font-mono">#show: {{ callee }}</code>
         <textarea
           :value="setup.after"
           :rows="Math.max(2, setup.after.split('\n').length)"

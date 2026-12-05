@@ -6,7 +6,7 @@
  * with Typst markup, everything else as Typst code; an empty field means
  * "use the template's default".
  */
-import { type TemplateAttr, unwrapContent, wrapContent } from "@mycel/editor";
+import { type TemplateAttr, templateCallee, unwrapContent, wrapContent } from "@mycel/editor";
 import type { FunctionInfo } from "@mycel/engine";
 import { computed, ref, useId } from "vue";
 import type { OptionParam } from "../../default-template";
@@ -19,6 +19,8 @@ const props = defineProps<{
   ownLayout?: boolean;
 }>();
 const emit = defineEmits<{ save: [args: TemplateAttr["args"]] }>();
+/** The `#show:` callee: `ieee`, or `t.ieee` through a module import. */
+const callee = computed(() => templateCallee(props.template));
 
 /** How a field edits its value. */
 interface Field {
@@ -112,7 +114,7 @@ defineExpose({ open });
       </p>
       <template v-else>
       <p class="template-package m-0 mb-2 text-muted">
-        <code class="font-mono text-[0.9em]">#show: {{ template.name }}.with(..)</code> <template v-if="template.package">from <code class="font-mono text-[0.9em]">{{ template.package }}</code></template><template v-else>(Mycel's default template)</template>
+        <code class="font-mono text-[0.9em]">#show: {{ callee }}.with(..)</code> <template v-if="template.package">from <code class="font-mono text-[0.9em]">{{ template.package }}</code></template><template v-else>(Mycel's default template)</template>
       </p>
       <p v-if="!signature" role="status">Loading the template's parameters…</p>
       <p v-else-if="!params.length">This template has no named options.</p>

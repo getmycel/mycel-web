@@ -32,6 +32,7 @@ import { useDocumentOutline } from "../../composables/useDocumentOutline";
 import { useDocumentSession } from "../../composables/useDocumentSession";
 import { useEditorSession } from "../../composables/useEditorSession";
 import { type RenderedMessage, useEngineClient } from "../../composables/useEngineClient";
+import { useEditorWidth } from "../../composables/useEditorWidth";
 import { useFilesRailPreference } from "../../composables/useFilesRailPreference";
 import { useFormatBubble } from "../../composables/useFormatBubble";
 import { layoutKind } from "../../composables/useLayoutKind";
@@ -236,6 +237,7 @@ const editorSession = useEditorSession({
   focusToolbar: () => bubble.requestFocus(),
 });
 const { editor, slash, slashPos } = editorSession;
+useEditorWidth(editor, engine.send);
 const bubble = useFormatBubble(editor);
 
 const documents = useDocumentSession({

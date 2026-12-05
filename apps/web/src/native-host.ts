@@ -60,6 +60,7 @@ export function nativeCore(engine: number): EngineCore {
       ),
     renderSnippet: (main, path, source, start, end, pad) =>
       call("engine_render_snippet", { main, path, source, start, end, pad }),
+    layoutRegions: (main, path, source, ranges, pad) => call("engine_layout_regions", { main, path, source, ranges, pad }),
     texts: (path, ranges) => call("engine_texts", { path, ranges }),
     packageFunctions: (spec) => call("engine_package_functions", { spec }),
     pluginManifest: (spec) => call("engine_plugin_manifest", { spec }),

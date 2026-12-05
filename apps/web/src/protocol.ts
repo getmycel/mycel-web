@@ -5,6 +5,12 @@ import type { BlockDoc, BlockSpan, Diagnostic, FunctionInfo, Jump, PagePoint, Pa
 export interface BlockRegion {
   path: number[];
   rects: PageRect[];
+  /**
+   * For a block cropped to one column of a multi-column page: its rects in
+   * the document laid out in one column (pages in `layoutPages`), which the
+   * editor shows instead, at the text's full width.
+   */
+  layout?: PageRect[];
 }
 
 /** A block rendered on its own, before the next full compile (see "blockRenders"). */
@@ -45,6 +51,12 @@ export type ToWorker =
   | { type: "import"; source: string }
   /** Import pasted Typst source into blocks (answered with "parsed"; no page is made). */
   | { type: "parse"; id: number; source: string }
+  /**
+   * The editor's column width in points at the editor's scale (CSS pixels
+   * over `RENDER_PT`), in steps: rendered blocks are laid out to fit it.
+   * A change lays the last render out again.
+   */
+  | { type: "editorWidth"; width: number }
   /** Hosts documents may fetch from besides built-in plugins' (installed plugins' and user-allowed). */
   | { type: "permissions"; hosts: string[] }
   /** Read a package's plugin manifest (answered with "plugin"; fetches the package first if needed). */
@@ -195,6 +207,8 @@ export type FromWorker =
        * of the preview's: without the boxes around blocks in a call's body.
        */
       plainPages: { page: number; svg: string }[];
+      /** The pages of the one-column layout that `BlockRegion.layout` rects are on. */
+      layoutPages: { page: number; svg: string }[];
       /** Every heading as Typst set it: its text with the number, and its style. */
       /** `text` as printed (number included); `own`, the heading's text in the compiled document. */
       headings: { path: number[]; text: string; own: string; style: TextStyle | null }[];

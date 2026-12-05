@@ -10,6 +10,8 @@ import {
   type BlockSpan,
   type Fetcher,
   type MycelEngine,
+  type PageRect,
+  type TextArea,
   type SnippetPage,
   UNIVERSE_INDEX_URL,
   blockAt,
@@ -169,6 +171,16 @@ const SNIPPET_CACHE = 64;
 const SNIPPETS_PER_REQUEST = 8;
 /** The project file a block rendered on its own is compiled from. */
 const SNIPPET_PATH = "/block.typ";
+/** The project file the one-column layout of the document is compiled from. */
+const LAYOUT_PATH = "/layout.typ";
+/** Put after the template header for the one-column layout. */
+const ONE_COLUMN = "\n#set page(columns: 1)\n";
+
+/** Column blocks' rects in the one-column layout (by index in the rendered blocks), and its pages. */
+interface OneColumn {
+  rects: Map<number, PageRect[]>;
+  pages: { page: number; svg: string }[];
+}
 
 /** Block types the editor shows rendered (see `BlockRenders` in `@mycel/editor`). */
 const RENDERED_TYPES = new Set(["mathBlock", "rawTypst", "functionBlock"]);
@@ -365,6 +377,85 @@ export function createEngineHost(
     }
   }
 
+  /** The last one-column layout, kept while the document's text is the same. */
+  let lastLayout: { source: string; result: OneColumn } | undefined;
+  /** The editor's column in points at the editor's scale (`RENDER_PT`); 0 until the editor says. */
+  let editorWidth = 0;
+  /**
+   * The set rule the last full layout put after the template header (see
+   * `oneColumnLayout`), or `""`: blocks rendered on their own get it too,
+   * so a block keeps its size while it is edited.
+   */
+  let currentRule = "";
+  function setLayoutRule(rule: string) {
+    if (rule === currentRule) return;
+    currentRule = rule;
+    snippets.clear();
+  }
+
+  /**
+   * The set rule for the editor's layout: one column, and when the
+   * template's text is wider than the editor, a page as much narrower
+   * (same side margins), so blocks show at the editor's width with text
+   * the size of the editor's.
+   */
+  function layoutRule(area: TextArea | undefined): string {
+    if (!area || !editorWidth) return ONE_COLUMN;
+    const text = area.pageWidth - area.left - area.right;
+    if (text <= editorWidth + 1) return ONE_COLUMN;
+    const pt = (value: number) => `${value.toFixed(2)}pt`;
+    const width = area.left + editorWidth + area.right;
+    return `\n#set page(columns: 1, width: ${pt(width)}, margin: (left: ${pt(area.left)}, right: ${pt(area.right)}))\n`;
+  }
+
+  /**
+   * Rendered blocks laid out again for the editor: in one column, at the
+   * editor's width (see `layoutRule`), so they show as wide as the editor
+   * with text the size of the editor's. The whole document is compiled once
+   * more with that set rule after its template header, which keeps
+   * numbering right. Only when some block is in one column of a
+   * multi-column page (`PageRect.column`) or the template's text is wider
+   * than the editor. A block keeps its crop when the layout finds nothing
+   * (a template that puts the body in `columns(..)`, where the set rule is
+   * an error). `undefined` when there was nothing to lay out.
+   */
+  async function oneColumnLayout(
+    engine: MycelEngine,
+    doc: BlockDoc,
+    encoded: Uint8Array,
+    spans: readonly BlockSpan[],
+    blocks: readonly BlockSpan[],
+    rects: readonly PageRect[][],
+    textArea: TextArea | undefined,
+  ): Promise<OneColumn | undefined> {
+    const rule = layoutRule(textArea);
+    const resized = rule !== ONE_COLUMN;
+    const inColumn = blocks.flatMap((block, i) => {
+      const own = (rects[i] ?? []).filter((rect) => !rect.whole);
+      return own.some((rect) => rect.column) || (resized && own.length) ? [i] : [];
+    });
+    setLayoutRule(inColumn.length ? rule : "");
+    if (!inColumn.length) return undefined;
+    const at = preambleOf(encoded, spans).length;
+    const override = new TextEncoder().encode(rule);
+    const source = new Uint8Array(encoded.length + override.length);
+    source.set(encoded.subarray(0, at));
+    source.set(override, at);
+    source.set(encoded.subarray(at), at + override.length);
+    const text = new TextDecoder().decode(source);
+    if (lastLayout?.source === text) return lastLayout.result;
+    const ranges = inColumn.map((i) => [blocks[i]!.start + override.length, blocks[i]!.end + override.length] as const);
+    const main = previewMain(doc).replace(`#include "${DOC_PATH}"`, `#include "${LAYOUT_PATH}"`);
+    const laid = await engine.layoutRegions(main, LAYOUT_PATH, text, ranges, REGION_PAD);
+    const result: OneColumn = { rects: new Map(), pages: laid.pages };
+    inColumn.forEach((block, i) => {
+      const wide = laid.rects[i] ?? [];
+      if (wide.length && wide.every((rect) => !rect.column)) result.rects.set(block, wide);
+    });
+    lastLayout = { source: text, result };
+    return result;
+  }
+
   /**
    * Render each rendered block whose source the last full compile didn't
    * draw, on its own: the document's preamble (its template import and show
@@ -390,10 +481,13 @@ export function createEngineHost(
     const decoder = new TextDecoder();
     const bytes = encoder.encode(source);
     const ownPreamble = preambleOf(bytes, spans);
-    const preamble = new Uint8Array(mainPreamble.length + ownPreamble.length + (mainPreamble.length ? 1 : 0));
+    // The editor's layout, as the last full compile's crops had it.
+    const rule = encoder.encode(currentRule);
+    const preamble = new Uint8Array(mainPreamble.length + ownPreamble.length + (mainPreamble.length ? 1 : 0) + rule.length);
     preamble.set(mainPreamble);
     if (mainPreamble.length) preamble[mainPreamble.length] = 10; // "\n"
-    preamble.set(ownPreamble, preamble.length - ownPreamble.length);
+    preamble.set(ownPreamble, preamble.length - rule.length - ownPreamble.length);
+    preamble.set(rule, preamble.length - rule.length);
     const main = previewMain(message.shown?.main ?? message.doc).replace(`#include "${DOC_PATH}"`, `#include "${SNIPPET_PATH}"`);
     const blocks: { path: number[]; pages: SnippetPage[] }[] = [];
     for (const block of renderedBlocks(message.doc, spans)) {
@@ -423,6 +517,13 @@ export function createEngineHost(
     if (message.type === "permissions") {
       // Synchronous, so the next render's fetches already see it.
       allowlist?.setGranted(message.hosts);
+      return;
+    }
+    if (message.type === "editorWidth") {
+      if (message.width === editorWidth) return;
+      editorWidth = message.width;
+      // Lay the last render out again at the new width (its compile is cached).
+      if (newestRender) await handle(newestRender);
       return;
     }
     if (message.type === "library") {
@@ -623,7 +724,13 @@ export function createEngineHost(
               engine.editorRegions(target, blocks.map((b) => [b.start, b.end] as const), REGION_PAD),
               engine.texts(target, textRanges),
             ])
-              .then(([{ rects, pages: plainPages }, texts]) => {
+              .then(async ([{ rects, pages: plainPages, textArea }, texts]) => {
+                // A chapter shows its crops as the preview has them.
+                if (last && message.shown) setLayoutRule("");
+                const layout =
+                  last && !message.shown && message.seq === latest
+                    ? await oneColumnLayout(engine, message.doc, encoded, spans, blocks, rects, textArea)
+                    : undefined;
                 const headingTexts = texts.slice(0, wanted.headings.length);
                 const referenceTexts = texts.slice(wanted.headings.length, wanted.headings.length + wanted.references.length);
                 const bodyText = wanted.body ? texts[texts.length - 1] : undefined;
@@ -631,8 +738,9 @@ export function createEngineHost(
                   type: "regions",
                   seq: message.seq,
                   pageKeys,
-                  blocks: blocks.map((b, i) => ({ path: b.path, rects: rects[i] ?? [] })),
+                  blocks: blocks.map((b, i) => ({ path: b.path, rects: rects[i] ?? [], layout: layout?.rects.get(i) })),
                   plainPages,
+                  layoutPages: layout?.pages ?? [],
                   headings: wanted.headings.map((h, i) => ({
                     path: h.path,
                     text: headingTexts[i]?.text ?? "",

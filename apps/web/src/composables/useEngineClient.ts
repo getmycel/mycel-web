@@ -190,23 +190,27 @@ export function useEngineClient(): EngineClient {
     // Pages to crop from without the boxes around blocks in a call's body
     // (the editor draws those boxes itself), keyed by their content.
     const plain = new Map(message.plainPages.map(({ page, svg }) => [page, svg]));
-    const plainImage = (page: number, key: string): [string, PageImage | undefined] => {
-      const svg = plain.get(page)!;
-      const plainKey = `${key}:plain:${hashString(svg)}`;
-      const known = images.get(plainKey) ?? pageImages.get(plainKey);
-      if (known) return [plainKey, known];
+    // The pages of the document laid out in one column (`BlockRegion.layout`).
+    const layoutPages = new Map(message.layoutPages.map(({ page, svg }) => [page, svg]));
+    const svgImage = (svg: string, key: string): [string, PageImage | undefined] => {
+      const svgKey = `${key}:${hashString(svg)}`;
+      const known = images.get(svgKey) ?? pageImages.get(svgKey);
+      if (known) return [svgKey, known];
       const width = svgWidth(svg);
-      if (!width) return [plainKey, undefined];
+      if (!width) return [svgKey, undefined];
       const stripped = withoutWhitePaper(svg);
       const url = URL.createObjectURL(new Blob([stripped.svg], { type: "image/svg+xml" }));
-      return [plainKey, { url, width, transparent: stripped.transparent }];
+      return [svgKey, { url, width, transparent: stripped.transparent }];
     };
-    blockRenders.value = message.blocks.map(({ path, rects }) => {
+    blockRenders.value = message.blocks.map(({ path, rects: own, layout }) => {
       const crops: RenderCrop[] = [];
-      for (const rect of rects) {
-        let key = message.pageKeys[rect.page];
+      const wide = layout?.length ? layout : undefined;
+      for (const rect of wide ?? own) {
+        let key = wide ? `layout:${rect.page}` : message.pageKeys[rect.page];
         let image: PageImage | undefined;
-        if (key !== undefined && !rect.whole && plain.has(rect.page)) [key, image] = plainImage(rect.page, key);
+        const svg = wide ? layoutPages.get(rect.page) : undefined;
+        if (wide) [key, image] = svg === undefined ? [key, undefined] : svgImage(svg, key);
+        else if (key !== undefined && !rect.whole && plain.has(rect.page)) [key, image] = svgImage(plain.get(rect.page)!, `${key}:plain`);
         else image = key === undefined ? undefined : pageImage(key, images);
         if (!key || !image) continue;
         images.set(key, image);

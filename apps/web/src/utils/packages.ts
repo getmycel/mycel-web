@@ -175,11 +175,13 @@ export function tarGz(files: readonly { path: string; data: Uint8Array }[]): Uin
 /**
  * Point a library template's starter at the stored version: a starter that
  * imports `@local/name:<other version>` (a stale version in the template's
- * repository) would otherwise ask for a package that isn't there.
+ * repository) or `@preview/name:<version>` (a template written for Typst
+ * Universe, or not published there at all) would otherwise ask for a
+ * package that isn't there.
  */
 export function pinLocalImports(source: string, spec: string): string {
   const name = /^@local\/([^:]+):/.exec(spec)?.[1];
   if (!name) return source;
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return source.replace(new RegExp(`(["'])@local/${escaped}:[0-9][^"']*\\1`, "g"), `$1${spec}$1`);
+  return source.replace(new RegExp(`(["'])@(?:local|preview)/${escaped}:[0-9][^"']*\\1`, "g"), `$1${spec}$1`);
 }

@@ -109,6 +109,14 @@ describe("pinLocalImports", () => {
       '#import "@local/thesis:0.2.1": thesis\n#import "@local/other:1.0.0": x\n',
     );
   });
+
+  test("should_point_a_universe_starter_at_the_library_copy", () => {
+    // A template prepared for Typst Universe imports itself from `@preview`, where it may not be yet.
+    const source = '#import "@preview/laurea-templates-unofficial:0.3.1": thesis\n#import "@preview/cetz:0.3.4": canvas\n';
+    expect(pinLocalImports(source, "@local/laurea-templates-unofficial:0.3.1")).toBe(
+      '#import "@local/laurea-templates-unofficial:0.3.1": thesis\n#import "@preview/cetz:0.3.4": canvas\n',
+    );
+  });
 });
 
 // The Laurea template the feature was asked for, when it's checked out next to this repo.

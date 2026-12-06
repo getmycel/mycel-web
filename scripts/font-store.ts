@@ -138,13 +138,14 @@ function isFont(data: Uint8Array): boolean {
 /**
  * `mirrors.ctan.org` redirects each request to some mirror; retry bad answers
  * and failed connections (a mirror with a broken TLS chain, a reset), since
- * the next attempt usually lands on another mirror.
+ * the next attempt usually lands on another mirror. Each attempt has a time
+ * limit: a mirror that stalls mid-download once held CI for over half an hour.
  */
 async function download(path: string, attempts = 6): Promise<Uint8Array> {
   let problem = "";
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
-      const response = await fetch(`${CTAN}/${path}`);
+      const response = await fetch(`${CTAN}/${path}`, { signal: AbortSignal.timeout(30_000) });
       const data = new Uint8Array(await response.arrayBuffer());
       if (response.ok && isFont(data)) return data;
       problem = response.ok ? `not a font (from ${response.url})` : `HTTP ${response.status}`;
@@ -159,20 +160,25 @@ async function download(path: string, attempts = 6): Promise<Uint8Array> {
 const out = join(import.meta.dir, "../apps/web/public/fonts/store");
 mkdirSync(out, { recursive: true });
 const index: Record<string, string[] | string> = {};
-let fetched = 0;
+const missing: { path: string; target: string }[] = [];
 for (const [family, paths] of Object.entries(families)) {
   index[family] = [];
   for (const path of paths) {
     const file = path.split("/").pop() ?? path;
     const target = join(out, file);
     // Re-fetch files from older runs that aren't fonts.
-    if (!existsSync(target) || !isFont(readFileSync(target))) {
-      writeFileSync(target, await download(path));
-      fetched++;
-    }
+    if (!existsSync(target) || !isFont(readFileSync(target))) missing.push({ path, target });
     (index[family] as string[]).push(file);
   }
 }
+// A few downloads at a time, each to whichever mirror it's sent to.
+const queue = [...missing];
+await Promise.all(
+  Array.from({ length: 8 }, async () => {
+    for (let next = queue.shift(); next; next = queue.shift()) writeFileSync(next.target, await download(next.path));
+  }),
+);
+const fetched = missing.length;
 for (const [name, target] of Object.entries(aliases)) {
   if (name in index) throw new Error(`alias ${name}: the store already has that family`);
   if (!(target in index) && !DEFAULT_FAMILIES.has(target)) throw new Error(`alias ${name}: no family ${target}`);

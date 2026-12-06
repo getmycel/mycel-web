@@ -87,6 +87,10 @@ jobs:
       - run: cargo fetch
       # The web build ships the WASM engine (mobile, `?engine=wasm`) and the fonts.
       - run: bun run build:wasm
+      - uses: actions/cache@v6
+        with:
+          path: apps/web/public/fonts/store
+          key: font-store-${{ hashFiles('scripts/font-store.ts') }}
       - run: bun run fonts
 
       # From the repo root: the CLI finds apps/desktop-mobile/src-tauri itself,
@@ -235,6 +239,10 @@ jobs:
       - run: cargo fetch
       # The Android app runs the WASM engine in its webview, with these fonts.
       - run: bun run build:wasm
+      - uses: actions/cache@v6
+        with:
+          path: apps/web/public/fonts/store
+          key: font-store-${{ hashFiles('scripts/font-store.ts') }}
       - run: bun run fonts
 
       # app/build.gradle.kts signs the release build when keystore.properties

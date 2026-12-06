@@ -80,6 +80,12 @@ jobs:
       - name: Install
         run: bun install --frozen-lockfile
 
+      # The font store's files come from CTAN mirrors; keep them between runs.
+      - uses: actions/cache@v6
+        with:
+          path: apps/web/public/fonts/store
+          key: font-store-${{ hashFiles('scripts/font-store.ts') }}
+
       - name: WASM engine and fonts
         run: |
           bun run build:wasm

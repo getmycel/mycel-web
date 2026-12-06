@@ -11,8 +11,21 @@ import type { ProjectFile } from "../protocol";
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 /** An import stops unpacking a zip beyond this many bytes in all (zip bombs). */
 export const MAX_IMPORT_BYTES = 200 * 1024 * 1024;
-/** Documents (`.typ`, or `.docx` and Markdown to convert), `.zip`s, and files a document may use, offered in a chooser. */
-export const IMPORT_ACCEPT = ".mycel,.typ,.docx,.md,.markdown,.zip,.bib,.yml,.yaml,.csv,.json,.toml,.txt,.xml,.svg,image/*";
+/** Files a document may use (bibliography, data, images), offered beside it in a chooser. */
+const DOCUMENT_FILES = ".bib,.yml,.yaml,.csv,.json,.toml,.txt,.xml,.svg,image/*";
+
+/**
+ * What the chooser offers for each kind of import. MIME types sit beside
+ * the extensions for Android's chooser, which filters by type.
+ */
+export const IMPORT_ACCEPT = {
+  /** A Typst document, a `.mycel` file or a `.zip`, with the files it uses. */
+  typst: `.typ,.mycel,.zip,${DOCUMENT_FILES}`,
+  /** A Word document, converted. */
+  word: ".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  /** Markdown, converted, with the images it shows. */
+  markdown: ".md,.markdown,text/markdown,image/*",
+} as const;
 
 /** Folders that are never project files. */
 const SKIPPED_DIRS = new Set([".git", "node_modules", ".DS_Store", "__MACOSX"]);

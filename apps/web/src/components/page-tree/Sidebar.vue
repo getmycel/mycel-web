@@ -55,13 +55,25 @@ function onShortcut(id: string) {
 }
 
 const importItems: MenuItem[] = [
-  { id: "files", label: "Typst file, .zip or files…" },
+  { id: "typst", label: "Typst document, .mycel or .zip…" },
+  { id: "word", label: "Word document (.docx)…" },
+  { id: "markdown", label: "Markdown…" },
   ...(canPickFolders() ? [{ id: "folder", label: "Folder…" }] : []),
 ];
 
-/** The chooser opens within the menu click (browsers require a user action). */
+/**
+ * The chooser opens within the menu click (browsers require a user action),
+ * offering only the kind picked. A Word document comes alone; Typst and
+ * Markdown may bring the files they use.
+ */
 async function onImport(kind: string) {
-  const files = await pickFiles(kind === "folder" ? { directory: true } : { accept: IMPORT_ACCEPT, multiple: true });
+  const files = await pickFiles(
+    kind === "folder"
+      ? { directory: true }
+      : kind === "word"
+        ? { accept: IMPORT_ACCEPT.word }
+        : { accept: kind === "markdown" ? IMPORT_ACCEPT.markdown : IMPORT_ACCEPT.typst, multiple: true },
+  );
   if (files.length) emit("import", entriesFromFiles(files));
 }
 

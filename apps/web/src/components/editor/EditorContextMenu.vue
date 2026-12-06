@@ -12,7 +12,7 @@ import type { Node as PmNode } from "@tiptap/pm/model";
 import { NodeSelection, type Selection, TextSelection } from "@tiptap/pm/state";
 import { computed, inject, nextTick, onScopeDispose, ref, useTemplateRef, watch } from "vue";
 import { FormatBubbleKey } from "../../composables/useFormatBubble";
-import { menuPoint } from "../../utils/menuPoint";
+import { menuPoint, whenReleased } from "../../utils/menuPoint";
 import ActionMenu, { type MenuItem } from "../ui/ActionMenu.vue";
 
 const props = defineProps<{ editor: Editor | undefined }>();
@@ -133,7 +133,7 @@ function open(event: MouseEvent) {
   const at = editor.view.posAtCoords({ left: event.clientX, top: event.clientY });
   if (at && (event.clientX || event.clientY)) selectAt(editor, at);
   else pos = editor.state.selection.from;
-  show("main", false);
+  whenReleased(event, () => show("main", false));
 }
 
 /** Opens a list at `point`, remembering the selection it acts on. */

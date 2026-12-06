@@ -5,7 +5,7 @@
  * never deletes anything, and its menu says so.
  */
 import type { PageMeta } from "@mycel/store";
-import { menuPoint } from "../../utils/menuPoint";
+import { menuPoint, whenReleased } from "../../utils/menuPoint";
 import ActionMenu, { type MenuItem } from "../ui/ActionMenu.vue";
 import Icon from "../ui/Icon.vue";
 
@@ -32,7 +32,7 @@ const actions: MenuItem[] = [
 const menus = new Map<string, InstanceType<typeof ActionMenu>>();
 function onContextMenu(event: MouseEvent, id: string) {
   event.preventDefault();
-  menus.get(id)?.openAt(menuPoint(event));
+  whenReleased(event, () => menus.get(id)?.openAt(menuPoint(event)));
 }
 
 const name = (file: PageMeta) => (file.file ?? "").slice((file.file ?? "").lastIndexOf("/") + 1);

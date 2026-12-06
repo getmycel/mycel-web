@@ -22,7 +22,7 @@ import {
 } from "vue";
 import { canPickFolders, pickFiles } from "../../utils/pickFiles";
 import { IMPORT_ACCEPT, type ImportEntry, entriesFromFiles } from "../../utils/projectFiles";
-import { menuPoint } from "../../utils/menuPoint";
+import { menuPoint, whenReleased } from "../../utils/menuPoint";
 import ActionMenu, { type MenuItem } from "../ui/ActionMenu.vue";
 import Icon from "../ui/Icon.vue";
 import { PageTreeKey } from "./context";
@@ -44,7 +44,7 @@ const shortcutItems = computed<MenuItem[]>(() => {
 function onShortcutContextMenu(event: MouseEvent, page: PageMeta) {
   event.preventDefault();
   shortcutFor.value = page;
-  shortcutMenu.value?.openAt(menuPoint(event));
+  whenReleased(event, () => shortcutMenu.value?.openAt(menuPoint(event)));
 }
 function onShortcut(id: string) {
   const page = shortcutFor.value;

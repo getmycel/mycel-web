@@ -10,7 +10,7 @@
  */
 import type { PageMeta } from "@mycel/store";
 import { computed, inject, nextTick, ref, useTemplateRef } from "vue";
-import { menuPoint } from "../../utils/menuPoint";
+import { menuPoint, whenReleased } from "../../utils/menuPoint";
 import ActionMenu, { type MenuItem } from "../ui/ActionMenu.vue";
 import Icon from "../ui/Icon.vue";
 import { PageTreeKey } from "./context";
@@ -61,7 +61,7 @@ const menu = useTemplateRef<InstanceType<typeof ActionMenu>>("menu");
 function onContextMenu(event: MouseEvent) {
   if (renaming.value) return;
   event.preventDefault();
-  menu.value?.openAt(menuPoint(event));
+  whenReleased(event, () => menu.value?.openAt(menuPoint(event)));
 }
 
 const renaming = ref(false);

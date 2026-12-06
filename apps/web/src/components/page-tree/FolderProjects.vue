@@ -6,7 +6,7 @@
  */
 import { computed, ref, useTemplateRef } from "vue";
 import type { FolderStatus, LocalFolder, LocalProject } from "../../composables/useLocalFolders";
-import { menuPoint } from "../../utils/menuPoint";
+import { menuPoint, whenReleased } from "../../utils/menuPoint";
 import ActionMenu, { type MenuItem } from "../ui/ActionMenu.vue";
 import Icon from "../ui/Icon.vue";
 
@@ -36,7 +36,7 @@ const menuItems = computed<MenuItem[]>(() => [
 function onContextMenu(event: MouseEvent, project: LocalProject) {
   event.preventDefault();
   menuFor.value = project;
-  menu.value?.openAt(menuPoint(event));
+  whenReleased(event, () => menu.value?.openAt(menuPoint(event)));
 }
 function onMenu(id: string) {
   const project = menuFor.value;

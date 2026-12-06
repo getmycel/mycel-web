@@ -9,6 +9,7 @@
  * the spot (before or after a row, or inside it), Escape cancels, and the
  * list scrolls near its edges.
  */
+import { workspaceKey } from "../../workspace-choice";
 import type { PageMeta } from "@mycel/store";
 import {
   computed,
@@ -61,7 +62,7 @@ const emit = defineEmits<{
   move: [id: string, parentId: string | null, beforeId: string | undefined];
 }>();
 
-const EXPANDED = "mycel:expanded";
+const EXPANDED = workspaceKey("mycel:expanded");
 function loadExpanded(): Set<string> {
   try {
     return new Set(JSON.parse(localStorage.getItem(EXPANDED) ?? "[]"));

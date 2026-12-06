@@ -118,6 +118,7 @@ const pageFiles = usePageFiles({
   changed: () => render(0),
   serialize: engine.serialize,
   workspace: () => workspace.workspace.value,
+  otherAssets: () => workspace.otherWorkspacesAssets(),
   inMemory: props.benchmark,
 });
 const templates = useTemplateState(engine.send);
@@ -133,8 +134,10 @@ const pageId = computed(() => documents.pageId.value);
 const REVEAL_WAIT_MS = 400;
 const revealed = shallowRef(true);
 let revealTimer: ReturnType<typeof setTimeout> | undefined;
+/** The workspace's "Mycel's own look" setting: the editor's text ignores the template's look. */
+const ownLook = computed(() => workspace.settings.value.editorLook === "mycel");
 watch(
-  () => engine.looksReady.value,
+  () => engine.looksReady.value || ownLook.value,
   (ready) => {
     clearTimeout(revealTimer);
     if (ready) {
@@ -418,7 +421,11 @@ watch([citations, editor], ([list, ed]) => {
 });
 
 // Headings look as the template sets them (number, font, size); references read as Typst printed them.
-watch([engine.headingLooks, editor], ([looks, ed]) => {
+// With Mycel's own look, headings keep the template's numbers but not its styles.
+watch([engine.headingLooks, editor, ownLook], ([printed, ed, own]) => {
+  const looks = own
+    ? { headings: printed.headings.map((heading) => ({ ...heading, style: null })), bodySize: null }
+    : printed;
   if (ed) setHeadingLooks(ed, looks);
   void loadDocumentFonts([...new Set(looks.headings.flatMap((h) => (h.style ? [h.style.family] : [])))]);
 });
@@ -438,6 +445,8 @@ watch([engine.blockRenders, editor], ([renders, ed]) => {
  * `HeadingLookExtension`).
  */
 const documentLook = computed(() => {
+  // Mycel's own look: the editor's defaults (the default template's look with no options set).
+  if (ownLook.value && (templates.template.value || templates.ownLayout.value)) return defaultTemplateEditorStyle([]);
   if (!templates.template.value && !templates.ownLayout.value) {
     return defaultTemplateEditorStyle(templates.optionsTemplate.value.args);
   }

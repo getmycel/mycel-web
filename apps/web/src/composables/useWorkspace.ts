@@ -2,13 +2,17 @@
  * The local workspace: page metadata, breadcrumbs and the small CRUD helpers
  * shared by the root and sidebar. Editor/page lifecycle stays in the root,
  * because closing a document is a coordinated action.
+ *
+ * Also the device's list of workspaces (`WorkspaceRegistry`): the one shown
+ * is the one chosen last (`workspace-choice.ts`); switching reloads the app.
  */
-import { type PageMeta, Workspace } from "@mycel/store";
+import { type PageMeta, Workspace, type WorkspaceEntry, WorkspaceRegistry, type WorkspaceSettings } from "@mycel/store";
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from "vue";
 import { embedded } from "../embed";
 import { localStores } from "../storage";
+import { chooseWorkspace, chosenWorkspaceId, workspaceKey } from "../workspace-choice";
 
-const LAST_PAGE = "mycel:last-page";
+const LAST_PAGE = workspaceKey("mycel:last-page");
 
 export interface WorkspaceState {
   ready: Promise<Workspace>;
@@ -38,12 +42,49 @@ export interface WorkspaceState {
   setFile(id: string, path: string | null): void;
   remove(id: string): Promise<void>;
   close(): Promise<void>;
+  /** The workspace shown (absent in the embed and benchmarks, which have one in memory). */
+  entry: ShallowRef<WorkspaceEntry | undefined>;
+  /** Every workspace on this device, oldest first. */
+  workspaces: ShallowRef<WorkspaceEntry[]>;
+  settings: ShallowRef<WorkspaceSettings>;
+  /** Rename the shown workspace and change its settings. */
+  update(name: string, settings: WorkspaceSettings): void;
+  /** Add an empty workspace; returns it (switch to it with `leaveFor`). */
+  createWorkspace(name: string): WorkspaceEntry | undefined;
+  /**
+   * Make workspace `id` the one to show and close the stores; the caller
+   * closes its open pages first and reloads the app after.
+   */
+  leaveFor(id: string): Promise<void>;
+  /**
+   * Every asset key the other workspaces on this device use: their bytes
+   * share one store, so collecting this workspace's leftovers must keep them.
+   */
+  otherWorkspacesAssets(): Promise<Set<string>>;
 }
+
+const DEFAULT_SETTINGS: WorkspaceSettings = { editorLook: "template" };
 
 /** Create workspace state; benchmarks pass `inMemory` to avoid stored data. */
 export function useWorkspace(inMemory = false): WorkspaceState {
-  const ready = Workspace.open(localStores(inMemory).docs);
+  const stores = localStores(inMemory);
+  // The embed and benchmarks keep one workspace in memory: no registry.
+  const registryReady = inMemory || embedded ? undefined : WorkspaceRegistry.open(stores.docs);
+  const entryReady = registryReady?.then((registry) => {
+    const chosen = chosenWorkspaceId();
+    const shown = (chosen ? registry.get(chosen) : undefined) ?? registry.first();
+    // Remembered from now on, so per-workspace keys match from the next start.
+    if (shown.id !== chosen) chooseWorkspace(shown);
+    return shown;
+  });
+  const ready = (entryReady ?? Promise.resolve(undefined)).then((shown) =>
+    Workspace.open(stores.docs, Date.now, shown?.prefix ?? ""),
+  );
   const workspace = shallowRef<Workspace>();
+  const entry = shallowRef<WorkspaceEntry>();
+  const workspaces = shallowRef<WorkspaceEntry[]>([]);
+  const settings = shallowRef<WorkspaceSettings>(DEFAULT_SETTINGS);
+  let registry: WorkspaceRegistry | undefined;
   const pageList = shallowRef<PageMeta[]>([]);
   const currentId = ref<string>();
 
@@ -79,6 +120,26 @@ export function useWorkspace(inMemory = false): WorkspaceState {
     workspace.value = ws;
     refresh();
     unobserve = ws.observe(refresh);
+    settings.value = ws.settings();
+    const stopSettings = ws.observeSettings(() => (settings.value = ws.settings()));
+    registry = await registryReady;
+    const shown = await entryReady;
+    let stopRegistry: (() => void) | undefined;
+    if (registry && shown) {
+      const list = registry;
+      const listed = () => {
+        workspaces.value = list.list();
+        entry.value = list.get(shown.id);
+      };
+      listed();
+      stopRegistry = list.observe(listed);
+    }
+    const stopPages = unobserve;
+    unobserve = () => {
+      stopPages();
+      stopSettings();
+      stopRegistry?.();
+    };
     // Pages not opened since links were indexed are read once, in the background,
     // after startup has opened (or created) the first page.
     setTimeout(() => {
@@ -153,6 +214,42 @@ export function useWorkspace(inMemory = false): WorkspaceState {
     await workspace.value?.close();
   }
 
+  function update(name: string, next: WorkspaceSettings) {
+    const ws = workspace.value;
+    if (!ws) return;
+    if (entry.value) registry?.rename(entry.value.id, name);
+    for (const key of Object.keys(next) as (keyof WorkspaceSettings)[]) {
+      if (ws.settings()[key] !== next[key]) ws.setSetting(key, next[key]);
+    }
+  }
+
+  function createWorkspace(name: string) {
+    return registry?.create(name);
+  }
+
+  async function leaveFor(id: string) {
+    const next = registry?.get(id);
+    if (!next) return;
+    chooseWorkspace(next);
+    await close();
+    await registry?.close();
+  }
+
+  async function otherWorkspacesAssets() {
+    const used = new Set<string>();
+    if (!registry || !entry.value) return used;
+    for (const other of registry.list()) {
+      if (other.id === entry.value.id) continue;
+      const ws = await Workspace.open(stores.docs, Date.now, other.prefix);
+      try {
+        for (const key of await ws.usedAssets()) used.add(key);
+      } finally {
+        await ws.close();
+      }
+    }
+    return used;
+  }
+
   return {
     ready,
     workspace,
@@ -177,5 +274,12 @@ export function useWorkspace(inMemory = false): WorkspaceState {
     setFile,
     remove,
     close,
+    entry,
+    workspaces,
+    settings,
+    update,
+    createWorkspace,
+    leaveFor,
+    otherWorkspacesAssets,
   };
 }

@@ -7,6 +7,7 @@
  * (by its modification time). The browser can't watch files, so outside
  * changes are only noticed at the next save.
  */
+import { workspaceKey } from "../workspace-choice";
 import { computed, shallowRef, type ComputedRef } from "vue";
 import type { PaneHandle } from "../components/pane/context";
 import type { ProjectFile } from "../protocol";
@@ -51,7 +52,7 @@ export interface WebFolderFiles {
   forget(id: string): void;
 }
 
-const LINKS = "mycel:web-folder-links";
+const LINKS = workspaceKey("mycel:web-folder-links");
 /** A document's references are followed this deep through `.typ` files. */
 const FOLLOW_DEPTH = 8;
 /** At most this many files are read for one project. */

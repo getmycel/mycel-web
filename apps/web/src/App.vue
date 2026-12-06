@@ -19,6 +19,7 @@ import {
 } from "vue";
 import { benchSize } from "./bench";
 import AppDialogs from "./components/dialogs/AppDialogs.vue";
+import WorkspaceDialog from "./components/dialogs/WorkspaceDialog.vue";
 import AppHeader from "./components/layout/AppHeader.vue";
 import BlockedHostPrompt from "./components/layout/BlockedHostPrompt.vue";
 import MissingFontsNotice from "./components/layout/MissingFontsNotice.vue";
@@ -226,6 +227,7 @@ function importEntries(entries: ImportEntry[]) {
 }
 
 const dialogs = useTemplateRef<InstanceType<typeof AppDialogs>>("dialogs");
+const workspaceDialog = useTemplateRef<InstanceType<typeof WorkspaceDialog>>("workspaceDialog");
 
 async function saveExport(name: string, bytes: Uint8Array<ArrayBuffer>, type: string) {
   const pdf = type === "application/pdf";
@@ -373,7 +375,9 @@ async function startPanes() {
     );
     if (remembered) await first.documents.open(remembered);
     else if (!workspace.pageList.value.some((page) => page.kind === "page")) {
-      await first.documents.createSamples();
+      // The first workspace starts with the samples; a new one with an empty page.
+      if (workspace.entry.value?.prefix) await first.documents.createPage("Untitled");
+      else await first.documents.createSamples();
     } else {
       const recent = workspace.recent(1)[0]?.id;
       if (recent) await first.documents.open(recent);
@@ -516,6 +520,32 @@ async function closeWebFile(id: string) {
   notify(`Closed ${name}`);
 }
 const workspaceActions: MenuItem[] = menuItems(WORKSPACE_MENU);
+
+// ---- Workspaces ----------------------------------------------------------------
+
+/**
+ * Show workspace `id`: the open pages are closed (their last edits written),
+ * the stores closed, and the app reloads into it.
+ */
+async function switchWorkspace(id: string) {
+  for (const slot of slots.value) await (await paneHandle(slot.key))?.documents.close();
+  await workspace.leaveFor(id);
+  location.reload();
+}
+
+async function newWorkspace() {
+  const choice = await workspaceDialog.value?.open();
+  if (!choice) return;
+  const made = workspace.createWorkspace(choice.name);
+  if (made) await switchWorkspace(made.id);
+}
+
+async function editWorkspace() {
+  const shown = workspace.entry.value;
+  if (!shown) return;
+  const choice = await workspaceDialog.value?.open({ name: shown.name, settings: workspace.settings.value });
+  if (choice) workspace.update(choice.name, choice.settings);
+}
 
 async function deletePage(id: string) {
   const target = workspace.get(id);
@@ -811,6 +841,11 @@ const workspaceStyle = computed(() =>
             @star="(id, starred) => workspace.setStarred(id, starred)"
             @remove="deletePage"
             @move="actions.moveNode"
+            :workspaces="workspace.workspaces.value"
+            :workspace="workspace.entry.value"
+            @switch-workspace="(id) => void switchWorkspace(id)"
+            @new-workspace="void newWorkspace()"
+            @workspace-settings="void editWorkspace()"
           />
     </template>
       <main
@@ -847,6 +882,7 @@ const workspaceStyle = computed(() =>
       </main>
   </component>
 
+  <WorkspaceDialog ref="workspaceDialog" />
   <AppDialogs
     ref="dialogs"
     @export="(format) => void onMenuCommand(format)"

@@ -4,7 +4,7 @@
  * chosen workspace holds (the page tree, the open files, or a local
  * folder's Typst documents).
  */
-import type { PageMeta } from "@mycel/store";
+import type { PageMeta, WorkspaceEntry } from "@mycel/store";
 import { computed, shallowRef } from "vue";
 import type { LocalFolders } from "../../composables/useLocalFolders";
 import { draggingFiles, entriesFromDrop } from "../../utils/dropEntries";
@@ -25,6 +25,9 @@ const props = defineProps<{
   path: readonly PageMeta[];
   /** Local folders, where this app has them. */
   local?: LocalFolders;
+  /** The device's workspaces (none in the embed) and the one shown. */
+  workspaces?: readonly WorkspaceEntry[];
+  workspace?: WorkspaceEntry;
 }>();
 
 const space = computed(() => {
@@ -41,7 +44,7 @@ const currentRel = computed(() => {
   const prefix = at.path ? `${at.path.replace(/[\\/]+$/, "")}/` : `${at.name}/`;
   return file.startsWith(prefix) ? file.slice(prefix.length) : undefined;
 });
-const showSwitcher = computed(() => !!props.local?.supported || !!props.files?.length);
+const showSwitcher = computed(() => !!props.workspaces?.length || !!props.local?.supported || !!props.files?.length);
 const emit = defineEmits<{
   open: [id: string];
   /** Open `id` in the other pane (creating it), leaving this one as it is. */
@@ -56,6 +59,9 @@ const emit = defineEmits<{
   move: [id: string, parentId: string | null, beforeId: string | undefined];
   /** Close, show or move an open file. */
   fileAction: [id: string, action: FileAction];
+  switchWorkspace: [id: string];
+  newWorkspace: [];
+  workspaceSettings: [];
 }>();
 
 /**
@@ -103,7 +109,12 @@ async function onDrop(event: DragEvent) {
       :can-add-folders="!!props.local?.supported"
       @show="(next) => props.local?.show(next)"
       @add-folder="props.local?.add()"
+      :workspaces="props.workspaces ?? []"
+      :workspace="props.workspace"
       @remove-folder="(id) => props.local?.remove(id)"
+      @switch-workspace="(id) => emit('switchWorkspace', id)"
+      @new-workspace="emit('newWorkspace')"
+      @workspace-settings="emit('workspaceSettings')"
     />
     <OpenFiles
       v-if="space === 'files'"

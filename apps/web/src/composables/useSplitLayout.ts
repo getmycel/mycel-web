@@ -4,11 +4,12 @@
  * mode and the divider's position; the panes own their pages. The layout and
  * the pages in it are remembered per viewer, so a reload brings them back.
  */
+import { workspaceKey } from "../workspace-choice";
 import { computed, shallowRef, type ComputedRef, type ShallowRef } from "vue";
 import { embedded } from "../embed";
 import type { ViewMode } from "../types";
 
-const STORAGE_KEY = "mycel:layout";
+const STORAGE_KEY = workspaceKey("mycel:layout");
 /** The divider stays between these fractions of the width. */
 export const MIN_RATIO = 0.2;
 export const MAX_RATIO = 0.8;

@@ -32,6 +32,8 @@ export interface PageFilesOptions {
   serialize(doc: BlockDoc): Promise<string>;
   /** The workspace, which knows which stored files pages still refer to. */
   workspace(): Workspace | undefined;
+  /** Asset keys the device's other workspaces use (one store holds every workspace's bytes). */
+  otherAssets?(): Promise<Set<string>>;
   /** Benchmarks keep everything in memory. */
   inMemory?: boolean;
 }
@@ -438,7 +440,8 @@ export function usePageFiles(options: PageFilesOptions): PageFiles {
     collecting = collecting.catch(() => 0).then(async () => {
       const workspace = options.workspace();
       if (!workspace) return 0;
-      const deleted = await workspace.collectAssets(assets, storing);
+      const others = (await options.otherAssets?.()) ?? new Set<string>();
+      const deleted = await workspace.collectAssets(assets, [...storing, ...others]);
       if (deleted) {
         // Forget cached bytes and URLs of keys that are gone.
         const kept = new Set(await assets.keys());

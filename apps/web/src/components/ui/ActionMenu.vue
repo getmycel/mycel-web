@@ -19,6 +19,8 @@ export interface MenuItem {
   keys?: string;
   /** Starts a new group: a separator line above it. */
   separatorBefore?: boolean;
+  /** The item is the current one of a set (the workspace shown): marked with a check. */
+  current?: boolean;
 }
 
 const props = defineProps<{
@@ -152,12 +154,14 @@ onMounted(() => {
           type="button"
           :data-action="item.id"
           :aria-keyshortcuts="item.keys"
+          :aria-current="item.current || undefined"
           class="flex min-h-target cursor-pointer items-center justify-between gap-6 rounded-[5px] border-0 bg-transparent px-2.5 py-1.5 text-start text-ink [font:inherit] hover:bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] focus-visible:bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] focus-visible:outline-none"
           :class="{ 'text-danger': item.danger }"
           @click="choose(item)"
           @pointermove="($event.currentTarget as HTMLButtonElement).focus({ preventScroll: true })"
         >
           <span>{{ item.label }}</span>
+          <span v-if="item.current" class="text-accent" aria-hidden="true">✓</span>
           <span v-if="item.keys" class="text-sm text-muted" aria-hidden="true">{{ item.keys }}</span>
         </button>
       </template>

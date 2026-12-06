@@ -11,6 +11,10 @@
  * Shift+F10, the Menu key or a long press): placed by script at the point,
  * kept inside the window, with focus on the first item. Without a trigger
  * (`noTrigger`) that is the only way to open it.
+ *
+ * No fade on open: in WebKitGTK 2.50 (the Linux AppImage's WebKit) any
+ * transition on a popover with `position-try-fallbacks` makes the web process
+ * spin at 100% CPU and stop responding.
  */
 import { onMounted, ref, useId } from "vue";
 import Icon from "./Icon.vue";
@@ -181,7 +185,7 @@ onMounted(() => {
   <div
     :id="`${id}-menu`"
     ref="menu"
-    class="action-menu inset-auto m-0 min-w-48 rounded-lg border border-line bg-surface p-1 text-ink shadow-[0_6px_24px_rgb(0_0_0_/_0.18)] [@supports(position-area:block-end)]:mt-1 [@supports(position-area:block-end)]:[position-area:block-end_span-inline-start] [@supports(position-area:block-end)]:[position-try-fallbacks:flip-block,flip-inline,flip-block_flip-inline] [@supports_not_(position-area:block-end)]:fixed motion-safe:opacity-0 motion-safe:[transition:opacity_0.12s,display_0.12s,overlay_0.12s] motion-safe:[transition-behavior:allow-discrete] motion-safe:[&:popover-open]:opacity-100 motion-safe:[&:popover-open]:starting:opacity-0"
+    class="action-menu inset-auto m-0 min-w-48 rounded-lg border border-line bg-surface p-1 text-ink shadow-[0_6px_24px_rgb(0_0_0_/_0.18)] [@supports(position-area:block-end)]:mt-1 [@supports(position-area:block-end)]:[position-area:block-end_span-inline-start] [@supports(position-area:block-end)]:[position-try-fallbacks:flip-block,flip-inline,flip-block_flip-inline] [@supports_not_(position-area:block-end)]:fixed"
     popover="auto"
     @toggle="onToggle"
   >

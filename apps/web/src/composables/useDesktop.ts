@@ -73,6 +73,8 @@ export interface Desktop {
   closeFile(id: string): Promise<void>;
   /** Show open file `id` in the file manager. */
   showInFolder(id: string): Promise<void>;
+  /** Show the file at `path` (absolute) in the file manager. */
+  revealPath(path: string): Promise<void>;
   /** Rename the open page's file to `name` in its folder (same extension). */
   renameFile(name: string): Promise<void>;
   /** Copy open file `id` (with its files) into a new workspace page; the file stays open. */
@@ -516,10 +518,14 @@ export function useDesktop(options: DesktopOptions): Desktop {
   }
 
   async function showInFolder(id: string) {
-    const m = await glue;
     const file = options.workspace.get(id)?.file;
-    if (!m || !file) return;
-    await m.revealFile(file).catch((error: unknown) => options.notify(`Couldn't show the folder: ${message(error)}`));
+    if (file) await revealPath(file);
+  }
+
+  async function revealPath(path: string) {
+    const m = await glue;
+    if (!m) return;
+    await m.revealFile(path).catch((error: unknown) => options.notify(`Couldn't show the folder: ${message(error)}`));
   }
 
   async function renameFile(name: string) {
@@ -705,6 +711,7 @@ export function useDesktop(options: DesktopOptions): Desktop {
     openPending: takeOpened,
     closeFile,
     showInFolder,
+    revealPath,
     renameFile,
     copyIntoWorkspace,
     openProject,

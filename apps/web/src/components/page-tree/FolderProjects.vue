@@ -4,7 +4,10 @@
  * per document (chapters live in the page's files rail). The files on disk
  * are the truth; a project opens as a working copy saved back to them.
  */
+import { computed, ref, useTemplateRef } from "vue";
 import type { FolderStatus, LocalFolder, LocalProject } from "../../composables/useLocalFolders";
+import { menuPoint } from "../../utils/menuPoint";
+import ActionMenu, { type MenuItem } from "../ui/ActionMenu.vue";
 import Icon from "../ui/Icon.vue";
 
 const props = defineProps<{
@@ -17,9 +20,30 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   open: [project: LocalProject];
+  reveal: [project: LocalProject];
   refresh: [];
   allow: [];
 }>();
+
+// A right-click on a row: open it, or (desktop) show its file. Right-click only:
+// opening is the row's click, and the file manager is a convenience.
+const menu = useTemplateRef<InstanceType<typeof ActionMenu>>("menu");
+const menuFor = ref<LocalProject>();
+const menuItems = computed<MenuItem[]>(() => [
+  { id: "open", label: "Open" },
+  ...(menuFor.value?.path ? [{ id: "reveal", label: "Show in folder" }] : []),
+]);
+function onContextMenu(event: MouseEvent, project: LocalProject) {
+  event.preventDefault();
+  menuFor.value = project;
+  menu.value?.openAt(menuPoint(event));
+}
+function onMenu(id: string) {
+  const project = menuFor.value;
+  if (!project) return;
+  if (id === "open") emit("open", project);
+  else if (id === "reveal") emit("reveal", project);
+}
 
 /** Where a project sits in the folder, when not at the top. */
 const dirOf = (rel: string) => (rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "");
@@ -47,7 +71,12 @@ const where = (project: LocalProject) =>
     <p v-else-if="props.status === 'error'" class="m-0 px-2 py-1 text-sm text-danger" role="alert">Couldn't read the folder: {{ props.error }}</p>
     <p v-else-if="props.status === 'ready' && !props.projects.length" class="m-0 px-2 py-1 text-sm text-muted">No Typst documents here.</p>
     <ul v-if="props.projects.length" class="flat-list m-0 list-none p-0">
-      <li v-for="project in props.projects" :key="project.rel" class="tree-row flex items-center rounded-md">
+      <li
+        v-for="project in props.projects"
+        :key="project.rel"
+        class="tree-row flex items-center rounded-md"
+        @contextmenu="onContextMenu($event, project)"
+      >
         <button
           type="button"
           class="tree-link project-link flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1 text-start"
@@ -61,5 +90,6 @@ const where = (project: LocalProject) =>
         </button>
       </li>
     </ul>
+    <ActionMenu ref="menu" no-trigger :label="`Actions for ${menuFor?.title ?? 'document'}`" :items="menuItems" @select="onMenu" />
   </section>
 </template>

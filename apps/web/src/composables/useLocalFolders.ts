@@ -74,6 +74,8 @@ export interface LocalFolders {
   allow(): Promise<void>;
   /** Open one of the current folder's projects. */
   open(project: LocalProject): Promise<void>;
+  /** Show a project's main `.typ` in the file manager (desktop: projects with a `path`). */
+  reveal(project: LocalProject): Promise<void>;
   /** Folder `id`'s handle, with access (browser); asks when it may. */
   handle(id: string): Promise<DirectoryHandle | undefined>;
   /**
@@ -258,5 +260,9 @@ export function useLocalFolders(options: LocalFoldersOptions): LocalFolders {
     return project;
   }
 
-  return { supported, folders, space, current, projects, status, error, show, add, remove, refresh, allow, open, handle, exportProject };
+  async function reveal(project: LocalProject) {
+    if (project.path) await options.desktop.revealPath(project.path);
+  }
+
+  return { supported, folders, space, current, projects, status, error, show, add, remove, refresh, allow, open, reveal, handle, exportProject };
 }

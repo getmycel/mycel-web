@@ -22,10 +22,37 @@ import {
 } from "vue";
 import { canPickFolders, pickFiles } from "../../utils/pickFiles";
 import { IMPORT_ACCEPT, type ImportEntry, entriesFromFiles } from "../../utils/projectFiles";
+import { menuPoint } from "../../utils/menuPoint";
 import ActionMenu, { type MenuItem } from "../ui/ActionMenu.vue";
 import Icon from "../ui/Icon.vue";
 import { PageTreeKey } from "./context";
 import TreeNode from "./TreeNode.vue";
+
+// A right-click on a Starred or Recent row. These pages are also in the tree
+// below, where the full "⋯" menu is; here they get the quick actions.
+const shortcutMenu = useTemplateRef<InstanceType<typeof ActionMenu>>("shortcutMenu");
+const shortcutFor = ref<PageMeta>();
+const shortcutItems = computed<MenuItem[]>(() => {
+  const page = shortcutFor.value;
+  if (!page) return [];
+  return [
+    { id: "open", label: "Open" },
+    ...(page.kind === "folder" ? [] : [{ id: "side", label: "Open to the side" }]),
+    { id: "star", label: page.starred ? "Remove from starred" : "Add to starred" },
+  ];
+});
+function onShortcutContextMenu(event: MouseEvent, page: PageMeta) {
+  event.preventDefault();
+  shortcutFor.value = page;
+  shortcutMenu.value?.openAt(menuPoint(event));
+}
+function onShortcut(id: string) {
+  const page = shortcutFor.value;
+  if (!page) return;
+  if (id === "open") emit("open", page.id);
+  else if (id === "side") emit("openToSide", page.id);
+  else if (id === "star") emit("star", page.id, !page.starred);
+}
 
 const appVersion = __APP_VERSION__;
 const appBuild = __APP_BUILD__;
@@ -445,6 +472,9 @@ provide(PageTreeKey, {
     </ActionMenu>
   </div>
 
+  <!-- One menu for the Starred and Recent rows (right-click). -->
+  <ActionMenu ref="shortcutMenu" no-trigger :label="`Actions for ${shortcutFor?.title || 'Untitled'}`" :items="shortcutItems" @select="onShortcut" />
+
   <section
     v-if="starred.length"
     class="side-section flex flex-col gap-px"
@@ -457,7 +487,7 @@ provide(PageTreeKey, {
       Starred
     </h2>
     <ul class="flat-list m-0 list-none p-0">
-      <li v-for="p in starred" :key="p.id">
+      <li v-for="p in starred" :key="p.id" @contextmenu="onShortcutContextMenu($event, p)">
         <button
           type="button"
           class="tree-link flex min-h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-start"
@@ -482,7 +512,7 @@ provide(PageTreeKey, {
       Recent
     </h2>
     <ul class="flat-list m-0 list-none p-0">
-      <li v-for="p in recent" :key="p.id">
+      <li v-for="p in recent" :key="p.id" @contextmenu="onShortcutContextMenu($event, p)">
         <button
           type="button"
           class="tree-link recent-link flex min-h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-start"

@@ -132,6 +132,7 @@ async function onDrop(event: DragEvent) {
       :error="props.local.error.value"
       :current-rel="currentRel"
       @open="(project) => props.local?.open(project)"
+      @reveal="(project) => props.local?.reveal(project)"
       @refresh="props.local?.refresh()"
       @allow="props.local?.allow()"
     />

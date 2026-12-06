@@ -670,7 +670,7 @@ async function onMenuCommand(id: string) {
       dialogs.value?.openPlugins();
       break;
     case "about":
-      notify(`Mycel ${__APP_VERSION__}, a Typst-native workspace.`);
+      notify(`Mycel ${__APP_VERSION__} (${__APP_BUILD__}), a Typst-native workspace.`);
       break;
     case "star":
       if (page) workspace.setStarred(page, !focusedPage.value?.starred);
@@ -789,7 +789,6 @@ const workspaceStyle = computed(() =>
           :status="status"
           :offline="!online"
           :page-actions="pageActions"
-          :workspace-actions="desktop.active || embedded ? [] : workspaceActions"
           :split="split"
           :mode="shownMode(layout.focused.value.mode)"
           @toggle-sidebar="sidebar.toggle"
@@ -846,6 +845,8 @@ const workspaceStyle = computed(() =>
             @switch-workspace="(id) => void switchWorkspace(id)"
             @new-workspace="void newWorkspace()"
             @workspace-settings="void editWorkspace()"
+            :app-actions="embedded ? [] : workspaceActions"
+            @action="(id) => void onMenuCommand(id)"
           />
     </template>
       <main

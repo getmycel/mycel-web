@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * The switcher at the top of the sidebar: the device's workspaces (switching
- * reloads the app into the chosen one), a new workspace and the shown one's
- * settings; then the single files opened from disk and the local folders,
+ * reloads the app into the chosen one) and a new workspace (settings are the
+ * cog at the bottom); then the single files opened from disk and the local folders,
  * which only change what the sidebar lists.
  */
 import { computed } from "vue";
@@ -29,7 +29,6 @@ const emit = defineEmits<{
   removeFolder: [id: string];
   switchWorkspace: [id: string];
   newWorkspace: [];
-  workspaceSettings: [];
 }>();
 
 const folder = computed(() => props.folders.find((f) => f.id === props.space));
@@ -48,7 +47,6 @@ const items = computed<MenuItem[]>(() => {
     : [{ id: "space:mycel", label: "Mycel workspace" }];
   if (props.workspaces.length) {
     list.push({ id: "new-workspace", label: "New workspace…", separatorBefore: true });
-    list.push({ id: "workspace-settings", label: "Workspace settings…" });
   }
   if (props.hasFiles) list.push({ id: "space:files", label: "Local files", separatorBefore: true });
   props.folders.forEach((f, i) =>
@@ -63,7 +61,6 @@ function onSelect(id: string) {
   if (id === "add") emit("addFolder");
   else if (id === "remove" && folder.value) emit("removeFolder", folder.value.id);
   else if (id === "new-workspace") emit("newWorkspace");
-  else if (id === "workspace-settings") emit("workspaceSettings");
   else if (id.startsWith("workspace:")) {
     const chosen = id.slice("workspace:".length);
     // The shown workspace only brings the sidebar back to its pages.

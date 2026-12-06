@@ -18,6 +18,7 @@ const props = defineProps<{
     | "close"
     | "split"
     | "contents"
+    | "settings"
     | "file";
 }>();
 
@@ -37,6 +38,9 @@ const paths: Record<typeof props.name, string> = {
   close: "M6 6l12 12M18 6L6 18",
   split: "M4 5h16v14H4zM12 5v14",
   contents: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01",
+  /** A cog: a ring with eight teeth around a hole. */
+  settings:
+    "M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM12 2.5V6M12 18v3.5M2.5 12H6M18 12h3.5M5.3 5.3l2.5 2.5M16.2 16.2l2.5 2.5M5.3 18.7l2.5-2.5M16.2 7.8l2.5-2.5",
 };
 </script>
 

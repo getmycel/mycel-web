@@ -17,11 +17,6 @@ const props = withDefaults(defineProps<{
   status: string;
   offline: boolean;
   pageActions: readonly MenuItem[];
-  /**
-   * The workspace menu behind "Mycel ▾" (library, shortcuts, about). Empty
-   * hides the button: the desktop app has these in its native menu bar.
-   */
-  workspaceActions: readonly MenuItem[];
   /** Whether two panes are shown (the split button switches between them). */
   split: boolean;
   /** The file on disk the open page is the working copy of, and whether it's saved. */
@@ -95,19 +90,6 @@ function finishRename(commit: boolean) {
     >
       <Icon name="sidebar" />
     </button>
-
-    <ActionMenu
-      v-if="props.workspaceActions.length"
-      label="Workspace"
-      :items="props.workspaceActions"
-      trigger-class="brand min-h-target gap-1 px-2 text-[1.05rem] font-bold text-accent hover:bg-[color-mix(in_srgb,var(--text)_8%,transparent)]"
-      @select="(id) => emit('action', id)"
-    >
-      <template #trigger>
-        Mycel
-        <Icon name="chevron" class="size-3.5 rotate-90 text-muted" />
-      </template>
-    </ActionMenu>
 
     <nav class="breadcrumbs min-w-0 flex-1" aria-label="Breadcrumbs">
       <ol class="flex min-w-0 items-center gap-1 overflow-hidden">

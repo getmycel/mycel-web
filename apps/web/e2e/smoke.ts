@@ -76,9 +76,9 @@ try {
     await page.click(`.export-dialog[open] input[value=${format}]`);
     await page.click(".export-dialog[open] button[type=submit]");
   };
-  /** Open the Library (workspace menu "Mycel ▾" → Library…) on `tab`. */
+  /** Open the Library (the sidebar's "Mycel" menu → Library…) on `tab`. */
   const openLibrary = async (tab: "templates" | "fonts" | "plugins") => {
-    await page.click("header .brand");
+    await page.click(".sidebar-footer .brand");
     await page.waitForSelector(".action-menu:popover-open [data-action=library]", { timeout: 5_000 });
     await page.click(".action-menu:popover-open [data-action=library]");
     await page.waitForSelector(`.library-dialog[open] [data-tab=${tab}]`, { timeout: 5_000 });
@@ -97,7 +97,7 @@ try {
   if ((await page.$eval(".source pre", (e) => e.textContent ?? "")).includes("#show:")) throw new Error("the welcome page has a template");
   if (!storeFonts.some((f) => f.startsWith("Inter-"))) throw new Error(`no Inter from the font store: ${storeFonts}`);
   // The page menu holds page commands only, in three groups; the workspace
-  // menu (Mycel ▾) has the Library; starring is a toggle next to the title.
+  // menu (Mycel, at the bottom of the sidebar) has the Library; starring is a toggle next to the title.
   await page.click('button[aria-label="Page actions"]');
   await page.waitForSelector(".action-menu:popover-open [data-action]", { timeout: 5_000 });
   const pageMenu = await page.$eval(".action-menu:popover-open", (el) => ({
@@ -108,7 +108,7 @@ try {
     throw new Error(`unexpected page menu: ${JSON.stringify(pageMenu)}`);
   }
   await page.keyboard.press("Escape");
-  await page.click("header .brand");
+  await page.click(".sidebar-footer .brand");
   await page.waitForSelector(".action-menu:popover-open [data-action=library]", { timeout: 5_000 });
   await page.keyboard.press("Escape");
   await page.click("header .star-toggle");

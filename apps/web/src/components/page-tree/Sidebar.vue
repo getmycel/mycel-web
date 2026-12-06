@@ -54,9 +54,6 @@ function onShortcut(id: string) {
   else if (id === "star") emit("star", page.id, !page.starred);
 }
 
-const appVersion = __APP_VERSION__;
-const appBuild = __APP_BUILD__;
-
 const importItems: MenuItem[] = [
   { id: "files", label: "Typst file, .zip or files…" },
   ...(canPickFolders() ? [{ id: "folder", label: "Folder…" }] : []),
@@ -550,19 +547,5 @@ provide(PageTreeKey, {
         :level="0"
       />
     </ul>
-  </section>
-  <section
-    class="side-section flex-1 flex-col gap-px"
-    aria-labelledby="pages-heading"
-  ></section>
-  <section
-    class="side-section flex flex-col gap-px"
-    aria-labelledby="pages-heading"
-  >
-    <h2
-      class="side-heading mb-1 mt-1 px-2 text-xs font-semibold uppercase tracking-wide text-muted"
-    >
-      Mycel v{{ appVersion }} ({{ appBuild }})
-    </h2>
   </section>
 </template>

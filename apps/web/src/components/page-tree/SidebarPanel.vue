@@ -11,7 +11,9 @@ import { draggingFiles, entriesFromDrop } from "../../utils/dropEntries";
 import type { ImportEntry } from "../../utils/projectFiles";
 import FolderProjects from "./FolderProjects.vue";
 import OpenFiles, { type FileAction } from "./OpenFiles.vue";
+import type { MenuItem } from "../ui/ActionMenu.vue";
 import Sidebar from "./Sidebar.vue";
+import SidebarFooter from "./SidebarFooter.vue";
 import SpaceSwitcher from "./SpaceSwitcher.vue";
 
 const props = defineProps<{
@@ -28,6 +30,8 @@ const props = defineProps<{
   /** The device's workspaces (none in the embed) and the one shown. */
   workspaces?: readonly WorkspaceEntry[];
   workspace?: WorkspaceEntry;
+  /** The "Mycel" menu at the bottom (library, shortcuts, about). */
+  appActions?: readonly MenuItem[];
 }>();
 
 const space = computed(() => {
@@ -62,6 +66,8 @@ const emit = defineEmits<{
   switchWorkspace: [id: string];
   newWorkspace: [];
   workspaceSettings: [];
+  /** A command from the "Mycel" menu (ids from `commands.ts`). */
+  action: [id: string];
 }>();
 
 /**
@@ -114,7 +120,6 @@ async function onDrop(event: DragEvent) {
       @remove-folder="(id) => props.local?.remove(id)"
       @switch-workspace="(id) => emit('switchWorkspace', id)"
       @new-workspace="emit('newWorkspace')"
-      @workspace-settings="emit('workspaceSettings')"
     />
     <OpenFiles
       v-if="space === 'files'"
@@ -150,6 +155,12 @@ async function onDrop(event: DragEvent) {
       @star="(id, starred) => emit('star', id, starred)"
       @remove="(id) => emit('remove', id)"
       @move="(id, parentId, beforeId) => emit('move', id, parentId, beforeId)"
+    />
+    <SidebarFooter
+      :actions="props.appActions ?? []"
+      :can-set-up="!!props.workspace"
+      @action="(id) => emit('action', id)"
+      @workspace-settings="emit('workspaceSettings')"
     />
   </nav>
 </template>

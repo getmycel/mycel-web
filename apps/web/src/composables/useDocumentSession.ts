@@ -11,6 +11,7 @@ import { nextTick, shallowRef, type Ref, type ShallowRef } from "vue";
 import ieeeSample from "../sample-ieee.typ?raw";
 import sample from "../sample.typ?raw";
 import type { ProjectFile } from "../protocol";
+import { convertImports } from "../utils/convertImports";
 import { type ImportEntry, expandZips, planImport } from "../utils/projectFiles";
 import type { EngineClient, PageLooks } from "./useEngineClient";
 import type { EditorSession } from "./useEditorSession";
@@ -210,15 +211,23 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
 
   async function importEntries(picked: readonly ImportEntry[]) {
     if (!picked.length) return;
-    let plan;
+    let expanded;
     try {
-      plan = planImport(await expandZips(picked));
+      expanded = await expandZips(picked);
     } catch (error) {
-      notify(`Couldn't read that zip: ${error instanceof Error ? error.message : String(error)}`);
+      notify(`Couldn't read that zip: ${errorText(error)}`);
       return;
     }
+    let converted;
+    try {
+      converted = await convertImports(expanded);
+    } catch (error) {
+      notify(`Couldn't convert that document: ${errorText(error)}`);
+      return;
+    }
+    const plan = planImport(converted.entries, converted.main);
     if (!plan) {
-      notify("Nothing to import: no .typ file there");
+      notify("Nothing to import: no .typ, .docx or Markdown file there");
       return;
     }
     const source = new TextDecoder().decode(await plan.main.read());
@@ -231,7 +240,8 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
     await importInto(id, source);
     const kept = files.length ? ` with ${files.length} file${files.length === 1 ? "" : "s"}` : "";
     const left = plan.skipped ? ` (${plan.skipped} left out)` : "";
-    notify(`Imported ${plan.title}${kept}${left}`);
+    const notes = converted.notes.length ? `. ${converted.notes.join(", ")}` : "";
+    notify(`Imported ${plan.title}${kept}${left}${notes}`);
   }
 
   async function createSamples() {
@@ -268,4 +278,8 @@ export function useDocumentSession(options: DocumentSessionOptions): DocumentSes
     createSamples,
     dispose,
   };
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }

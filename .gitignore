@@ -5,6 +5,7 @@ dist-embed/
 *.pdf
 packages/editor/test/fixtures/tiptap-out/
 packages/engine/pkg/
+packages/engine/pkg-convert/
 packages/engine/fonts/
 apps/web/public/fonts/
 apps/web/bench-results.jsonl

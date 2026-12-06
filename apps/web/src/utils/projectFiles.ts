@@ -11,8 +11,21 @@ import type { ProjectFile } from "../protocol";
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 /** An import stops unpacking a zip beyond this many bytes in all (zip bombs). */
 export const MAX_IMPORT_BYTES = 200 * 1024 * 1024;
-/** Files a document may use, offered next to `.typ` and `.zip` in a chooser. */
-export const IMPORT_ACCEPT = ".mycel,.typ,.zip,.bib,.yml,.yaml,.csv,.json,.toml,.txt,.xml,.svg,image/*";
+/** Files a document may use (bibliography, data, images), offered beside it in a chooser. */
+const DOCUMENT_FILES = ".bib,.yml,.yaml,.csv,.json,.toml,.txt,.xml,.svg,image/*";
+
+/**
+ * What the chooser offers for each kind of import. MIME types sit beside
+ * the extensions for Android's chooser, which filters by type.
+ */
+export const IMPORT_ACCEPT = {
+  /** A Typst document, a `.mycel` file or a `.zip`, with the files it uses. */
+  typst: `.typ,.mycel,.zip,${DOCUMENT_FILES}`,
+  /** A Word document, converted. */
+  word: ".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  /** Markdown, converted, with the images it shows. */
+  markdown: ".md,.markdown,text/markdown,image/*",
+} as const;
 
 /** Folders that are never project files. */
 const SKIPPED_DIRS = new Set([".git", "node_modules", ".DS_Store", "__MACOSX"]);
@@ -186,11 +199,12 @@ export interface ImportPlan {
 const stem = (name: string) => name.replace(/\.[^.]*$/, "");
 
 /**
- * Decide which file is the document: `main.typ` nearest the top, else the
- * only `.typ` file at the top, else the shallowest `.typ` file
- * (alphabetically). `undefined` when there is no `.typ` file at all.
+ * Decide which file is the document: `preferred` when given (a converted
+ * document, beside the template it brought), else `main.typ` nearest the
+ * top, else the only `.typ` file at the top, else the shallowest `.typ`
+ * file (alphabetically). `undefined` when there is no `.typ` file at all.
  */
-export function planImport(picked: readonly ImportEntry[]): ImportPlan | undefined {
+export function planImport(picked: readonly ImportEntry[], preferred?: string): ImportPlan | undefined {
   const entries = picked.filter(({ path }) => !path.split("/").some((part) => SKIPPED_DIRS.has(part)));
   const typ = entries
     .filter(({ path }) => path.toLowerCase().endsWith(".typ"))
@@ -199,6 +213,7 @@ export function planImport(picked: readonly ImportEntry[]): ImportPlan | undefin
   const top = depth(typ[0].path);
   const atTop = typ.filter(({ path }) => depth(path) === top);
   const main =
+    typ.find(({ path }) => path === preferred) ??
     typ.find(({ path }) => basename(path).toLowerCase() === "main.typ") ??
     (atTop.length === 1 ? atTop[0] : typ[0]);
   const dir = main.path.includes("/") ? main.path.slice(0, main.path.lastIndexOf("/") + 1) : "";

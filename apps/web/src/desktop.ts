@@ -25,6 +25,8 @@ export interface OpenedFile {
   files: string[];
   /** A `.mycel` file: `source` and `files` are empty; unpack `openedBytes(path)`. */
   bundle: boolean;
+  /** A `.docx` or Markdown file: `source` and `files` are empty; convert `openedBytes(path)`. */
+  convert: boolean;
 }
 
 /** A page's link to a file. */

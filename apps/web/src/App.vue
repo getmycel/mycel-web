@@ -535,7 +535,7 @@ async function switchWorkspace(id: string) {
 
 async function newWorkspace() {
   const choice = await workspaceDialog.value?.open();
-  if (!choice) return;
+  if (!choice || choice === "delete") return;
   const made = workspace.createWorkspace(choice.name);
   if (made) await switchWorkspace(made.id);
 }
@@ -543,8 +543,27 @@ async function newWorkspace() {
 async function editWorkspace() {
   const shown = workspace.entry.value;
   if (!shown) return;
-  const choice = await workspaceDialog.value?.open({ name: shown.name, settings: workspace.settings.value });
-  if (choice) workspace.update(choice.name, choice.settings);
+  const choice = await workspaceDialog.value?.open(
+    { name: shown.name, settings: workspace.settings.value },
+    workspace.workspaces.value.length > 1,
+  );
+  if (choice === "delete") await deleteWorkspace();
+  else if (choice) workspace.update(choice.name, choice.settings);
+}
+
+/** Delete the shown workspace after asking, and reload into the next one. */
+async function deleteWorkspace() {
+  const shown = workspace.entry.value;
+  if (!shown) return;
+  const pages = workspace.pageList.value.filter((p) => p.kind === "page" && !p.file).length;
+  const agreed = await dialogs.value?.confirm(
+    `“${shown.name}” and its ${pages} ${pages === 1 ? "page" : "pages"} will be removed from this device. This can't be undone.`,
+    "Delete workspace",
+    "Delete this workspace?",
+  );
+  if (!agreed) return;
+  for (const slot of slots.value) await (await paneHandle(slot.key))?.documents.close();
+  if (await workspace.deleteWorkspace()) location.reload();
 }
 
 async function deletePage(id: string) {

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * A workspace's name and settings: "New workspace…" asks for a name,
- * "Workspace settings…" edits the name and how the editor's text looks.
+ * the settings cog edits the name and how the editor's text looks, and
+ * offers deleting the workspace when it isn't the only one.
  * `open` resolves with what was chosen, or `undefined` when cancelled.
  */
 import { ref, shallowRef, useId } from "vue";
@@ -17,7 +18,8 @@ const dialog = ref<HTMLDialogElement>();
 const creating = shallowRef(false);
 const name = ref("");
 const editorLook = ref<WorkspaceSettings["editorLook"]>("template");
-let settle: ((choice: WorkspaceChoice | undefined) => void) | undefined;
+const deletable = shallowRef(false);
+let settle: ((choice: WorkspaceChoice | "delete" | undefined) => void) | undefined;
 
 const looks: { id: WorkspaceSettings["editorLook"]; label: string; detail: string }[] = [
   {
@@ -32,10 +34,14 @@ const looks: { id: WorkspaceSettings["editorLook"]; label: string; detail: strin
   },
 ];
 
-/** Ask for a new workspace (`current` absent) or edit one. */
-function open(current?: WorkspaceChoice): Promise<WorkspaceChoice | undefined> {
+/**
+ * Ask for a new workspace (`current` absent) or edit one. With `canDelete`,
+ * the dialog offers "Delete workspace…", which resolves with `"delete"`.
+ */
+function open(current?: WorkspaceChoice, canDelete = false): Promise<WorkspaceChoice | "delete" | undefined> {
   settle?.(undefined);
   creating.value = !current;
+  deletable.value = !!current && canDelete;
   name.value = current?.name ?? "";
   editorLook.value = current?.settings.editorLook ?? "template";
   dialog.value?.showModal();
@@ -46,6 +52,12 @@ function onSubmit() {
   const trimmed = name.value.trim();
   settle?.(trimmed ? { name: trimmed, settings: { editorLook: editorLook.value } } : undefined);
   settle = undefined;
+}
+
+function onDelete() {
+  settle?.("delete");
+  settle = undefined;
+  dialog.value?.close();
 }
 
 function onClose() {
@@ -93,6 +105,14 @@ defineExpose({ open });
       </fieldset>
       <p v-else class="m-0 text-sm text-muted">A workspace has its own pages, templates and settings, kept on this device.</p>
       <div class="dialog-actions flex justify-end gap-2">
+        <button
+          v-if="deletable"
+          type="button"
+          class="delete-workspace me-auto min-h-target cursor-pointer rounded-md border border-transparent bg-transparent px-3 py-2 text-danger [font:inherit] hover:border-danger"
+          @click="onDelete"
+        >
+          Delete workspace…
+        </button>
         <button
           type="button"
           class="min-h-target cursor-pointer rounded-md border border-line bg-transparent px-4 py-2 text-ink [font:inherit]"

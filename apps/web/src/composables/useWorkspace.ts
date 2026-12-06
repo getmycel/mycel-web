@@ -10,7 +10,7 @@ import { type PageMeta, Workspace, type WorkspaceEntry, WorkspaceRegistry, type 
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from "vue";
 import { embedded } from "../embed";
 import { localStores } from "../storage";
-import { chooseWorkspace, chosenWorkspaceId, workspaceKey } from "../workspace-choice";
+import { chooseWorkspace, chosenWorkspaceId, forgetWorkspace, workspaceKey } from "../workspace-choice";
 
 const LAST_PAGE = workspaceKey("mycel:last-page");
 
@@ -56,6 +56,13 @@ export interface WorkspaceState {
    * closes its open pages first and reloads the app after.
    */
   leaveFor(id: string): Promise<void>;
+  /**
+   * Delete the shown workspace: its pages and settings on this device. The
+   * next one becomes the one to show; like `leaveFor`, the caller closes its
+   * open pages first and reloads after. Does nothing for the last workspace;
+   * returns whether it deleted.
+   */
+  deleteWorkspace(): Promise<boolean>;
   /**
    * Every asset key the other workspaces on this device use: their bytes
    * share one store, so collecting this workspace's leftovers must keep them.
@@ -235,6 +242,20 @@ export function useWorkspace(inMemory = false): WorkspaceState {
     await registry?.close();
   }
 
+  async function deleteWorkspace() {
+    const doomed = entry.value;
+    const next = registry?.list().find((other) => other.id !== doomed?.id);
+    if (!registry || !doomed || !next) return false;
+    chooseWorkspace(next);
+    await close();
+    // Off the list first: if erasing stops halfway, what's left is unreachable, not half a workspace.
+    registry.remove(doomed.id);
+    await Workspace.erase(stores.docs, doomed.prefix);
+    forgetWorkspace(doomed);
+    await registry.close();
+    return true;
+  }
+
   async function otherWorkspacesAssets() {
     const used = new Set<string>();
     if (!registry || !entry.value) return used;
@@ -280,6 +301,7 @@ export function useWorkspace(inMemory = false): WorkspaceState {
     update,
     createWorkspace,
     leaveFor,
+    deleteWorkspace,
     otherWorkspacesAssets,
   };
 }

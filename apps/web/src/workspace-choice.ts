@@ -38,6 +38,20 @@ export function workspaceKey(key: string): string {
   return chosen?.prefix ? `${key}@${chosen.id}` : key;
 }
 
+/**
+ * Drop the `localStorage` settings of deleted workspace `entry` (the keys
+ * `workspaceKey` gave it). The first workspace's plain keys are left: no
+ * other workspace reads them, and they name only pages that are gone.
+ */
+export function forgetWorkspace(entry: WorkspaceEntry): void {
+  if (!entry.prefix) return;
+  try {
+    const suffix = `@${entry.id}`;
+    const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+    for (const key of keys) if (key?.endsWith(suffix)) localStorage.removeItem(key);
+  } catch {}
+}
+
 /** Remember `entry` as the workspace to show (from the next start). */
 export function chooseWorkspace(entry: WorkspaceEntry): void {
   try {

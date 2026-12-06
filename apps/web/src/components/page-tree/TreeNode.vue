@@ -10,6 +10,7 @@
  */
 import type { PageMeta } from "@mycel/store";
 import { computed, inject, nextTick, ref, useTemplateRef } from "vue";
+import { menuPoint } from "../../utils/menuPoint";
 import ActionMenu, { type MenuItem } from "../ui/ActionMenu.vue";
 import Icon from "../ui/Icon.vue";
 import { PageTreeKey } from "./context";
@@ -55,6 +56,14 @@ const actions = computed<MenuItem[]>(() => {
   ];
 });
 
+const menu = useTemplateRef<InstanceType<typeof ActionMenu>>("menu");
+/** Right-click (or Shift+F10, the Menu key, a long press) on the row opens its "⋯" menu there. */
+function onContextMenu(event: MouseEvent) {
+  if (renaming.value) return;
+  event.preventDefault();
+  menu.value?.openAt(menuPoint(event));
+}
+
 const renaming = ref(false);
 const renameInput = useTemplateRef<HTMLInputElement>("renameInput");
 async function startRename() {
@@ -98,6 +107,7 @@ function activate(event: MouseEvent) {
       class="tree-row flex items-center gap-0.5 rounded-md ps-[calc(var(--level,0)*1rem)]"
       :data-id="node.id"
       :style="{ '--level': level }"
+      @contextmenu="onContextMenu"
     >
       <input
         v-if="renaming"
@@ -146,6 +156,7 @@ function activate(event: MouseEvent) {
         </button>
         <!--<span v-else class="disclosure-spacer w-0 shrink-0" /> -->
         <ActionMenu
+          ref="menu"
           :label="`Actions for ${node.title}`"
           :items="actions"
           @select="onAction"

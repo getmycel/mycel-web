@@ -6,6 +6,11 @@
  * `focusgroup="menu"` (with a script fallback), keyboard opens enter the
  * menu, pointer opens leave focus on the trigger, and the menu is anchored
  * to its trigger with CSS anchor positioning (script fallback).
+ *
+ * `openAt` opens it at a point instead, as a context menu (right-click,
+ * Shift+F10, the Menu key or a long press): placed by script at the point,
+ * kept inside the window, with focus on the first item. Without a trigger
+ * (`noTrigger`) that is the only way to open it.
  */
 import { onMounted, ref, useId } from "vue";
 import Icon from "./Icon.vue";
@@ -31,6 +36,10 @@ const props = defineProps<{
   text?: string;
   /** Classes for a labelled trigger that should look like its neighbours (with `text` or the `trigger` slot). */
   triggerClass?: string;
+  /** No trigger button: the menu opens only through `openAt` (the editor's context menu). */
+  noTrigger?: boolean;
+  /** Compact rows, like the editor's block menu (the editor's context menu). */
+  dense?: boolean;
 }>();
 defineSlots<{ trigger?(): unknown }>();
 const emit = defineEmits<{ select: [id: string] }>();
@@ -71,13 +80,47 @@ function placeByScript() {
   Object.assign(m.style, { left: `${left}px`, top: `${top}px` });
 }
 
+/** The point the menu was opened at by `openAt`, while it is open. */
+let at: { x: number; y: number } | undefined;
+const AT_PROPERTIES = ["position-area", "position-try-fallbacks", "position", "margin", "left", "top"];
+
+/** At the point, below and after it, flipped where the window ends. */
+function placeAt(point: { x: number; y: number }) {
+  const m = menu.value;
+  if (!m) return;
+  m.style.setProperty("position-area", "none");
+  m.style.setProperty("position-try-fallbacks", "none");
+  Object.assign(m.style, { position: "fixed", margin: "0" });
+  const { width, height } = m.getBoundingClientRect();
+  const left = point.x + width > innerWidth - 8 ? Math.max(8, point.x - width) : point.x;
+  const top = point.y + height > innerHeight - 8 ? Math.max(8, point.y - height) : point.y;
+  Object.assign(m.style, { left: `${left}px`, top: `${top}px` });
+}
+
+/** Opens the menu at a point (viewport coordinates), focus on its first item. */
+function openAt(point: { x: number; y: number }) {
+  const m = menu.value;
+  if (!m) return;
+  at = point;
+  enterOnOpen = true;
+  if (m.matches(":popover-open")) {
+    placeAt(point);
+    items()[0]?.focus();
+    enterOnOpen = false;
+  } else m.showPopover();
+}
+defineExpose({ openAt });
+
 function onToggle(event: ToggleEvent) {
-  expanded.value = event.newState === "open";
+  expanded.value = event.newState === "open" && !at;
   if (event.newState !== "open") {
     enterOnOpen = false;
+    if (at) for (const property of AT_PROPERTIES) menu.value?.style.removeProperty(property);
+    at = undefined;
     return;
   }
-  if (!anchored) placeByScript();
+  if (at) placeAt(at);
+  else if (!anchored) placeByScript();
   if (enterOnOpen) items()[0]?.focus();
   enterOnOpen = false;
 }
@@ -112,6 +155,7 @@ onMounted(() => {
 
 <template>
   <button
+    v-if="!props.noTrigger"
     :id="`${id}-trigger`"
     ref="trigger"
     type="button"
@@ -145,7 +189,8 @@ onMounted(() => {
       ref="group"
       v-bind="{ focusgroup: 'menu nomemory' }"
       class="flex flex-col"
-      :aria-labelledby="`${id}-trigger`"
+      :aria-labelledby="props.noTrigger ? undefined : `${id}-trigger`"
+      :aria-label="props.noTrigger ? props.label : undefined"
       @keydown="onMenuKeydown"
     >
       <template v-for="item in props.items" :key="item.id">
@@ -155,8 +200,8 @@ onMounted(() => {
           :data-action="item.id"
           :aria-keyshortcuts="item.keys"
           :aria-current="item.current || undefined"
-          class="flex min-h-target cursor-pointer items-center justify-between gap-6 rounded-[5px] border-0 bg-transparent px-2.5 py-1.5 text-start text-ink [font:inherit] hover:bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] focus-visible:bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] focus-visible:outline-none"
-          :class="{ 'text-danger': item.danger }"
+          class="flex cursor-pointer items-center justify-between gap-6 border-0 bg-transparent text-start text-ink [font:inherit] hover:bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] focus-visible:bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] focus-visible:outline-none"
+          :class="[props.dense ? 'rounded px-2 py-1' : 'min-h-target rounded-[5px] px-2.5 py-1.5', { 'text-danger': item.danger }]"
           @click="choose(item)"
           @pointermove="($event.currentTarget as HTMLButtonElement).focus({ preventScroll: true })"
         >

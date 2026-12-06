@@ -11,6 +11,7 @@ import { useEditorZoom } from "../../composables/useEditorZoom";
 import { entryKey, useHeadingSpy } from "../../composables/useHeadingSpy";
 import ZoomBar from "../ui/ZoomBar.vue";
 import ContentsPanel from "./ContentsPanel.vue";
+import EditorContextMenu from "./EditorContextMenu.vue";
 
 const props = defineProps<{
   editor: Editor | undefined;
@@ -27,6 +28,7 @@ const emit = defineEmits<{
 }>();
 
 const pane = useTemplateRef<HTMLElement>("pane");
+const contextMenu = useTemplateRef<InstanceType<typeof EditorContextMenu>>("contextMenu");
 const zoom = useEditorZoom(pane);
 const contentsShown = useContentsPreference();
 const spy = useHeadingSpy({
@@ -52,6 +54,8 @@ const columnStyle = computed(() => ({ ...props.documentStyle, zoom: String(zoom.
     aria-label="Editor"
   >
     <ZoomBar :zoom="zoom" label="Editor zoom" />
+    <!-- Outside the document column: its zoom and font would scale the menu and move it off the pointer. -->
+    <EditorContextMenu ref="contextMenu" :editor="props.editor" />
     <div class="flex w-full items-start justify-center gap-6">
       <!-- Outside the document column, so the zoom doesn't scale it. -->
       <ContentsPanel
@@ -64,7 +68,12 @@ const columnStyle = computed(() => ({ ...props.documentStyle, zoom: String(zoom.
       <div class="w-full min-w-0 max-w-[46rem] document" :style="columnStyle">
         <slot name="before" />
         <!-- `doc-editor` tells the document apart from editors in the front matter. -->
-        <EditorContent v-if="props.editor" :editor="props.editor" class="editor doc-editor" />
+        <EditorContent
+          v-if="props.editor"
+          :editor="props.editor"
+          class="editor doc-editor"
+          @contextmenu="contextMenu?.open($event)"
+        />
         <slot name="after" />
         <details class="source mt-8">
           <summary>Generated Typst</summary>

@@ -5,9 +5,12 @@
  */
 import { type FormatMark, type FormatState, applyLink, formatState } from "@mycel/editor";
 import type { Editor } from "@tiptap/vue-3";
-import { computed, onBeforeUnmount, ref, shallowRef, watch, type ComputedRef, type Ref, type ShallowRef } from "vue";
+import { computed, onBeforeUnmount, ref, shallowRef, watch, type ComputedRef, type InjectionKey, type Ref, type ShallowRef } from "vue";
 
 export type BubbleMode = "format" | "link" | "edit" | "color";
+
+/** The page's bubble, for the editor's context menu (colour and link open in it). */
+export const FormatBubbleKey: InjectionKey<FormatBubble> = Symbol("FormatBubble");
 
 export interface FormatBubble {
   /** What the bubble shows, or `undefined` when it's hidden. */
@@ -90,11 +93,22 @@ export function useFormatBubble(editor: ShallowRef<Editor | undefined>): FormatB
     { immediate: true },
   );
 
+  // On a touch screen the system's selection bar sits over the selection, so
+  // the bubble doesn't show by itself: its marks, colour and link are in the
+  // editor's menu (the block handle, Android's "Format…"), which opens the
+  // colour list and the link editor here.
+  const touchQuery = typeof matchMedia === "function" ? matchMedia("(pointer: coarse)") : undefined;
+  const touch = ref(touchQuery?.matches ?? false);
+  const onTouchChange = (event: MediaQueryListEvent) => (touch.value = event.matches);
+  touchQuery?.addEventListener("change", onTouchChange);
+
   const mode = computed<BubbleMode | undefined>(() => {
     const s = state.value;
     if (!s || !(editorFocused.value || bubbleFocused.value)) return undefined;
     if (editing.value) return "edit";
-    if (s.canFormat) return picking.value ? "color" : "format";
+    if (s.canFormat && picking.value) return "color";
+    if (touch.value) return undefined;
+    if (s.canFormat) return "format";
     if (s.link && s.empty) return "link";
     return undefined;
   });
@@ -106,6 +120,7 @@ export function useFormatBubble(editor: ShallowRef<Editor | undefined>): FormatB
   addEventListener("scroll", onScroll, { capture: true, passive: true });
   addEventListener("resize", onScroll, { passive: true });
   onBeforeUnmount(() => {
+    touchQuery?.removeEventListener("change", onTouchChange);
     removeEventListener("scroll", onScroll, { capture: true });
     removeEventListener("resize", onScroll);
   });

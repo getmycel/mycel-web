@@ -8,12 +8,15 @@
  */
 import { blockAt, deleteBlock, duplicateBlock, insertBlockBelow } from "@mycel/editor";
 import type { Editor } from "@tiptap/vue-3";
-import { NodeSelection, TextSelection } from "@tiptap/pm/state";
-import { computed, nextTick, onScopeDispose, ref, useTemplateRef } from "vue";
+import type { Node as PmNode } from "@tiptap/pm/model";
+import { NodeSelection, type Selection, TextSelection } from "@tiptap/pm/state";
+import { computed, inject, nextTick, onScopeDispose, ref, useTemplateRef, watch } from "vue";
+import { FormatBubbleKey } from "../../composables/useFormatBubble";
 import { menuPoint } from "../../utils/menuPoint";
 import ActionMenu, { type MenuItem } from "../ui/ActionMenu.vue";
 
 const props = defineProps<{ editor: Editor | undefined }>();
+const bubble = inject(FormatBubbleKey, undefined);
 
 const menu = useTemplateRef<InstanceType<typeof ActionMenu>>("menu");
 type View = "main" | "turn" | "format";
@@ -23,6 +26,11 @@ let pos = 0;
 let point = { x: 0, y: 0 };
 /** Bumped on every open, so the item lists read the editor's state afresh. */
 const opened = ref(0);
+/** The selection (and document) the menu was opened for. */
+let saved: Selection | undefined;
+let savedDoc: PmNode | undefined;
+/** Opened by touch (handle, Android bar): full-height rows. */
+const touchRows = ref(false);
 
 const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
 const LISTS = ["bulletList", "orderedList", "taskList"] as const;
@@ -54,6 +62,12 @@ const items = computed<MenuItem[]>(() => {
       { id: "mark:strike", label: "Strikethrough", keys: `${mod}Shift+X`, current: active("strike") },
       { id: "mark:highlight", label: "Highlight", current: active("highlight") },
       { id: "mark:code", label: "Code", keys: `${mod}E`, current: active("code") },
+      ...(bubble
+        ? [
+            { id: "color", label: "Colour…", current: active("color"), separatorBefore: true },
+            { id: "link", label: active("link") ? "Edit link…" : "Link…", keys: `${mod}K` },
+          ]
+        : []),
       { id: "clear", label: "Clear formatting", separatorBefore: true },
     ];
   }
@@ -68,6 +82,13 @@ const items = computed<MenuItem[]>(() => {
           { id: "copy", label: "Copy", keys: `${mod}C` },
         ]),
     { id: "paste", label: "Paste", keys: `${mod}V` },
+    // The caret on a link: on touch screens the bubble that edits it doesn't show by itself.
+    ...(bubble && selection.empty && editor.isActive("link")
+      ? [
+          { id: "link", label: "Edit link…", separatorBefore: true },
+          { id: "unlink", label: "Remove link" },
+        ]
+      : []),
     ...(selection.empty || !text ? [] : [{ id: "format", label: "Format…", separatorBefore: true }]),
     { id: "insert", label: "Insert block below…", separatorBefore: selection.empty || !text },
     ...(text ? [{ id: "turn", label: "Turn into…" }] : []),
@@ -112,11 +133,70 @@ function open(event: MouseEvent) {
   const at = editor.view.posAtCoords({ left: event.clientX, top: event.clientY });
   if (at && (event.clientX || event.clientY)) selectAt(editor, at);
   else pos = editor.state.selection.from;
-  view.value = "main";
+  show("main", false);
+}
+
+/** Opens a list at `point`, remembering the selection it acts on. */
+function show(next: View, touch: boolean) {
+  const editor = props.editor;
+  if (!editor) return;
+  saved = editor.state.selection;
+  savedDoc = editor.state.doc;
+  touchRows.value = touch;
+  view.value = next;
   opened.value++;
   menu.value?.openAt(point);
 }
-defineExpose({ open });
+
+/**
+ * Opens the menu for the selection, below it (or at `at`, e.g. the block
+ * handle): from the block handle and Android's text selection bar, so with
+ * rows big enough for a finger.
+ */
+function openAtSelection(next: "main" | "format" = "main", at?: { x: number; y: number }) {
+  const editor = props.editor;
+  if (!editor?.isEditable) return false;
+  const { from, to } = editor.state.selection;
+  pos = from;
+  if (at) point = at;
+  else {
+    const end = editor.view.coordsAtPos(to);
+    const start = editor.view.coordsAtPos(from);
+    point = { x: Math.min(start.left, end.left), y: end.bottom + 8 };
+  }
+  show(next === "format" && editor.state.selection.empty ? "main" : next, true);
+  return true;
+}
+defineExpose({ open, openAtSelection });
+
+// The editor focused last answers `window.mycelEditorMenu`, which the Android
+// app calls from its text selection bar ("Format…", "Block…"). The app is told
+// when the document has focus, so it adds those items only there.
+type Bridge = { editorFocus?: (focused: boolean) => void };
+const android = () => (window as unknown as { MycelAndroid?: Bridge }).MycelAndroid;
+const entry = (next?: string) => openAtSelection(next === "format" ? "format" : "main");
+const onFocus = () => {
+  (window as unknown as { mycelEditorMenu?: typeof entry }).mycelEditorMenu = entry;
+  android()?.editorFocus?.(true);
+};
+const onBlur = () => android()?.editorFocus?.(false);
+watch(
+  () => props.editor,
+  (editor, _old, onCleanup) => {
+    if (!editor) return;
+    editor.on("focus", onFocus);
+    editor.on("blur", onBlur);
+    onCleanup(() => {
+      editor.off("focus", onFocus);
+      editor.off("blur", onBlur);
+    });
+  },
+  { immediate: true },
+);
+onScopeDispose(() => {
+  const w = window as unknown as { mycelEditorMenu?: typeof entry };
+  if (w.mycelEditorMenu === entry) delete w.mycelEditorMenu;
+});
 
 async function reopen(next: View) {
   view.value = next;
@@ -160,9 +240,21 @@ function onSelect(id: string) {
   if (!editor) return;
   if (id === "back") return void reopen("main");
   if (id === "turn" || id === "format") return void reopen(id);
+  // Android drops the text selection when its bar closes: act on the one the menu was opened for.
+  if (saved && editor.state.doc === savedDoc && !editor.state.selection.eq(saved)) {
+    editor.view.dispatch(editor.state.tr.setSelection(saved));
+  }
   if (id.startsWith("turn:")) return turnInto(editor, id.slice(5));
   if (id.startsWith("mark:")) {
     editor.chain().focus().toggleMark(id.slice(5)).run();
+    return;
+  }
+  if (id === "color" || id === "link" || id === "unlink") {
+    // The colour list and the link editor are the format bubble's; it shows once the editor has focus again.
+    editor.view.focus();
+    if (id === "color") bubble?.pickColor();
+    else if (id === "link") bubble?.editLink();
+    else bubble?.removeLink();
     return;
   }
   if (id === "clear") {
@@ -183,5 +275,5 @@ function onSelect(id: string) {
 </script>
 
 <template>
-  <ActionMenu ref="menu" no-trigger dense label="Editor actions" :items="items" @select="onSelect" />
+  <ActionMenu ref="menu" no-trigger :dense="!touchRows" label="Editor actions" :items="items" @select="onSelect" />
 </template>

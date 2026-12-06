@@ -24,7 +24,7 @@ import {
   setRenderedReferences,
 } from "@mycel/editor";
 import { type BlockDoc, type LocatedDiagnostic, locateDiagnostics } from "@mycel/engine";
-import { computed, inject, nextTick, onBeforeUnmount, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, inject, nextTick, onBeforeUnmount, provide, shallowRef, useTemplateRef, watch } from "vue";
 import type { ImageAttrs } from "@mycel/editor";
 import { pickFiles } from "../../utils/pickFiles";
 import { useBenchmark } from "../../composables/useBenchmark";
@@ -34,7 +34,7 @@ import { useEditorSession } from "../../composables/useEditorSession";
 import { type RenderedMessage, useEngineClient } from "../../composables/useEngineClient";
 import { useEditorWidth } from "../../composables/useEditorWidth";
 import { useFilesRailPreference } from "../../composables/useFilesRailPreference";
-import { useFormatBubble } from "../../composables/useFormatBubble";
+import { FormatBubbleKey, useFormatBubble } from "../../composables/useFormatBubble";
 import { layoutKind } from "../../composables/useLayoutKind";
 import { usePageFiles } from "../../composables/usePageFiles";
 import { usePreviewJump } from "../../composables/usePreviewJump";
@@ -242,6 +242,8 @@ const editorSession = useEditorSession({
 const { editor, slash, slashPos } = editorSession;
 useEditorWidth(editor, engine.send);
 const bubble = useFormatBubble(editor);
+// The editor's context menu opens the colour list and the link editor in it.
+provide(FormatBubbleKey, bubble);
 
 const documents = useDocumentSession({
   engine,

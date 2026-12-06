@@ -12,6 +12,7 @@ import { entryKey, useHeadingSpy } from "../../composables/useHeadingSpy";
 import ZoomBar from "../ui/ZoomBar.vue";
 import ContentsPanel from "./ContentsPanel.vue";
 import EditorContextMenu from "./EditorContextMenu.vue";
+import { useBlockHandle } from "../../composables/useBlockHandle";
 
 const props = defineProps<{
   editor: Editor | undefined;
@@ -43,6 +44,14 @@ function jump(entry: OutlineEntry) {
 }
 // CSS `zoom` scales the column's width with its text, so lines break where the preview's do while the pane has room.
 const columnStyle = computed(() => ({ ...props.documentStyle, zoom: String(zoom.zoom.value) }));
+
+const column = useTemplateRef<HTMLElement>("column");
+const handle = useBlockHandle(toRef(() => props.editor), column, zoom.zoom);
+/** The block handle opens the editor's menu below itself. */
+function openFromHandle(event: MouseEvent) {
+  const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  contextMenu.value?.openAtSelection("main", { x: box.left, y: box.bottom + 4 });
+}
 </script>
 
 <template>
@@ -50,7 +59,7 @@ const columnStyle = computed(() => ({ ...props.documentStyle, zoom: String(zoom.
   <section
     ref="pane"
     v-show="props.visible"
-    class="editor-pane flex min-h-0 flex-col overflow-auto border-e border-line bg-surface p-4 [contain:strict] [container-type:size]"
+    class="editor-pane flex min-h-0 flex-col overflow-auto border-e border-line bg-surface p-4 [contain:strict] [container-type:size] [@media(any-pointer:coarse)]:ps-9"
     aria-label="Editor"
   >
     <ZoomBar :zoom="zoom" label="Editor zoom" />
@@ -65,7 +74,22 @@ const columnStyle = computed(() => ({ ...props.documentStyle, zoom: String(zoom.
         :active="spy.active.value"
         @jump="jump"
       />
-      <div class="w-full min-w-0 max-w-[46rem] document" :style="columnStyle">
+      <div ref="column" class="relative w-full min-w-0 max-w-[46rem] document" :style="columnStyle">
+        <!-- Touch screens: the block with the cursor gets a handle that opens the editor's menu (a long press is the system's). -->
+        <button
+          v-if="handle.top.value !== undefined"
+          type="button"
+          class="block-handle absolute -start-7 z-[1] flex h-7 w-6 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted [font:inherit] active:bg-[color-mix(in_srgb,var(--text)_10%,transparent)]"
+          :style="{ top: `${handle.top.value}px` }"
+          tabindex="-1"
+          aria-label="Block actions"
+          aria-haspopup="menu"
+          @pointerdown.prevent
+          @mousedown.prevent
+          @click="openFromHandle"
+        >
+          <span aria-hidden="true" class="text-base leading-none tracking-[-0.2em]">⋮⋮</span>
+        </button>
         <slot name="before" />
         <!-- `doc-editor` tells the document apart from editors in the front matter. -->
         <EditorContent

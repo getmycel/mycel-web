@@ -323,7 +323,7 @@ try {
   await openLibrary("plugins");
   await page.waitForSelector(".library-dialog[open] .plugin-entry", { timeout: 10_000 });
   const pluginList = await page.$eval(".library-dialog[open]", (el) => el.textContent ?? "");
-  if (!pluginList.includes("@mycel/github-card:0.1.0") || !pluginList.includes("api.github.com")) {
+  if (!pluginList.includes("@mycel/github-card:0.2.0") || !pluginList.includes("api.github.com")) {
     throw new Error(`built-in plugin not listed: ${pluginList}`);
   }
   await page.keyboard.press("Escape");
@@ -336,7 +336,7 @@ try {
   if (!pluginOption.includes("GitHub repo card")) throw new Error(`# menu offers ${pluginOption}`);
   await page.keyboard.press("Enter");
   await page.waitForFunction(
-    () => (document.querySelector(".source pre")?.textContent ?? "").split('#import "@mycel/github-card:0.1.0": repo-card').length > 2,
+    () => (document.querySelector(".source pre")?.textContent ?? "").split('#import "@mycel/github-card:0.2.0": repo-card').length > 2,
     { timeout: 10_000 },
   );
   // A fetch to a host no plugin was granted is blocked, and the app asks.

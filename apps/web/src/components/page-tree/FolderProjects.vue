@@ -55,7 +55,7 @@ const where = (project: LocalProject) =>
 <template>
   <section class="folder-projects side-section flex flex-col gap-px" aria-labelledby="folder-heading">
     <div class="flex items-center gap-1 px-2">
-      <h2 id="folder-heading" class="side-heading mb-1 mt-1 min-w-0 flex-1 truncate text-xs font-semibold uppercase tracking-wide text-muted" :title="props.folder.path">
+      <h2 id="folder-heading" class="side-heading mb-1 mt-1 min-w-0 flex-1 truncate text-xs font-semibold uppercase tracking-wide text-disk" :title="props.folder.path">
         Documents
       </h2>
       <button type="button" class="side-button rounded-md px-1 text-xs text-muted" :disabled="props.status === 'loading'" @click="emit('refresh')">

@@ -36,7 +36,7 @@ const props = defineProps<{
 
 const space = computed(() => {
   const chosen = props.local?.space.value ?? "mycel";
-  // "Local files" is gone once the last one is closed.
+  // "Open files" is gone once the last one is closed.
   return chosen === "files" && !props.files?.length ? "mycel" : chosen;
 });
 const folder = computed(() => (space.value === "mycel" || space.value === "files" ? undefined : props.local?.current.value));

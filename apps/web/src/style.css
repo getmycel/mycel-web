@@ -22,6 +22,8 @@
   --on-accent-light: #ffffff;   --on-accent-dark: #10241e;
   --danger-light: #b3261e;      --danger-dark: #ff8a80;
   --warn-light: #8a5a00;        --warn-dark: #f2c86b;
+  /* Files and folders on disk, set apart from workspaces (the accent). */
+  --disk-light: #2f5f9e;        --disk-dark: #8ab4f8;
   --code-light: #c4554d;        --code-dark: #ff9d8f;
 
   /* Fallback for browsers without light-dark(): pick by media query. */
@@ -29,11 +31,13 @@
   --muted: var(--muted-light); --border: var(--border-light); --accent: var(--accent-light);
   --on-accent: var(--on-accent-light); --danger: var(--danger-light); --code: var(--code-light);
   --warn: var(--warn-light);
+  --disk: var(--disk-light);
   @media (prefers-color-scheme: dark) {
     --bg: var(--bg-dark); --surface: var(--surface-dark); --text: var(--text-dark);
     --muted: var(--muted-dark); --border: var(--border-dark); --accent: var(--accent-dark);
     --on-accent: var(--on-accent-dark); --danger: var(--danger-dark); --code: var(--code-dark);
     --warn: var(--warn-dark);
+    --disk: var(--disk-dark);
   }
   @supports (color: light-dark(white, black)) {
     --bg: light-dark(var(--bg-light), var(--bg-dark));
@@ -45,6 +49,7 @@
     --on-accent: light-dark(var(--on-accent-light), var(--on-accent-dark));
     --danger: light-dark(var(--danger-light), var(--danger-dark));
     --warn: light-dark(var(--warn-light), var(--warn-dark));
+    --disk: light-dark(var(--disk-light), var(--disk-dark));
     --code: light-dark(var(--code-light), var(--code-dark));
   }
 
@@ -77,6 +82,7 @@
   --color-on-accent: var(--on-accent);
   --color-danger: var(--danger);
   --color-warn: var(--warn);
+  --color-disk: var(--disk);
   --spacing-target: var(--target-size);
   --breakpoint-shell: 50rem;
 }

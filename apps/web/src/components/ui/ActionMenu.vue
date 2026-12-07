@@ -17,7 +17,7 @@
  * spin at 100% CPU and stop responding.
  */
 import { onMounted, ref, useId } from "vue";
-import Icon from "./Icon.vue";
+import Icon, { type IconName } from "./Icon.vue";
 
 export interface MenuItem {
   id: string;
@@ -30,6 +30,14 @@ export interface MenuItem {
   separatorBefore?: boolean;
   /** The item is the current one of a set (the workspace shown): marked with a check. */
   current?: boolean;
+  /** An icon before the label. */
+  icon?: IconName;
+  /** A second, quieter line under the label, e.g. a folder's path. */
+  detail?: string;
+  /** Starts a named group: a heading (and an optional hint line) above the item. */
+  group?: { heading: string; hint?: string };
+  /** Tints the icon and the check: `disk` for files and folders on disk. */
+  tone?: "disk";
 }
 
 const props = defineProps<{
@@ -199,6 +207,10 @@ onMounted(() => {
     >
       <template v-for="item in props.items" :key="item.id">
         <div v-if="item.separatorBefore" role="separator" class="mx-1 my-1 border-t border-line" />
+        <div v-if="item.group" role="none" class="px-2.5 pb-1 pt-1.5">
+          <div class="text-xs font-semibold uppercase tracking-wide text-muted">{{ item.group.heading }}</div>
+          <div v-if="item.group.hint" class="text-xs text-muted">{{ item.group.hint }}</div>
+        </div>
         <button
           type="button"
           :data-action="item.id"
@@ -209,8 +221,15 @@ onMounted(() => {
           @click="choose(item)"
           @pointermove="($event.currentTarget as HTMLButtonElement).focus({ preventScroll: true })"
         >
-          <span>{{ item.label }}</span>
-          <span v-if="item.current" class="text-accent" aria-hidden="true">✓</span>
+          <span v-if="item.icon || item.detail" class="flex min-w-0 items-center gap-2">
+            <Icon v-if="item.icon" :name="item.icon" :class="item.tone === 'disk' ? 'text-disk' : 'text-muted'" />
+            <span class="flex min-w-0 flex-col">
+              <span>{{ item.label }}</span>
+              <span v-if="item.detail" class="max-w-64 truncate text-xs text-muted" :title="item.detail">{{ item.detail }}</span>
+            </span>
+          </span>
+          <span v-else>{{ item.label }}</span>
+          <span v-if="item.current" :class="item.tone === 'disk' ? 'text-disk' : 'text-accent'" aria-hidden="true">✓</span>
           <span v-if="item.keys" class="text-sm text-muted" aria-hidden="true">{{ item.keys }}</span>
         </button>
       </template>

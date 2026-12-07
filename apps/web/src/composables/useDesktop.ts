@@ -501,7 +501,7 @@ export function useDesktop(options: DesktopOptions): Desktop {
       if (!page.file) {
         const move = await options.confirm(
           `"${page.title || "Untitled"}" will be saved as a file and leave the workspace: it is listed under ` +
-            "Local files, and Ctrl+S saves it to the file. To keep it in the workspace instead, use Export .mycel.",
+            "Open files, and Ctrl+S saves it to the file. To keep it in the workspace instead, use Export .mycel.",
           "Save as file",
           "Save as file",
         );

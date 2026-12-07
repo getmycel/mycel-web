@@ -675,7 +675,9 @@ export function createEngineHost(
       let finish!: () => void;
       rendering = new Promise<void>((resolve) => (finish = resolve));
       try {
-        const { source, spans } = await engine.blocksToTypst(message.doc);
+        // The source editor's text compiles as typed; its blocks have no spans in it.
+        const { source, spans } =
+          message.source === undefined ? await engine.blocksToTypst(message.doc) : { source: message.source, spans: [] };
         // With a chapter shown, the main document is a file around it.
         const target = message.shown ? `/${message.shown.path}` : DOC_PATH;
         const main = message.shown ? await engine.blocksToTypst(message.shown.main) : undefined;
@@ -709,7 +711,8 @@ export function createEngineHost(
             pages = output.pages.map((svg, i) => (postedKeys.has(output.pageKeys[i]) ? null : svg));
             postedKeys = new Set(output.pageKeys);
           }
-          if (output.ok) {
+          // Block crops and looks are for the block editor, not the source editor.
+          if (output.ok && message.source === undefined) {
             const blocks = renderedBlocks(message.doc, spans);
             const decoder = new TextDecoder();
             fullyRendered = new Set(blocks.map((b) => decoder.decode(encoded.subarray(b.start, b.end))));

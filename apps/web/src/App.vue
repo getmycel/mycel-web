@@ -716,7 +716,16 @@ async function onMenuCommand(id: string) {
   }
 }
 
-/** Ctrl+/ (⌘/) opens the shortcut list; Ctrl+Alt+P (⌘⌥P) shows the caret in the preview. */
+/** The focused pane shows its document as Typst source, or as blocks again. */
+function toggleSource() {
+  const pane = focusedPane.value;
+  if (pane) void pane.source.setOpen(!pane.source.open.value);
+}
+
+/**
+ * Ctrl+/ (⌘/) opens the shortcut list; Ctrl+Alt+S (⌘⌥S) switches the source editor;
+ * Ctrl+Alt+P (⌘⌥P) shows the caret in the preview.
+ */
 function onKeydown(event: KeyboardEvent) {
   const mod = event.ctrlKey || event.metaKey;
   // By character for "/" (Shift+7 on Nordic layouts); "\" also by physical key
@@ -735,6 +744,9 @@ function onKeydown(event: KeyboardEvent) {
       event.preventDefault();
       void webFiles.save();
     }
+  } else if (mod && event.altKey && !event.shiftKey && event.code === "KeyS") {
+    event.preventDefault();
+    toggleSource();
   } else if (mod && event.altKey && !event.shiftKey && event.code === "KeyP") {
     event.preventDefault();
     focusedPane.value?.preview.showCaret();
@@ -822,6 +834,8 @@ const workspaceStyle = computed(() =>
           @rename-file="renameFile"
           @split="toggleSplit"
           @update:mode="setFocusedMode"
+          :source="focusedPane?.source.open.value ?? false"
+          @toggle-source="toggleSource"
         />
     </template>
     <template #notices>

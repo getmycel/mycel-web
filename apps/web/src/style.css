@@ -381,20 +381,20 @@
     white-space: pre-wrap; overflow-wrap: break-word;
   }
   .editor .source-editor > pre.source-highlight > code { font: inherit; background: none; padding: 0; border-radius: 0; color: inherit; }
-  .editor .source-highlight .typ-comment { color: var(--syntax-comment); font-style: italic; }
-  .editor .source-highlight :is(.typ-punct, .typ-math-delim, .typ-math-group) { color: var(--syntax-punct); }
-  .editor .source-highlight :is(.typ-escape, .typ-marker, .typ-term, .typ-math-op, .typ-op) { color: var(--syntax-op); }
-  .editor .source-highlight .typ-strong { font-weight: 700; }
-  .editor .source-highlight .typ-emph { font-style: italic; }
-  .editor .source-highlight :is(.typ-link, .typ-label, .typ-ref) { color: var(--syntax-ref); }
-  .editor .source-highlight .typ-raw { color: var(--syntax-str); }
-  .editor .source-highlight .typ-heading { font-weight: 700; color: var(--syntax-func); }
-  .editor .source-highlight .typ-key { color: var(--syntax-key); }
-  .editor .source-highlight .typ-num { color: var(--syntax-num); }
-  .editor .source-highlight .typ-str { color: var(--syntax-str); }
-  .editor .source-highlight .typ-func { color: var(--syntax-func); }
-  .editor .source-highlight .typ-pol { color: var(--syntax-var); }
-  .editor .source-highlight .typ-error { text-decoration: wavy underline var(--danger, red); }
+  :is(.editor .source-highlight, .cm-typst) .typ-comment { color: var(--syntax-comment); font-style: italic; }
+  :is(.editor .source-highlight, .cm-typst) :is(.typ-punct, .typ-math-delim, .typ-math-group) { color: var(--syntax-punct); }
+  :is(.editor .source-highlight, .cm-typst) :is(.typ-escape, .typ-marker, .typ-term, .typ-math-op, .typ-op) { color: var(--syntax-op); }
+  :is(.editor .source-highlight, .cm-typst) .typ-strong { font-weight: 700; }
+  :is(.editor .source-highlight, .cm-typst) .typ-emph { font-style: italic; }
+  :is(.editor .source-highlight, .cm-typst) :is(.typ-link, .typ-label, .typ-ref) { color: var(--syntax-ref); }
+  :is(.editor .source-highlight, .cm-typst) .typ-raw { color: var(--syntax-str); }
+  :is(.editor .source-highlight, .cm-typst) .typ-heading { font-weight: 700; color: var(--syntax-func); }
+  :is(.editor .source-highlight, .cm-typst) .typ-key { color: var(--syntax-key); }
+  :is(.editor .source-highlight, .cm-typst) .typ-num { color: var(--syntax-num); }
+  :is(.editor .source-highlight, .cm-typst) .typ-str { color: var(--syntax-str); }
+  :is(.editor .source-highlight, .cm-typst) .typ-func { color: var(--syntax-func); }
+  :is(.editor .source-highlight, .cm-typst) .typ-pol { color: var(--syntax-var); }
+  :is(.editor .source-highlight, .cm-typst) .typ-error { text-decoration: wavy underline var(--danger, red); }
   /* Editing a rendered block: the render stays above as a live preview. */
   .editor div[data-source-view].is-editing > .source-display.has-render { cursor: default; margin-block-end: 0.4rem; opacity: 0.9; }
   /* Images (`MycelImage`): at the start of the line like a bare `#image` in

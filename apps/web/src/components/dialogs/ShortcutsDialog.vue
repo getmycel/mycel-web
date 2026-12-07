@@ -76,6 +76,7 @@ const groups: { title: string; items: Shortcut[] }[] = [
       { keys: [mod, alt, "B"], action: "Show or hide the sidebar" },
       { keys: [mod, "\\"], action: "Split the editor; again focuses the other pane" },
       { keys: [mod, alt, "P"], action: "Show the caret's place in the preview" },
+      { keys: [mod, alt, "S"], action: "Edit the page as Typst source, or as blocks again" },
       { keys: [mod, "+"], action: `Zoom the editor or preview in (the one with focus, or ${mod} + wheel over it)` },
       { keys: [mod, "−"], action: "Zoom it out" },
       { keys: [mod, "0"], action: "Editor back to 100%; preview fits its pane" },

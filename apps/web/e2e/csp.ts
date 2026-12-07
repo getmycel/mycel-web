@@ -2,7 +2,8 @@
  * CSP check: serves the production build (`dist/`) with the desktop app's
  * Content-Security-Policy from `tauri.conf.json`, then drives the app in
  * Chromium (first compile, the IEEE sample with its Universe package, font
- * store and GitHub request, the template gallery) and fails on any violation.
+ * store and GitHub request, the template gallery, the source editor) and
+ * fails on any violation.
  *
  * `cargo tauri dev` loads the dev server, where Tauri applies no CSP, so this
  * and the desktop self-test against the built files are what exercise it:
@@ -69,6 +70,16 @@ try {
   await page.waitForSelector(".template-gallery[open] .gallery-card img", { timeout: 30_000 });
   await page.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>(".gallery-card img")].some((img) => img.complete && img.naturalWidth > 0), { timeout: 30_000 });
   await page.keyboard.press("Escape");
+  // The source editor: CodeMirror injects its styles at runtime; highlighting comes from the engine.
+  await page.click(".source-toggle");
+  await page.waitForFunction(
+    () => {
+      const editor = document.querySelector(".cm-editor");
+      return !!editor && getComputedStyle(editor).display === "flex" && !!document.querySelector(".cm-line [class*='typ-']");
+    },
+    { timeout: 10_000 },
+  );
+  await page.click(".source-toggle");
 
   if (violations.length) throw new Error(`CSP violations:\n${violations.join("\n")}`);
   console.log(`csp test passed (${csp.length} chars of policy, no violations)`);

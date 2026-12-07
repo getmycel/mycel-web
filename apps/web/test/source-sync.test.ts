@@ -28,6 +28,17 @@ describe("highlightRanges", () => {
     for (const range of ranges!) expect(range.from).toBeLessThan(range.to);
   });
 
+  test("an equation's inside highlights as math (the math fields' mode)", () => {
+    const source = "sum_(i=1)^n i / 2";
+    const ranges = highlightRanges(highlightTypst(source, true));
+    expect(ranges).not.toBeNull();
+    const classes = ranges!.map((r) => r.classes).join(" ");
+    expect(classes).toContain("typ-math");
+    // As markup the same text has no math spans: the mode matters.
+    expect((highlightRanges(highlightTypst(source)) ?? []).map((r) => r.classes).join(" ")).not.toContain("typ-math");
+    for (const range of ranges!) expect(range.to).toBeLessThanOrEqual(source.length);
+  });
+
   test("joins text and entities in the same spans into one range", () => {
     expect(highlightRanges('<code><span class="typ-str">&quot;a&amp;b&quot;</span></code>')).toEqual([
       { from: 0, to: 5, classes: "typ-str" },

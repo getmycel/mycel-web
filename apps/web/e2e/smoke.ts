@@ -281,32 +281,28 @@ try {
   await page.click('.doc-editor [data-function-block="repo-card"] .function-call');
   const callField = '.doc-editor div[data-source-view="rawTypst"].is-editing .source-field';
   await page.waitForSelector(callField, { timeout: 5_000 });
-  const callText = await page.$eval(callField, (f) => (f as HTMLTextAreaElement).value);
+  const fieldText = (selector: string) =>
+    page.$eval(selector, (f) => [...f.querySelectorAll(".cm-line")].map((line) => line.textContent).join("\n"));
+  const callText = await fieldText(callField);
   if (callText !== '#repo-card("typst/typst")') throw new Error(`unexpected call source:\n${callText}`);
   await page.waitForSelector('.doc-editor div[data-source-view="rawTypst"].is-editing .block-render-crop img', { timeout: 15_000 });
-  // Typst's own highlighter colours the source under the transparent textarea.
-  await page.waitForSelector('.doc-editor div[data-source-view="rawTypst"].is-editing .source-highlight .typ-func', { timeout: 5_000 });
-  // The copy must line up with the textarea's (transparent) text exactly.
-  const mismatch = await page.$eval('.doc-editor div[data-source-view="rawTypst"].is-editing .source-editor', (box) => {
-    const copy = box.querySelector("pre")!;
-    const field = box.querySelector("textarea")!;
-    const [a, b] = [getComputedStyle(copy), getComputedStyle(field)];
-    const keys = ["paddingTop", "paddingLeft", "borderTopWidth", "borderLeftWidth", "fontFamily", "fontSize", "lineHeight", "letterSpacing", "whiteSpace"] as const;
-    const differs = keys.filter((k) => a[k] !== b[k]).map((k) => `${k}: ${a[k]} vs ${b[k]}`);
-    const [r, s] = [copy.getBoundingClientRect(), field.getBoundingClientRect()];
-    if (Math.abs(r.top - s.top) > 0.5 || Math.abs(r.left - s.left) > 0.5 || Math.abs(r.width - s.width) > 0.5) {
-      const box = (b: DOMRect) => `${Math.round(b.left)},${Math.round(b.top)} ${Math.round(b.width)}×${Math.round(b.height)}`;
-      differs.push(`box: copy ${box(r)} vs field ${box(s)}`);
-    }
-    return differs;
-  });
-  if (mismatch.length) throw new Error(`highlighted copy doesn't line up with the source field: ${mismatch.join("; ")}`);
+  // Typst's own highlighter colours the source (the field is CodeMirror).
+  await page.waitForSelector(`${callField} .typ-func`, { timeout: 5_000 });
   await page.keyboard.down("Control");
   await page.keyboard.press("End");
   await page.keyboard.up("Control");
   await page.keyboard.type("\n#v(1pt)");
   await page.waitForFunction(() => (document.querySelector(".source pre")?.textContent ?? "").includes("#v(1pt)"), { timeout: 10_000 });
   if (!(await page.$(callField))) throw new Error("the source editor closed on a live update");
+  // The live update leaves the caret where it was: typing goes on at the end.
+  await page.keyboard.type("2");
+  const afterLive = await fieldText(callField);
+  if (!afterLive.endsWith("#v(1pt)2")) throw new Error(`typing after a live update landed elsewhere:\n${afterLive}`);
+  await page.keyboard.press("Backspace");
+  // A long source scrolls inside its field (about twenty lines) instead of growing without end.
+  for (let i = 0; i < 30; i++) await page.keyboard.type(`\n// line ${i}`);
+  const longField = await page.$eval(`${callField} .cm-scroller`, (s) => ({ shown: s.clientHeight, full: s.scrollHeight }));
+  if (longField.full <= longField.shown || longField.shown > 600) throw new Error(`a long source doesn't scroll in its field: ${JSON.stringify(longField)}`);
   await (await page.$('.doc-editor div[data-source-view="rawTypst"].is-editing'))?.screenshot({ path: `${shots}/source-edit.png` });
   await page.keyboard.press("Escape");
   await page.waitForFunction(
@@ -595,6 +591,16 @@ try {
   await page.waitForSelector(".doc-editor span[data-source-view='mathInline']", { timeout: 5_000 });
   await page.click(".doc-editor span[data-source-view='mathInline'] .source-display");
   await page.waitForSelector(".doc-editor .source-field", { timeout: 5_000 });
+  // The inline field sits in the line of text, about as wide as its source.
+  const inlineBox = await page.$eval(".doc-editor span[data-source-view='mathInline'] .source-field", (field) => {
+    const r = field.getBoundingClientRect();
+    const line = field.closest("p")!.getBoundingClientRect();
+    return { width: Math.round(r.width), height: Math.round(r.height), lineWidth: Math.round(line.width), display: getComputedStyle(field).display };
+  });
+  if (inlineBox.display !== "inline-flex" || inlineBox.width > inlineBox.lineWidth / 2 || inlineBox.height > 60) {
+    throw new Error(`inline source field has an odd box: ${JSON.stringify(inlineBox)}`);
+  }
+  await (await page.$(".doc-editor p:has(span[data-source-view='mathInline'] .source-field)"))?.screenshot({ path: `${shots}/inline-math-edit.png` });
   await page.keyboard.down("Control");
   await page.keyboard.press("A");
   await page.keyboard.up("Control");
@@ -603,7 +609,10 @@ try {
   // Display math from the sample: open, change, commit with Ctrl+Enter.
   await page.click(".doc-editor div[data-source-view='mathBlock'] .source-display");
   await page.waitForSelector(".doc-editor div[data-source-view] .source-field", { timeout: 5_000 });
-  const caret = await page.$eval(".doc-editor .source-field", (f) => getComputedStyle(f).caretColor);
+  // CodeMirror draws its own caret; it must be there and in a visible colour.
+  const caret = await page
+    .waitForSelector(".doc-editor .source-field .cm-cursor", { timeout: 5_000 })
+    .then((cursor) => cursor!.evaluate((c) => getComputedStyle(c).borderLeftColor));
   if (caret === "transparent" || caret === "rgba(0, 0, 0, 0)") throw new Error(`source field caret is invisible (${caret})`);
   await page.keyboard.press("End");
   await page.keyboard.type(" + 1");

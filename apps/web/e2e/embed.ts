@@ -57,7 +57,7 @@ const hostPage = (target: string) => `<!doctype html><meta charset="utf-8">
     if (event.data.type === "ready") {
       frame.contentWindow.postMessage({
         mycel: 1, type: "load", name: "notes.typ",
-        source: "= Notes\\n\\nFirst paragraph.\\n",
+        source: "= Notes\\n\\n$ x^2 $\\n\\nFirst paragraph.\\n",
         readOnly: params.has("ro"),
       }, event.origin);
     }
@@ -167,6 +167,14 @@ try {
     check(!!save, "Ctrl+S asks the host to save");
     check(!!lastChange?.source?.includes("Added. More."), "the latest text goes out before the save");
     check(after.findIndex((m) => m.type === "changed") < after.findIndex((m) => m.type === "save"), "changed comes before save");
+
+    // A math block's source field (CodeMirror) opens and is highlighted under the embed's CSP.
+    await frame.click('div[data-source-view="mathBlock"] .source-display');
+    const highlighted = await frame
+      .waitForSelector('div[data-source-view="mathBlock"] .source-field.cm-editor [class*="typ-"]', { timeout: 10_000 })
+      .then(() => true, () => false);
+    check(highlighted, "a math block's source opens in a highlighted field");
+    await page.keyboard.press("Escape");
     await page.close();
   }
 

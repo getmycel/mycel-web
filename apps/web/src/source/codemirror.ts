@@ -74,19 +74,42 @@ export function typstHighlighting(highlight: Highlighter): Extension {
   return [highlights, plugin];
 }
 
-/** The editor in the app's colours and the source fields' monospace font. */
-export const typstTheme = EditorView.theme({
-  "&": { height: "100%", color: "var(--text)", backgroundColor: "var(--bg)" },
+/** Caret and selection in the app's colours, for every Typst editor. */
+const caretAndSelection = {
   "&.cm-focused": { outline: "none" },
+  "&.cm-focused .cm-cursor": { borderLeftColor: "var(--text)" },
+  "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": {
+    backgroundColor: "color-mix(in srgb, var(--accent) 25%, transparent)",
+  },
+};
+
+/** The page's source editor: the whole pane, in the app's colours, with gutters. */
+export const typstTheme = EditorView.theme({
+  ...caretAndSelection,
+  "&": { height: "100%", color: "var(--text)", backgroundColor: "var(--bg)" },
   ".cm-scroller": { fontFamily: "ui-monospace, monospace", fontSize: "0.9rem", lineHeight: "1.5" },
   ".cm-content": { padding: "0.75rem 0", caretColor: "var(--text)" },
   ".cm-line": { padding: "0 1rem" },
   ".cm-gutters": { backgroundColor: "var(--surface)", color: "var(--muted, #888)", borderRight: "1px solid var(--border)" },
   ".cm-activeLine": { backgroundColor: "color-mix(in srgb, var(--accent) 6%, transparent)" },
   ".cm-activeLineGutter": { backgroundColor: "color-mix(in srgb, var(--accent) 12%, transparent)" },
-  "&.cm-focused .cm-cursor": { borderLeftColor: "var(--text)" },
-  "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": {
-    backgroundColor: "color-mix(in srgb, var(--accent) 25%, transparent)",
-  },
   ".cm-panels": { backgroundColor: "var(--surface)", color: "var(--text)" },
+});
+
+/**
+ * A block editor's source field: as tall as its text up to about twenty
+ * lines, then it scrolls; framed in the accent colour while open.
+ */
+export const typstFieldTheme = EditorView.theme({
+  ...caretAndSelection,
+  "&": {
+    color: "var(--text)",
+    backgroundColor: "var(--surface)",
+    border: "1px solid var(--accent)",
+    borderRadius: "4px",
+    fontSize: "0.95em",
+  },
+  ".cm-scroller": { fontFamily: "ui-monospace, monospace", lineHeight: "1.4", maxBlockSize: "28em" },
+  ".cm-content": { padding: "0.2em 0", caretColor: "var(--text)" },
+  ".cm-line": { padding: "0 0.4em" },
 });

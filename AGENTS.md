@@ -120,7 +120,10 @@ bun run offline                                              # production build 
 
 `.github/workflows/ci.yml` runs on pull requests and pushes to `main`: a Rust job (clippy, tests)
 and a web job (WASM build, `bun run test`, the web build with vue-tsc, the embed and CSP e2e, and
-the OpenCloud app's types, build and e2e). `smoke` and `offline` need a dev or preview server and
+the OpenCloud app's types, build and e2e). On pushes to `main`, once both pass, `deploy-app` deploys
+that web build to app.getmycel.dev (`apps/web-host`, Wrangler, repo secrets `CLOUDFLARE_API_TOKEN`
+and `CLOUDFLARE_ACCOUNT_ID`). Cloudflare's own Git builds can't make the app: they have no Rust.
+`smoke` and `offline` need a dev or preview server and
 are not in CI; run them locally. A change to the commands above may need the same change there.
 
 Other workflows: `desktop-release.yml` (a `v*` tag: draft release with every bundle, updater

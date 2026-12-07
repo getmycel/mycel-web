@@ -86,6 +86,8 @@ export interface Desktop {
    * file, or the user chooses `action` (the button label, e.g. "Restart") anyway.
    */
   confirmUnsaved(action: string): Promise<boolean>;
+  /** Run a menu bar item's id as if it was chosen there (its shortcut keys while the bar is hidden). */
+  menuItem(id: string): void;
 }
 
 const basename = (path: string) => path.slice(path.lastIndexOf("/") + 1) || path;
@@ -666,18 +668,20 @@ export function useDesktop(options: DesktopOptions): Desktop {
     void glue
       .then(async (m) => {
         if (disposed) return;
-        unlistenMenu = await m.onMenu((id) => {
-          // Quit and Close Window are ours on Linux and Windows (GTK has no
-          // native ones), and both go through the close guard.
-          if (id === "quit" || id === "close-window") void m.requestClose();
-          else void runCommand(id);
-        });
+        unlistenMenu = await m.onMenu(menuItem);
         unlistenFiles = await m.onFilesOpened(() => void takeOpened());
         unlistenNotify = await m.onNotify((text) => options.notify(text));
         unlistenLinked = await m.onLinkedFileChanged((id) => void reviewLinked(m, id));
         unlistenClose = await m.onCloseRequested(() => confirmUnsaved("Close"));
       })
       .catch(() => undefined);
+  }
+
+  function menuItem(id: string) {
+    // Quit and Close Window are ours on Linux and Windows (GTK has no
+    // native ones), and both go through the close guard.
+    if (id === "quit" || id === "close-window") void glue?.then((m) => m.requestClose());
+    else void runCommand(id);
   }
 
   async function runCommand(id: string) {
@@ -751,5 +755,6 @@ export function useDesktop(options: DesktopOptions): Desktop {
     copyIntoWorkspace,
     openProject,
     confirmUnsaved,
+    menuItem,
   };
 }

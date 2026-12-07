@@ -2,6 +2,7 @@
 /** Keyboard shortcuts and Typst typing shortcuts, opened with Ctrl+/ (⌘/) or the page menu. */
 import { ref, useId } from "vue";
 import { isTauriDesktop } from "../../connect";
+import { canHideMenuBar } from "../../composables/useMenuBar";
 
 const id = useId();
 const dialog = ref<HTMLDialogElement>();
@@ -94,6 +95,17 @@ const groups: { title: string; items: Shortcut[] }[] = [
             { keys: [mod, "Q"], action: "Quit" },
           ],
         },
+        ...(canHideMenuBar()
+          ? [
+              {
+                title: "Menu bar (desktop)",
+                items: [
+                  { keys: [mod, "M"], action: "Hide or show the menu bar" },
+                  { keys: ["Alt"], action: "Show a hidden menu bar once" },
+                ],
+              },
+            ]
+          : []),
       ]
     : []),
 ];

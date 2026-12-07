@@ -49,6 +49,8 @@ export const COMMANDS = {
   about: { id: "about", label: "About Mycel", scope: "app" },
   // Only in the desktop Help menu: the web app updates with its service worker.
   "check-updates": { id: "check-updates", label: "Check for updates…", scope: "app", desktop: true },
+  // Only while the desktop menu bar can be hidden (Linux and Windows): brings it back.
+  "show-menu-bar": { id: "show-menu-bar", label: "Show menu bar", scope: "app", keys: `${mod}M`, desktop: true },
 } as const satisfies Record<string, Command>;
 
 export type CommandId = keyof typeof COMMANDS;
@@ -93,4 +95,4 @@ export const FILE_MENU: readonly (readonly CommandId[])[] = [
 ];
 
 /** The workspace menu (Mycel ▾): the workspace's library, then the app. */
-export const WORKSPACE_MENU: readonly (readonly CommandId[])[] = [["library"], ["shortcuts", "about"]];
+export const WORKSPACE_MENU: readonly (readonly CommandId[])[] = [["library"], ["shortcuts", "show-menu-bar", "about"]];

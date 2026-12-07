@@ -197,3 +197,12 @@ export const downloadUpdate = () => invoke<void>("update_download");
 
 /** Install the downloaded update and restart into it (Windows: the installer closes the app). */
 export const installUpdate = () => invoke<void>("update_install");
+
+/** Show the menu bar for good (remembered): Ctrl+M while it is hidden, or the app menu. */
+export const showMenuBar = () => invoke<void>("menu_bar_show");
+
+/** Alt alone: show a hidden menu bar for one use, or hide one shown that way. Resolves to whether it is peeking. */
+export const peekMenuBar = () => invoke<boolean>("menu_bar_peek");
+
+/** Hide a menu bar shown by Alt (a click in the page). */
+export const endMenuBarPeek = () => invoke<void>("menu_bar_end_peek");

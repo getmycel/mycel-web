@@ -38,6 +38,7 @@ import { useAnnouncer } from "./composables/useAnnouncer";
 import { useToasts } from "./composables/useToasts";
 import { useDesktop } from "./composables/useDesktop";
 import { useAppUpdate } from "./composables/useAppUpdate";
+import { canHideMenuBar, useMenuBar } from "./composables/useMenuBar";
 import { useEmbedHost } from "./composables/useEmbedHost";
 import { embedded } from "./embed";
 import { useFileDropGuard } from "./composables/useFileDropGuard";
@@ -282,6 +283,7 @@ const desktop = useDesktop({
 });
 // Desktop app updates: a quiet check after start, Help › Check for Updates….
 const appUpdate = useAppUpdate({ confirmUnsaved: (action) => desktop.confirmUnsaved(action), notify });
+const menuBar = useMenuBar({ run: (id) => desktop.menuItem(id) });
 
 // Local folders (desktop paths, or Chromium's folder handles) and, in the
 // browser, pages saved back into them.
@@ -519,7 +521,7 @@ async function closeWebFile(id: string) {
   webFiles.forget(id);
   notify(`Closed ${name}`);
 }
-const workspaceActions: MenuItem[] = menuItems(WORKSPACE_MENU);
+const workspaceActions: MenuItem[] = menuItems(WORKSPACE_MENU, (command) => command.id === "show-menu-bar" && !canHideMenuBar());
 
 // ---- Workspaces ----------------------------------------------------------------
 
@@ -704,6 +706,9 @@ async function onMenuCommand(id: string) {
       break;
     case "shortcuts":
       dialogs.value?.openShortcuts();
+      break;
+    case "show-menu-bar":
+      await menuBar.show();
       break;
     case "check-updates":
       await appUpdate.check(true);

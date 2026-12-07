@@ -1291,7 +1291,7 @@ try {
 
   // Import the exported zip: a second "Field notes" page with all the files.
   const pagesBefore = await page.$$eval(".page-link", (links) => links.length);
-  const [zipChooser] = await Promise.all([page.waitForFileChooser(), importAction("files")]);
+  const [zipChooser] = await Promise.all([page.waitForFileChooser(), importAction("typst")]);
   await zipChooser.accept([zipPath]);
   await page.waitForFunction(() => document.querySelector(".announcer")?.textContent === "Imported Field notes with 5 files", { timeout: 10_000 });
   await compiled('#image("assets/picked.png")', "imported zip");
@@ -1311,7 +1311,7 @@ try {
   if (!bundleEntries.includes("main.typ") || manifest.format !== "mycel" || manifest.main !== "main.typ" || bundleEntries.length !== 8) {
     throw new Error(`unexpected .mycel contents: ${bundleEntries.join(", ")} / ${JSON.stringify(manifest)}`);
   }
-  const [mycelChooser] = await Promise.all([page.waitForFileChooser(), importAction("files")]);
+  const [mycelChooser] = await Promise.all([page.waitForFileChooser(), importAction("typst")]);
   await mycelChooser.accept([mycelPath]);
   await page.waitForFunction(() => document.querySelector(".announcer")?.textContent === "Imported Field notes with 5 files", { timeout: 10_000 });
   await compiled('#image("assets/picked.png")', "imported .mycel");

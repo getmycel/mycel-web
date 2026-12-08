@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The Tiptap document and the generated Typst source disclosure; the `before` slot sits above the document (front matter), `after` below it (pages linking here).
+ * The Tiptap document; the `before` slot sits above the document (front matter), `after` below it (pages linking here).
  * It owns what needs its scroller: the zoom (its controls are in the pane's editor strip) and which heading
  * the reader is at (for the document rail's contents), both exposed to the pane.
  */
@@ -14,6 +14,7 @@ import { useBlockHandle } from "../../composables/useBlockHandle";
 
 const props = defineProps<{
   editor: Editor | undefined;
+  /** The generated Typst, kept in a hidden element in dev builds for the smoke test; the Typst switch shows it to people. */
   source: string;
   visible: boolean;
   /** CSS custom properties for the document (`--doc-font`, …), from its template options. */
@@ -26,6 +27,7 @@ const emit = defineEmits<{
   jump: [path: number[]];
 }>();
 
+const dev = import.meta.env.DEV;
 const pane = useTemplateRef<HTMLElement>("pane");
 const contextMenu = useTemplateRef<InstanceType<typeof EditorContextMenu>>("contextMenu");
 const zoom = useEditorZoom(pane);
@@ -94,10 +96,7 @@ function openFromHandle(event: MouseEvent) {
           @contextmenu="contextMenu?.open($event)"
         />
         <slot name="after" />
-        <details class="source mt-8">
-          <summary>Generated Typst</summary>
-          <pre class="whitespace-pre-wrap text-xs text-muted">{{ props.source }}</pre>
-        </details>
+        <div v-if="dev" class="source" hidden><pre>{{ props.source }}</pre></div>
       </div>
     </div>
   </section>

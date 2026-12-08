@@ -67,7 +67,7 @@ try {
   await mode(page, "Split");
   await settled(
     page,
-    () => (document.querySelector(".source pre")?.textContent ?? "").includes("#show: ieee.with(") && document.querySelectorAll(".page svg").length > 0,
+    () => (document.querySelector(".doc-editor")?.textContent ?? "").includes("A live plugin") && document.querySelectorAll(".page svg").length > 0,
   );
   await page.screenshot({ path: `${dir}/split.png` });
 
@@ -88,7 +88,7 @@ try {
     page,
     () =>
       document.documentElement.dataset.theme === "catppuccin-mocha" &&
-      (document.querySelector(".source pre")?.textContent ?? "").includes("#show: ieee.with(") &&
+      (document.querySelector(".doc-editor")?.textContent ?? "").includes("A live plugin") &&
       document.querySelectorAll(".page svg").length > 0,
   );
   await page.screenshot({ path: `${dir}/split-catppuccin.png` });

@@ -63,7 +63,7 @@ try {
   await compiled(90_000);
   // The IEEE sample: a Universe package, font-store fonts and a GitHub request.
   await page.click(".page-link:not([aria-current])");
-  await page.waitForFunction(() => document.querySelector(".source pre")?.textContent?.includes("#show: ieee.with("), { timeout: 10_000 });
+  await page.waitForFunction(() => document.querySelector(".doc-editor")?.textContent?.includes("A live plugin"), { timeout: 10_000 });
   await compiled(90_000);
   // The gallery: the Universe catalog and its thumbnails.
   await page.click(".gallery-button");

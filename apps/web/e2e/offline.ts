@@ -56,7 +56,7 @@ try {
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null, { timeout: 60_000 });
   // The IEEE sample caches its Universe package and font-store fonts.
   await page.click(".page-link:not([aria-current])");
-  await page.waitForFunction(() => document.querySelector(".source pre")?.textContent?.includes("#show: ieee.with("), { timeout: 10_000 });
+  await page.waitForFunction(() => document.querySelector(".doc-editor")?.textContent?.includes("A live plugin"), { timeout: 10_000 });
   await compiled(90_000);
   // Opening the gallery caches the catalog.
   await page.click(".gallery-button");
@@ -71,7 +71,7 @@ try {
   await page.waitForSelector(".offline-badge", { timeout: 5_000 });
   await page.waitForFunction(() => document.querySelector(".announcer")?.textContent?.startsWith("Offline."), { timeout: 5_000 });
   await page.reload();
-  await page.waitForFunction(() => document.querySelector(".source pre")?.textContent?.includes("#show: ieee.with("), { timeout: 30_000 });
+  await page.waitForFunction(() => document.querySelector(".doc-editor")?.textContent?.includes("A live plugin"), { timeout: 30_000 });
   await compiled(60_000);
   await page.waitForSelector(".offline-badge", { timeout: 5_000 });
   console.log(`offline reload works (${await page.$eval(".status", (e) => e.textContent)})`);
@@ -107,7 +107,7 @@ try {
   if (last)
     console.error(
       await last
-        .evaluate(() => `svgs: ${document.querySelectorAll(".page svg").length}, pages: ${document.querySelectorAll(".page").length}; status: ${document.querySelector(".status")?.textContent}; source: ${document.querySelector(".source pre")?.textContent?.slice(0, 80)}; body: ${document.body.innerText.slice(0, 200)}`)
+        .evaluate(() => `svgs: ${document.querySelectorAll(".page svg").length}, pages: ${document.querySelectorAll(".page").length}; status: ${document.querySelector(".status")?.textContent}; editor: ${document.querySelector(".doc-editor")?.textContent?.slice(0, 80)}; body: ${document.body.innerText.slice(0, 200)}`)
         .catch(String),
     );
   throw error;

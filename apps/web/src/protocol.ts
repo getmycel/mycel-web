@@ -45,6 +45,12 @@ export interface ShownFile {
 export interface RenderInput {
   doc: BlockDoc;
   shown?: ShownFile;
+  /**
+   * The shown file's Typst as the source editor holds it: compiled as it is
+   * instead of `doc` serialized, so diagnostics and jumps point into that text.
+   * `doc` is then what it parses to (for the template around it).
+   */
+  source?: string;
 }
 
 export type ToWorker =

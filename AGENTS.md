@@ -107,7 +107,7 @@ bun run fixtures                                             # regenerate editor
 (cd packages/editor && bun test && bunx tsc -p .)            # editor schema tests
 bun run build:wasm && bun run fonts                          # WASM engine + runtime fonts + font store
 bun run test                                                 # editor + engine (WASM) tests
-bun run dev   # then, in another terminal: bun run smoke     # web demo + headless smoke test
+bun run dev   # then, in another terminal: bun run smoke     # web demo + headless smoke test (MYCEL_PORT moves both)
 bun run offline                                              # production build + service worker offline test (vite preview :4174)
 (cd apps/web && bun run build && bun e2e/csp.ts)             # the desktop CSP (from tauri.conf.json) against the built app in Chromium
 (cd apps/web && bun run build && bun e2e/embed.ts)           # /embed: framed from another origin, message protocol, _headers CSPs
@@ -136,6 +136,29 @@ accepted yet, see `CONTRIBUTING.md`).
 
 - Remote: `git@github.com:getmycel/mycel.git` (GitHub org `getmycel`).
 - Commit only when asked. Use atomic, logically separated commits.
+
+### Parallel work in worktrees
+
+Several sessions work at once, each in its own worktree under `.claude/worktrees/`.
+
+- **One worktree, one branch, one session.** Name the worktree after its branch. Never
+  `git checkout` or `git switch` inside a worktree: make another worktree for the other branch.
+  Start new work from a fresh `origin/main`. When the branch is merged, `cargo clean` there,
+  then `git worktree remove` it and delete the branch.
+- **Only the branch's owner rewrites its history.** While working, merge `origin/main` into the
+  branch instead of rebasing. Rebase once, just before merging, and push with
+  `--force-with-lease`. A branch someone else rebased is reset onto the remote, not merged.
+- **Shared docs:** in `docs/PROGRESS.md` a branch edits only its own section under "Current
+  status". `docs/DEVLOG.md` gets new dated entries at the end and nothing else. Republish the
+  architecture page from `main`, after the merge.
+- **One heavy build at a time.** The dev machine has 14 GB of memory: two `cargo` or WASM builds
+  at once run it out. Each worktree keeps its own `target/` (a shared one makes builds wait on
+  each other and rebuild on every switch); sccache shares compiled dependencies between them.
+- **Ports:** `bun run dev` uses 5174, which the Tauri shell expects. In a second worktree, set
+  `MYCEL_PORT` (e.g. `MYCEL_PORT=5184 bun run dev`, then `MYCEL_PORT=5184 bun run smoke`). The
+  self-serving e2e scripts have fixed ports (`offline` 4174, `csp` 4175, `embed` 4176), so run
+  each in one worktree at a time.
+- **Merge in small pieces.** Merge a branch once CI passes and it has been tried by hand.
 
 <!-- graft:start -->
 ## Graft — repo context graph

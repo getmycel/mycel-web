@@ -13,7 +13,7 @@ import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import puppeteer, { type Page } from "puppeteer-core";
 
-const url = process.argv[2] ?? "http://localhost:5174/";
+const url = process.argv[2] ?? `http://localhost:${process.env.MYCEL_PORT || 5174}/`;
 const dir = process.argv[3] ?? fileURLToPath(new URL("../../../docs/images", import.meta.url));
 mkdirSync(dir, { recursive: true });
 

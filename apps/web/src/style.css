@@ -12,6 +12,10 @@
 @font-face { font-family: "DejaVu Sans Mono"; font-weight: 700; font-style: normal; font-display: swap; src: url("/fonts/DejaVuSansMono-Bold.ttf") format("truetype"); }
 
 :root {
+  /* Mycel's own light and dark themes, following the system. These are the
+     defaults before any script runs and in /embed; in the app, `useTheme`
+     sets the chosen theme's colours on <html> (the repo's `themes/` files;
+     `themes/mycel/` must keep these values: `test/themes.test.ts`). */
   /* Raw light/dark values, combined below. */
   --bg-light: #f6f5f2;          --bg-dark: #17181b;
   --surface-light: #ffffff;     --surface-dark: #212226;
@@ -62,6 +66,10 @@
     --syntax-num: #ffb070;   --syntax-comment: #9a9aa2; --syntax-punct: #a3a3ab;
     --syntax-op: #ff8cc6;    --syntax-ref: #6cc3a8;    --syntax-var: #f2c86b;
   }
+
+  /* Rendered blocks are ink on transparent: inverted on a dark canvas. */
+  --render-filter: none;
+  @media (prefers-color-scheme: dark) { --render-filter: invert(1) hue-rotate(180deg); }
 
   --target-size: 24px;
   @media (pointer: coarse) { --target-size: 44px; }
@@ -220,6 +228,21 @@
   .editor .tiptap blockquote > * { margin-block: 0.75rem; }
   .editor .tiptap blockquote > :first-child { margin-block-start: 0; }
   .editor .tiptap blockquote > :last-child { margin-block-end: 0; }
+  /* Tables: Typst's default look (a thin stroke on every cell); header cells
+     get a tint so the `table.header(..)` rows show while editing. */
+  .editor .tiptap .tableWrapper { overflow-x: auto; }
+  .editor .tiptap table { border-collapse: collapse; table-layout: fixed; inline-size: 100%; margin: 0; }
+  .editor .tiptap :is(td, th) {
+    border: 1px solid currentColor; padding: 0.3em 0.4em; vertical-align: top; text-align: start;
+    font-weight: inherit; min-inline-size: 2em; position: relative;
+  }
+  .editor .tiptap th { background: rgb(135 131 120 / 0.12); }
+  .editor .tiptap :is(td, th) > p { margin: 0; }
+  .editor .tiptap :is(td, th) > p + p { margin-block-start: 0.5em; }
+  .editor .tiptap .selectedCell::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+  }
   .editor .tiptap code {
     font-family: var(--doc-code-font, "DejaVu Sans Mono"), ui-monospace, monospace; font-size: 0.8em; color: var(--code);
     background: rgb(135 131 120 / 0.15); border-radius: 0.25rem; padding: 0.2rem 0.4rem;
@@ -356,9 +379,7 @@
      each outlined like a sheet, instead of full-width page images. */
   .editor .block-render[data-pages] { display: flex; flex-wrap: wrap; gap: 0.75rem; }
   .editor .block-render[data-pages] > .block-render-crop { inline-size: 9rem; box-shadow: 0 0 0 1px var(--border); }
-  @media (prefers-color-scheme: dark) {
-    .editor .block-render-crop:not([data-opaque]) > img { filter: invert(1) hue-rotate(180deg); }
-  }
+  .editor .block-render-crop:not([data-opaque]) > img { filter: var(--render-filter); }
   .editor .source-display.has-render,
   .editor div[data-source-view="mathBlock"] > .source-display.has-render,
   .editor div[data-source-view="rawTypst"] > .source-display.has-render {
@@ -367,6 +388,28 @@
   .editor .has-render:hover .block-render-crop,
   .editor .ProseMirror-selectednode > .has-render .block-render-crop { outline: 2px solid var(--accent); outline-offset: 2px; }
   .editor .function-call.has-render { display: block; inline-size: 100%; padding: 0.25rem 0; }
+  /* A rendered block reads like the page, so a permanent cue says it is Typst
+     that opens as source: a 2px rule in the margin, 12px before it, and on
+     hover a tag. Inline math keeps no cue: it already reads as math. */
+  .editor div[data-source-view] > .source-display.has-render,
+  .editor .function-call.has-render { position: relative; }
+  .editor div[data-source-view] > .source-display.has-render::before,
+  .editor .function-call.has-render::before {
+    content: ""; position: absolute; inset-block: 0; inset-inline-start: -12px; inline-size: 2px;
+    border-radius: 1px; background: var(--border); margin: 0; opacity: 1;
+  }
+  .editor div[data-source-view] > .source-display.has-render:hover::before,
+  .editor .function-call.has-render:hover::before { background: var(--accent); }
+  .editor div[data-source-view] > .source-display.has-render::after,
+  .editor .function-call.has-render::after {
+    content: "Typst · click to edit"; position: absolute; inset-block-end: calc(100% + 2px); inset-inline-end: 0; z-index: 1;
+    padding: 0.05rem 0.4rem; border: 1px solid var(--border); border-radius: 4px; background: var(--surface);
+    font: 0.7rem/1.4 var(--font-sans, system-ui), sans-serif; font-style: normal; color: var(--muted);
+    pointer-events: none; opacity: 0; transition: opacity 120ms;
+  }
+  .editor div[data-source-view] > .source-display.has-render:is(:hover, :focus-visible)::after,
+  .editor .function-call.has-render:is(:hover, :focus-visible)::after { opacity: 1; }
+  .editor div[data-source-view].is-editing > .source-display.has-render::after { display: none; }
   .editor section[data-function-block]:has(> .function-header .has-render) { border-style: solid; border-color: transparent; padding-inline: 0; }
   /* Source fields (`SourceFieldHost`): a CodeMirror editor here (themed in
      `source/codemirror.ts`), a growing textarea where no host supplies one

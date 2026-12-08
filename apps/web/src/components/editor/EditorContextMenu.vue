@@ -3,10 +3,20 @@
  * The document's context menu (right-click, Shift+F10 or the Menu key):
  * clipboard, a block below the one clicked (through the block menu), turn
  * the block into another kind, text formatting for a selection, duplicate
- * and delete. "Turn into…" and "Format…" swap the list in place. Shift+right-click,
+ * and delete; in a table, its rows, columns and header. "Turn into…", "Format…"
+ * and "Table…" swap the list in place. Shift+right-click,
  * a touch long-press and right-clicks in source editors keep the browser's menu.
  */
-import { blockAt, deleteBlock, duplicateBlock, insertBlockBelow } from "@mycel/editor";
+import {
+  type TableCommand,
+  blockAt,
+  deleteBlock,
+  duplicateBlock,
+  hasHeaderRow,
+  inTable,
+  insertBlockBelow,
+  tableCommands,
+} from "@mycel/editor";
 import type { Editor } from "@tiptap/vue-3";
 import type { Node as PmNode } from "@tiptap/pm/model";
 import { NodeSelection, type Selection, TextSelection } from "@tiptap/pm/state";
@@ -19,7 +29,7 @@ const props = defineProps<{ editor: Editor | undefined }>();
 const bubble = inject(FormatBubbleKey, undefined);
 
 const menu = useTemplateRef<InstanceType<typeof ActionMenu>>("menu");
-type View = "main" | "turn" | "format";
+type View = "main" | "turn" | "format" | "table";
 const view = ref<View>("main");
 /** Document position the menu acts on, and where it was opened. */
 let pos = 0;
@@ -53,6 +63,19 @@ const items = computed<MenuItem[]>(() => {
       { id: "turn:code", label: "Code block", current: active("codeBlock") },
     ];
   }
+  if (view.value === "table") {
+    return [
+      { id: "back", label: "‹ Back" },
+      { id: "table:addRowBefore", label: "Insert row above", separatorBefore: true },
+      { id: "table:addRowAfter", label: "Insert row below" },
+      { id: "table:addColumnBefore", label: "Insert column left" },
+      { id: "table:addColumnAfter", label: "Insert column right" },
+      { id: "table:toggleHeaderRow", label: "Header row", current: hasHeaderRow(editor.state), separatorBefore: true },
+      { id: "table:deleteRow", label: "Delete row", separatorBefore: true },
+      { id: "table:deleteColumn", label: "Delete column" },
+      { id: "table:deleteTable", label: "Delete table", danger: true },
+    ];
+  }
   if (view.value === "format") {
     return [
       { id: "back", label: "‹ Back" },
@@ -74,6 +97,8 @@ const items = computed<MenuItem[]>(() => {
   const { selection } = editor.state;
   const block = blockAt(editor.state.doc, pos);
   const text = editor.state.doc.resolve(Math.min(pos, editor.state.doc.content.size)).parent.isTextblock;
+  // A cell holds paragraphs only, so its text can't turn into another block.
+  const table = inTable(editor.state);
   return [
     ...(selection.empty
       ? []
@@ -90,8 +115,9 @@ const items = computed<MenuItem[]>(() => {
         ]
       : []),
     ...(selection.empty || !text ? [] : [{ id: "format", label: "Format…", separatorBefore: true }]),
-    { id: "insert", label: "Insert block below…", separatorBefore: selection.empty || !text },
-    ...(text ? [{ id: "turn", label: "Turn into…" }] : []),
+    ...(table ? [{ id: "table", label: "Table…", separatorBefore: true }] : []),
+    { id: "insert", label: "Insert block below…", separatorBefore: !table && (selection.empty || !text) },
+    ...(text && !table ? [{ id: "turn", label: "Turn into…" }] : []),
     ...(block ? [{ id: "duplicate", label: "Duplicate block" }] : []),
     ...(block ? [{ id: "delete", label: "Delete block", danger: true }] : []),
   ];
@@ -239,12 +265,17 @@ function onSelect(id: string) {
   const editor = props.editor;
   if (!editor) return;
   if (id === "back") return void reopen("main");
-  if (id === "turn" || id === "format") return void reopen(id);
+  if (id === "turn" || id === "format" || id === "table") return void reopen(id);
   // Android drops the text selection when its bar closes: act on the one the menu was opened for.
   if (saved && editor.state.doc === savedDoc && !editor.state.selection.eq(saved)) {
     editor.view.dispatch(editor.state.tr.setSelection(saved));
   }
   if (id.startsWith("turn:")) return turnInto(editor, id.slice(5));
+  if (id.startsWith("table:")) {
+    tableCommands[id.slice(6) as TableCommand](editor.state, editor.view.dispatch);
+    editor.view.focus();
+    return;
+  }
   if (id.startsWith("mark:")) {
     editor.chain().focus().toggleMark(id.slice(5)).run();
     return;

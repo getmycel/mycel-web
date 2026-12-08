@@ -1,11 +1,13 @@
 <script setup lang="ts">
-/** Generated preview pages, diagnostics, zoom and the mapping between clicks and points. */
+/**
+ * Generated preview pages, diagnostics, zoom (its controls are in the pane's
+ * preview strip) and the mapping between clicks and points.
+ */
 import type { LocatedDiagnostic, PagePoint } from "@mycel/engine";
 import { computed, onBeforeUnmount, shallowRef, useTemplateRef, watch } from "vue";
 import type { PreviewPage } from "../../composables/useEngineClient";
 import { PX_PER_PT, usePreviewZoom } from "../../composables/usePreviewZoom";
 import { useNearViewport } from "../../composables/useNearViewport";
-import ZoomBar from "../ui/ZoomBar.vue";
 
 const props = defineProps<{
   pages: readonly PreviewPage[];
@@ -140,7 +142,21 @@ function markerStyle(size: { width: number; height: number }) {
   return { left: `${(m.x / size.width) * 100}%`, top: `${(m.y / size.height) * 100}%` };
 }
 
-defineExpose({ scrollToPosition, showPoint });
+/**
+ * Scroll so `point` sits `offset` pixels below the pane's top: the editor's
+ * scroll position carried over (`usePreviewJump`'s scroll follow).
+ */
+function alignPoint(point: PagePoint, offset: number, behavior: ScrollBehavior) {
+  const el = pane.value;
+  const target = scrollPoint(point.page, point.x, point.y);
+  if (!el || !target) return;
+  const top = Math.max(0, target.top - offset);
+  // Small differences stay put, so the preview doesn't twitch while the editor settles.
+  if (Math.abs(top - el.scrollTop) < 4) return;
+  el.scrollTo({ top, behavior });
+}
+
+defineExpose({ scrollToPosition, showPoint, alignPoint, zoom });
 </script>
 
 <template>
@@ -153,9 +169,8 @@ defineExpose({ scrollToPosition, showPoint });
     aria-label="Preview"
     @click="onPreviewClick"
   >
-    <!-- Pinned with the zoom bar, so a failed compile stays in sight while scrolling. -->
-    <div class="pointer-events-none sticky top-0 z-10 flex flex-col gap-2 self-stretch">
-      <ZoomBar v-if="props.pages.length" class="pointer-events-auto" :zoom="zoom" label="Preview zoom" />
+    <!-- Pinned, so a failed compile stays in sight while scrolling. -->
+    <div v-if="props.errors.length" class="pointer-events-none sticky top-0 z-10 flex flex-col gap-2 self-stretch">
       <div
         v-if="props.errors.length"
         class="preview-errors pointer-events-auto max-h-[40vh] overflow-auto rounded-md border border-danger bg-surface px-3 py-2 text-sm text-danger shadow-sm"
@@ -182,7 +197,7 @@ defineExpose({ scrollToPosition, showPoint });
       v-for="(page, i) in shown"
       :key="page.id"
       :data-index="i"
-      class="page relative flex-none bg-white text-black shadow-[0_1px_4px_rgb(0_0_0_/_0.25)] [color-scheme:only_light] [&_svg]:block [&_svg]:h-auto [&_svg]:w-full"
+      class="page relative flex-none bg-white text-black shadow-[0_1px_4px_rgb(0_0_0_/_0.25)] [color-scheme:only_light] [&_svg]:block [&_svg]:h-auto [&_svg]:w-full after:pointer-events-none after:absolute after:inset-0 after:bg-[rgb(0_0_0_/_var(--preview-dim,0))] after:content-['']"
       :class="zoom.zoom.value === null ? 'w-full max-w-[720px]' : ''"
       :style="pageStyle(page.size)"
     >

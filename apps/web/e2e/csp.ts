@@ -63,7 +63,7 @@ try {
   await compiled(90_000);
   // The IEEE sample: a Universe package, font-store fonts and a GitHub request.
   await page.click(".page-link:not([aria-current])");
-  await page.waitForFunction(() => document.querySelector(".source pre")?.textContent?.includes("#show: ieee.with("), { timeout: 10_000 });
+  await page.waitForFunction(() => document.querySelector(".doc-editor")?.textContent?.includes("A live plugin"), { timeout: 10_000 });
   await compiled(90_000);
   // The gallery: the Universe catalog and its thumbnails.
   await page.click(".gallery-button");
@@ -71,7 +71,7 @@ try {
   await page.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>(".gallery-card img")].some((img) => img.complete && img.naturalWidth > 0), { timeout: 30_000 });
   await page.keyboard.press("Escape");
   // The source editor: CodeMirror injects its styles at runtime; highlighting comes from the engine.
-  await page.click(".source-toggle");
+  await page.click(".source-switch [data-value=typst]");
   await page.waitForFunction(
     () => {
       const editor = document.querySelector(".cm-editor");
@@ -79,7 +79,7 @@ try {
     },
     { timeout: 10_000 },
   );
-  await page.click(".source-toggle");
+  await page.click(".source-switch [data-value=blocks]");
 
   if (violations.length) throw new Error(`CSP violations:\n${violations.join("\n")}`);
   console.log(`csp test passed (${csp.length} chars of policy, no violations)`);

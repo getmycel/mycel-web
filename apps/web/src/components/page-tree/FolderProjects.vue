@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * A local folder in the sidebar: the Typst projects found in it, one row
- * per document (chapters live in the page's files rail). The files on disk
+ * per document (chapters live in the page's document rail). The files on disk
  * are the truth; a project opens as a working copy saved back to them.
  */
 import { computed, ref, useTemplateRef } from "vue";

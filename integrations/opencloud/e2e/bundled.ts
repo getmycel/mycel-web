@@ -275,7 +275,25 @@ try {
     check(bundleCompiled && !/not found/i.test(text), ".mycel: it compiles with the file and package it carries");
     // The files rail marks files the compile didn't read; every file here is read.
     check(!/Not used/.test(text), `.mycel: no file reads "Not used" (its package files count as used)`);
-    const rail = await bundle.frame.$$eval(".files-rail [data-rail-item]", (rows) =>
+    // Beside the frame's narrow editor side the document rail starts folded: its strip opens it at Files.
+    // Unfolded, it opens on Contents when the page has headings, and the files are in its other tab.
+    // The rail and its fold settle after the compile (the fold follows a ResizeObserver), so keep
+    // opening it until the files show instead of checking once.
+    await bundle.frame
+      .waitForFunction(
+        () => {
+          if (document.querySelector(".files-list [data-rail-item]")) return true;
+          document
+            .querySelector<HTMLElement>(
+              ".document-rail .rail-open-files, .document-rail .rail-tab-files[aria-selected=false]",
+            )
+            ?.click();
+          return false;
+        },
+        { timeout: 10_000, polling: 200 },
+      )
+      .catch(() => undefined);
+    const rail = await bundle.frame.$$eval(".files-list [data-rail-item]", (rows) =>
       rows.map((row) => row.textContent?.replace(/\s+/g, " ").trim() ?? ""),
     );
     check(

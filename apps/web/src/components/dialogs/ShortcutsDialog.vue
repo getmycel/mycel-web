@@ -73,6 +73,7 @@ const groups: { title: string; items: Shortcut[] }[] = [
   {
     title: "App",
     items: [
+      { keys: [mod, "P"], action: "Find a command or page" },
       { keys: [mod, alt, "B"], action: "Show or hide the sidebar" },
       { keys: [mod, "\\"], action: "Split the editor; again focuses the other pane" },
       { keys: [mod, alt, "P"], action: "Show the caret's place in the preview" },
@@ -80,6 +81,7 @@ const groups: { title: string; items: Shortcut[] }[] = [
       { keys: [mod, "+"], action: `Zoom the editor or preview in (the one with focus, or ${mod} + wheel over it)` },
       { keys: [mod, "−"], action: "Zoom it out" },
       { keys: [mod, "0"], action: "Editor back to 100%; preview fits its pane" },
+      { keys: [mod, ","], action: "Settings (theme)" },
       { keys: [mod, "/"], action: "This list" },
     ],
   },

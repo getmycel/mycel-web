@@ -666,7 +666,7 @@ export function createEngineHost(
       if (message.type === "cursor") {
         const offset = cursorOffset(shownSpans, shownSource, message.path, message.text);
         const points = offset === undefined ? [] : await engine.jumpFromCursor(shownFile, offset);
-        post({ type: "cursorJumped", points, reveal: message.reveal });
+        post({ type: "cursorJumped", points, reveal: message.reveal, align: message.align });
         return;
       }
       latest = message.seq;

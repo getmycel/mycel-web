@@ -31,6 +31,9 @@ Mycel runs in the browser (Typst compiled to WebAssembly, in a Web Worker), as a
   that carries the page, its files and every package it uses, so it compiles offline.
 - **Desktop:** open and save `.typ` and `.mycel` files, which reload when they change on disk;
   system fonts; native menus.
+- **Themes.** Mycel Light and Dark plus the four Catppuccin flavours, chosen in Settings
+  (Ctrl/⌘+,) or following the system. A theme is one JSON file in [`themes/`](themes/README.md),
+  and every colour drawn as text is checked for 4.5:1 contrast.
 - **Works offline.** Pages live in IndexedDB (browser) or SQLite (desktop) as Yjs documents, so
   sync can attach to the same data later.
 
@@ -40,8 +43,11 @@ Mycel runs in the browser (Typst compiled to WebAssembly, in a Web Worker), as a
     <td><img src="docs/images/split-dark.png" alt="Dark mode"></td>
   </tr>
   <tr>
+    <td><img src="docs/images/split-catppuccin.png" alt="The Catppuccin Mocha theme"></td>
+    <td align="center" rowspan="2"><img src="docs/images/mobile.png" alt="The phone layout" width="260"></td>
+  </tr>
+  <tr>
     <td><img src="docs/images/gallery.png" alt="Starting a page from a Typst Universe template"></td>
-    <td align="center"><img src="docs/images/mobile.png" alt="The phone layout" width="260"></td>
   </tr>
 </table>
 

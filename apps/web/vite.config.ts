@@ -120,6 +120,26 @@ const serviceWorker = (): Plugin => {
 };
 
 /**
+ * The repo's `themes/` (`src/themes.ts` bundles them with `import.meta.glob`)
+ * is outside the app, so the dev server doesn't watch it on its own. Watched,
+ * an added or removed file re-runs the glob, and any change reloads the page.
+ */
+const watchThemes = (): Plugin => ({
+  name: "mycel-watch-themes",
+  apply: "serve",
+  configureServer(server) {
+    const root = fileURLToPath(new URL("../../themes/", import.meta.url));
+    server.watcher.add(root);
+    server.watcher.on("all", (_event, path) => {
+      if (!path.startsWith(root) || !path.endsWith(".json")) return;
+      const themes = server.moduleGraph.getModulesByFile(fileURLToPath(new URL("./src/themes.ts", import.meta.url)));
+      for (const module of themes ?? []) server.moduleGraph.invalidateModule(module);
+      server.ws.send({ type: "full-reload" });
+    });
+  },
+});
+
+/**
  * `--mode embed`: only `embed.html`, relocatable (relative base, `src/app-url.ts`)
  * and without the service worker, into `dist-embed/`. The OpenCloud app ships
  * it in its own folder (`integrations/opencloud`), so no Mycel host is needed.
@@ -137,7 +157,7 @@ export default defineConfig(({ mode }) => {
       vue({ template: { compilerOptions: { isCustomElement: (tag) => tag === "search" } } }),
       tailwindcss(),
       pluginCatalogFiles(),
-      ...(embed ? [] : [benchSink(), serviceWorker()]),
+      ...(embed ? [] : [benchSink(), serviceWorker(), watchThemes()]),
     ],
     worker: { format: "es" },
     // `embed.html`: the same app for hosts that frame it (`src/embed.ts`); served

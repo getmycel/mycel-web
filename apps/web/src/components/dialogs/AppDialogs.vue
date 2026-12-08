@@ -10,6 +10,7 @@ import ConfirmDialog, { type Choice } from "../ui/ConfirmDialog.vue";
 import type { ImportEntry } from "../../utils/projectFiles";
 import LibraryDialog, { type LibraryTab } from "./LibraryDialog.vue";
 import ShortcutsDialog from "./ShortcutsDialog.vue";
+import SettingsDialog from "./settings/SettingsDialog.vue";
 import ExportDialog, { type ExportFormat } from "./ExportDialog.vue";
 import StarterDialog from "./StarterDialog.vue";
 import type { TemplateChoice } from "@mycel/engine";
@@ -48,6 +49,7 @@ const optionsDialog = useTemplateRef<InstanceType<typeof TemplateOptions>>("opti
 const deleteDialog = useTemplateRef<InstanceType<typeof ConfirmDialog>>("deleteDialog");
 const askDialog = useTemplateRef<InstanceType<typeof ConfirmDialog>>("askDialog");
 const shortcutsDialog = useTemplateRef<InstanceType<typeof ShortcutsDialog>>("shortcutsDialog");
+const settingsDialog = useTemplateRef<InstanceType<typeof SettingsDialog>>("settingsDialog");
 const exportDialog = useTemplateRef<InstanceType<typeof ExportDialog>>("exportDialog");
 const starterDialog = useTemplateRef<InstanceType<typeof StarterDialog>>("starterDialog");
 
@@ -119,6 +121,10 @@ function openShortcuts() {
   shortcutsDialog.value?.open();
 }
 
+function openSettings() {
+  settingsDialog.value?.open();
+}
+
 /** The Library on `tab`, or on the tab used last. */
 function openLibrary(tab?: LibraryTab) {
   void libraryDialog.value?.open(tab);
@@ -132,7 +138,7 @@ function openPlugins() {
   openLibrary("plugins");
 }
 
-defineExpose({ chooseStarter, openGallery, openOptions, openExport, openShortcuts, openLibrary, openFonts, openPlugins, confirmDelete, confirm, choose });
+defineExpose({ chooseStarter, openGallery, openOptions, openExport, openShortcuts, openSettings, openLibrary, openFonts, openPlugins, confirmDelete, confirm, choose });
 </script>
 
 <template>
@@ -188,6 +194,7 @@ defineExpose({ chooseStarter, openGallery, openOptions, openExport, openShortcut
     @remove-font="(key) => emit('removeFont', key)"
   />
   <ShortcutsDialog ref="shortcutsDialog" />
+  <SettingsDialog ref="settingsDialog" />
   <ExportDialog ref="exportDialog" @export="(format) => emit('export', format)" />
   <StarterDialog ref="starterDialog" />
 </template>

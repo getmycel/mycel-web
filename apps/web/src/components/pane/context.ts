@@ -39,7 +39,7 @@ export interface PaneHandle {
   autoTitle(): string | undefined;
   /** Which of the page's files the pane shows, and the page's main document whatever it is. */
   shown: ShownFile;
-  /** Show the files rail and focus it (the page menu's "Files…"); a page without files offers to add some. */
+  /** Show the document rail's Files tab and focus it (the page menu's "Files…"); a page without files offers to add some. */
   revealFiles(): Promise<void>;
   /** Show the last compile's first error: its block in the editor, or its message. */
   revealErrors(): void;

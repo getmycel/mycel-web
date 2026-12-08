@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * A draggable edge that sets the size of the column before it (the
- * sidebar, the files rail, the editor's share of a split pane). It sits on
+ * sidebar, the document rail, the editor's share of a split pane). It sits on
  * its positioned parent's end edge. It is a focusable separator: arrow keys
  * move it (Shift for bigger steps), Home/End go to the limits, and Enter or
  * a double click restores the default.

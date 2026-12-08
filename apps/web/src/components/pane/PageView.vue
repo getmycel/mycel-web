@@ -8,6 +8,7 @@
  */
 import {
   type LinkablePage,
+  type OutlineEntry,
   type ReferenceTarget,
   bibliographyFiles,
   headingNumber,
@@ -33,7 +34,8 @@ import { useDocumentSession } from "../../composables/useDocumentSession";
 import { useEditorSession } from "../../composables/useEditorSession";
 import { type RenderedMessage, useEngineClient } from "../../composables/useEngineClient";
 import { useEditorWidth } from "../../composables/useEditorWidth";
-import { useFilesRailPreference } from "../../composables/useFilesRailPreference";
+import { usePreviewFollow } from "../../composables/usePreviewFollow";
+import { useRailFolded } from "../../composables/useRailFolded";
 import { FormatBubbleKey, useFormatBubble } from "../../composables/useFormatBubble";
 import { layoutKind } from "../../composables/useLayoutKind";
 import { usePageFiles } from "../../composables/usePageFiles";
@@ -60,8 +62,10 @@ import PreviewPane from "../preview/PreviewPane.vue";
 import Icon from "../ui/Icon.vue";
 import AssetFileView from "./AssetFileView.vue";
 import ChapterEditor from "./ChapterEditor.vue";
-import FilesRail from "./FilesRail.vue";
+import DocumentRail from "./DocumentRail.vue";
+import SourceSwitch from "./SourceSwitch.vue";
 import ResizeHandle from "../ui/ResizeHandle.vue";
+import ZoomBar from "../ui/ZoomBar.vue";
 import { useStoredWidth } from "../../composables/useStoredWidth";
 import SourceFileView from "./SourceFileView.vue";
 import { type PaneSource, WorkspaceContextKey } from "./context";
@@ -263,7 +267,6 @@ const documents = useDocumentSession({
   render,
   notify,
 });
-const preview = usePreviewJump({ mode, editor, send: engine.send, notify, openPage: openLinkedPage });
 const shown = useShownFile({ documents, editor: editorSession, engine, pageFiles, render, notify });
 const sourceMode = useSourceMode({
   editor,
@@ -281,6 +284,19 @@ const sourceShown = computed(
   () => sourceMode.open.value && (shown.kind.value === "main" || shown.kind.value === "blocks") && !shown.whole.value,
 );
 source = sourceMode;
+
+const paneBody = useTemplateRef<HTMLElement>("paneBody");
+const followScroll = usePreviewFollow();
+const preview = usePreviewJump({
+  mode,
+  editor,
+  send: engine.send,
+  notify,
+  openPage: openLinkedPage,
+  root: paneBody,
+  followScroll,
+  blocksShown: () => !sourceShown.value && (shown.kind.value === "main" || shown.kind.value === "blocks"),
+});
 /**
  * Source mode as the header sees it: on only while the source editor shows,
  * and turning it on leaves the whole-document stack or a text file for the
@@ -294,21 +310,62 @@ const paneSource: PaneSource = {
     await sourceMode.setOpen(on);
   },
 };
+/** The editor strip's `Blocks | Typst` switch. */
+const sourceSwitch = computed({
+  get: () => sourceShown.value,
+  set: (on: boolean) => void paneSource.setOpen(on),
+});
+
+// ---- The strips above the editor and the preview ------------------------------
+
+const editorPane = useTemplateRef<InstanceType<typeof EditorPane>>("editorPane");
+/** The editor's zoom, while the block editor shows (the source editor and files have none). */
+const editorZoom = computed(() => (sourceShown.value ? undefined : editorPane.value?.zoom));
+const previewZoom = computed(() => preview.pane.value?.zoom);
 
 // ---- Split: the editor's share of the pane -----------------------------------
 
 /** In tenths of a percent, so dragging moves smoothly; the preview takes the rest. */
 const editorShare = useStoredWidth("mycel:split-share", 500, 200, 800);
-const paneBody = useTemplateRef<HTMLElement>("paneBody");
 const unitsPerPixel = () => 1000 / Math.max(1, paneBody.value?.clientWidth ?? 1000);
 const shareText = (value: number) => `Editor ${Math.round(value / 10)}% of the pane`;
 
-// ---- The files rail -----------------------------------------------------------
+// ---- The document rail (contents and files) ------------------------------------
 
 /** Phones have no room beside the editor: the rail sits above it, folded until opened. */
 const railOnTop = layoutKind() === "mobile";
-const railFolded = useFilesRailPreference(railOnTop);
-const rail = useTemplateRef<InstanceType<typeof FilesRail>>("rail");
+const railFolded = useRailFolded(railOnTop);
+const rail = useTemplateRef<InstanceType<typeof DocumentRail>>("rail");
+
+/**
+ * Beside an editor side narrower than this (two panes, a narrow window) the
+ * rail is shown folded, so the text keeps room; the remembered choice is left
+ * alone, and opening it there opens it only until the side is wide again.
+ */
+const NARROW_SIDE_PX = 520;
+const editorSide = useTemplateRef<HTMLElement>("editorSide");
+const narrowSide = shallowRef(false);
+const openWhileNarrow = shallowRef(false);
+watch(editorSide, (el, _old, onCleanup) => {
+  if (!el || railOnTop) return;
+  const observer = new ResizeObserver(() => {
+    // A hidden side (preview-only) measures 0: keep what it was.
+    if (!el.clientWidth) return;
+    const narrow = el.clientWidth < NARROW_SIDE_PX;
+    if (!narrow) openWhileNarrow.value = false;
+    narrowSide.value = narrow;
+  });
+  observer.observe(el);
+  onCleanup(() => observer.disconnect());
+});
+/** The rail's fold as shown: the remembered one, or folded beside a narrow side. */
+const railShownFolded = computed({
+  get: () => railFolded.value || (narrowSide.value && !openWhileNarrow.value),
+  set: (folded: boolean) => {
+    if (narrowSide.value) openWhileNarrow.value = !folded;
+    else railFolded.value = folded;
+  },
+});
 
 /** The stacked chapters' editors in whole-document mode, by path. */
 const chapterEditors = new Map<string, InstanceType<typeof ChapterEditor>>();
@@ -318,8 +375,25 @@ function chapterRef(path: string, el: unknown) {
 }
 /** Whether the page has chapters to stack (offered on the main document only). */
 const canShowWhole = computed(() => shown.isMain.value && engine.includes.value.length > 0);
-/** A page with no files besides its main document looks as it always did. */
+/** Whether the page has files besides its main document (the rail's Files tab). */
 const hasFiles = computed(() => pageFiles.entries.value.length > 0);
+/** The rail shows when it has a tab: files, or two headings or more. */
+const hasRail = computed(() => hasFiles.value || numberedOutline.value.length >= 2);
+
+/**
+ * A contents entry was chosen: the block editor goes to the heading (back
+ * from the source editor or another file first, since only blocks have headings to go to).
+ */
+async function jumpToHeading(entry: OutlineEntry) {
+  if (sourceShown.value) {
+    await paneSource.setOpen(false);
+    await nextTick();
+  } else if (shown.kind.value === "text" || shown.kind.value === "asset") {
+    await shown.show(null);
+    await nextTick();
+  }
+  editorPane.value?.jump(entry);
+}
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -361,7 +435,7 @@ async function revealFiles() {
   // The rail belongs to the editor side, which a preview-only pane hides.
   if (mode.value === "preview") mode.value = railOnTop ? "edit" : "split";
   await nextTick();
-  await rail.value?.focus();
+  await rail.value?.focus("files");
 }
 
 // ---- Links between pages ----------------------------------------------------
@@ -699,30 +773,40 @@ const title = computed(() => page.value?.title || "Untitled");
           :value-text="shareText"
         />
       </div>
-      <!-- The editor's side of the pane: the files rail and the shown file (hidden in preview-only mode). -->
+      <!-- The editor's side of the pane: the document rail and the shown file (hidden in preview-only mode). -->
       <div
         v-show="mode !== 'preview'"
+        ref="editorSide"
         class="editor-side grid min-h-0 min-w-0"
-        :class="hasFiles ? (railOnTop ? 'grid-rows-[auto_minmax(0,1fr)]' : 'grid-cols-[auto_minmax(0,1fr)]') : 'grid-cols-1'"
+        :class="hasRail ? (railOnTop ? 'grid-rows-[auto_minmax(0,1fr)]' : 'grid-cols-[auto_minmax(0,1fr)]') : 'grid-cols-1'"
       >
-        <FilesRail
-          v-if="hasFiles"
+        <DocumentRail
+          v-if="hasRail"
           ref="rail"
-          v-model:folded="railFolded"
+          v-model:folded="railShownFolded"
+          :outline="numberedOutline"
+          :active="editorPane?.active ?? null"
           :entries="pageFiles.entries.value"
           :includes="engine.includes.value"
           :used="engine.filesRead.value"
           :current="shown.path.value"
           :top="railOnTop"
           :read="pageFiles.read"
+          @jump="jumpToHeading"
           @show="(path) => shown.show(path)"
           @add="addFiles"
           @remove="removeFiles"
         />
         <div
           class="editor-column grid min-h-0 min-w-0"
-          :class="shown.kind.value === 'blocks' || canShowWhole ? 'grid-rows-[auto_minmax(0,1fr)]' : 'grid-rows-[minmax(0,1fr)]'"
+          :class="shown.kind.value === 'blocks' || canShowWhole ? 'grid-rows-[auto_auto_minmax(0,1fr)]' : 'grid-rows-[auto_minmax(0,1fr)]'"
         >
+          <!-- The editor strip: how the document is edited, and the editor's zoom. -->
+          <div class="editor-strip flex min-h-7 min-w-0 items-center gap-2 border-b border-e border-line bg-surface ps-2 pe-1">
+            <SourceSwitch v-model="sourceSwitch" />
+            <span class="flex-1" />
+            <ZoomBar v-if="editorZoom" :zoom="editorZoom" label="Editor zoom" />
+          </div>
           <div
             v-if="canShowWhole"
             class="whole-bar flex min-h-target min-w-0 items-center gap-2 border-b border-e border-line bg-surface ps-3 pe-1 text-sm"
@@ -781,6 +865,7 @@ const title = computed(() => page.value?.title || "Untitled");
           />
           <!-- Kept while the source editor shows: source edits land in its document. -->
           <EditorPane
+            ref="editorPane"
             v-if="!(shown.kind.value === 'text' && shown.text.value && shown.path.value) && !(shown.kind.value === 'asset' && shown.path.value)"
             v-show="!sourceShown"
             :class="{ 'opacity-0': !revealed }"
@@ -820,15 +905,32 @@ const title = computed(() => page.value?.title || "Untitled");
         </div>
       </div>
 
-      <!-- Clicking a page jumps to its block; keyboard users have the editor itself. -->
-      <PreviewPane
-        ref="previewPane"
-        :pages="engine.pages.value"
-        :errors="previewErrors"
-        :visible="mode !== 'edit'"
-        @jump="preview.jump"
-        @reveal="preview.reveal"
-      />
+      <!-- The preview's side: its strip (Follow, zoom) above the pages. -->
+      <div v-show="mode !== 'edit'" class="preview-side grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)]">
+        <div class="preview-strip flex min-h-7 min-w-0 items-center gap-2 border-b border-line bg-surface ps-2 pe-1">
+          <button
+            v-if="mode === 'split'"
+            type="button"
+            class="follow-toggle flex min-h-target cursor-pointer items-center gap-1.5 rounded border-0 bg-transparent px-2 text-xs text-muted [font-family:inherit] hover:text-ink aria-pressed:bg-ink/12 aria-pressed:font-medium aria-pressed:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+            :aria-pressed="followScroll"
+            :title="followScroll ? 'The preview follows the editor’s scrolling; click to stop' : 'Make the preview follow the editor’s scrolling'"
+            @click="followScroll = !followScroll"
+          >
+            Follow
+          </button>
+          <span class="flex-1" />
+          <ZoomBar v-if="previewZoom && engine.pages.value.length" :zoom="previewZoom" label="Preview zoom" />
+        </div>
+        <!-- Clicking a page jumps to its block; keyboard users have the editor itself. -->
+        <PreviewPane
+          ref="previewPane"
+          :pages="engine.pages.value"
+          :errors="previewErrors"
+          :visible="mode !== 'edit'"
+          @jump="preview.jump"
+          @reveal="preview.reveal"
+        />
+      </div>
     </div>
 
     <!-- Outside the panes: their `contain: strict` would clip a fixed popup. -->

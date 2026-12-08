@@ -4,7 +4,7 @@
  * (title, author, abstract, …) as fields, under a line naming the template. Templates build their title page,
  * abstract and table of contents from these, so without this they only show
  * in the preview. Other template parameters stay in the Template options
- * dialog; the headings' contents list is the editor's `ContentsPanel`.
+ * dialog; the headings' contents list is the document rail's Contents tab.
  */
 import {
   type TemplateAttr,

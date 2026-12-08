@@ -53,6 +53,14 @@ export interface RenderInput {
   source?: string;
 }
 
+/** A "cursor" lookup for the editor's scroll position: where to put the point, and which request it answers. */
+export interface CursorAlign {
+  /** Pixels below the preview's top, as far as the point is below the editor's. */
+  offset: number;
+  /** Increases with each lookup, so an answer to an older one is dropped. */
+  seq: number;
+}
+
 export type ToWorker =
   | { type: "import"; source: string }
   /** Import pasted Typst source into blocks (answered with "parsed"; no page is made). */
@@ -82,9 +90,11 @@ export type ToWorker =
   /**
    * Find the editor's caret in the preview (answered with "cursorJumped"):
    * `path` is the block it is in, down to its textblock, and `text` that
-   * textblock's text before it. `reveal` is echoed back.
+   * textblock's text before it. `reveal` is echoed back, and so is `align`:
+   * set when the point is the editor's scroll position (the block at its top)
+   * rather than the caret, so the host lines the preview up with it.
    */
-  | { type: "cursor"; path: number[]; text: string; reveal: boolean }
+  | { type: "cursor"; path: number[]; text: string; reveal: boolean; align?: CursorAlign }
   /** List the functions a package exports (the template's). */
   | { type: "functions"; spec: string }
   /** Export the last successful compile as PDF. */
@@ -224,7 +234,7 @@ export type FromWorker =
       body: TextStyle | null;
     }
   /** Where the caret of a "cursor" message is in the preview; empty when it isn't shown. */
-  | { type: "cursorJumped"; points: PagePoint[]; reveal: boolean }
+  | { type: "cursorJumped"; points: PagePoint[]; reveal: boolean; align?: CursorAlign }
   | { type: "functions"; spec: string; functions: FunctionInfo[] }
   /**
    * Universe's templates; empty when the index couldn't be loaded.

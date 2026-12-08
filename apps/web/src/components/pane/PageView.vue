@@ -39,6 +39,7 @@ import { layoutKind } from "../../composables/useLayoutKind";
 import { usePageFiles } from "../../composables/usePageFiles";
 import { usePreviewJump } from "../../composables/usePreviewJump";
 import { useShownFile } from "../../composables/useShownFile";
+import { type SourceMode, useSourceMode } from "../../composables/useSourceMode";
 import { useTemplateState } from "../../composables/useTemplateState";
 import { defaultTemplateEditorStyle } from "../../default-template";
 import { loadDocumentFonts } from "../../document-fonts";
@@ -53,6 +54,7 @@ import FrontMatter from "../editor/FrontMatter.vue";
 import PageBacklinks from "../editor/PageBacklinks.vue";
 import ImagePicker from "../editor/ImagePicker.vue";
 import SourceDialog from "../editor/SourceDialog.vue";
+import SourceEditor from "../editor/SourceEditor.vue";
 import SlashMenu from "../editor/SlashMenu.vue";
 import PreviewPane from "../preview/PreviewPane.vue";
 import Icon from "../ui/Icon.vue";
@@ -62,7 +64,7 @@ import FilesRail from "./FilesRail.vue";
 import ResizeHandle from "../ui/ResizeHandle.vue";
 import { useStoredWidth } from "../../composables/useStoredWidth";
 import SourceFileView from "./SourceFileView.vue";
-import { WorkspaceContextKey } from "./context";
+import { type PaneSource, WorkspaceContextKey } from "./context";
 
 const props = defineProps<{
   /** The pane's stable key in the layout. */
@@ -89,6 +91,9 @@ const engine = useEngineClient();
 const library = context.library.connect(engine.send);
 const pluginConnection = context.plugins.connect(engine.send);
 
+/** The shown document as Typst source; set once the editor and shown file exist. */
+let source: SourceMode | undefined;
+
 /** With no preview shown (edit mode), the full compile waits for a pause in typing. */
 const IDLE_RENDER_MS = 1_500;
 
@@ -100,8 +105,10 @@ const IDLE_RENDER_MS = 1_500;
  */
 function render(delay?: number) {
   // The editor's document, and with a chapter shown, the main document around it.
-  const getInput = () => shown.renderInput();
-  if (delay === undefined && mode.value === "edit") {
+  // In source mode, the text as typed.
+  const getInput = () => (source && sourceShown.value ? source.renderInput(shown.renderInput()) : shown.renderInput());
+  // The source editor shows no block renders: only the full compile.
+  if (delay === undefined && mode.value === "edit" && !(source && sourceShown.value)) {
     engine.scheduleBlockRenders(getInput);
     engine.scheduleRender(getInput, IDLE_RENDER_MS);
   } else {
@@ -258,6 +265,35 @@ const documents = useDocumentSession({
 });
 const preview = usePreviewJump({ mode, editor, send: engine.send, notify, openPage: openLinkedPage });
 const shown = useShownFile({ documents, editor: editorSession, engine, pageFiles, render, notify });
+const sourceMode = useSourceMode({
+  editor,
+  parse: engine.parse,
+  serialize: engine.serialize,
+  render: () => render(),
+  // Another page, chapter or editor instance shows its own source.
+  shownKey: () => [pageId.value, shown.path.value, editor.value],
+  notify,
+});
+const sourceEditor = useTemplateRef<InstanceType<typeof SourceEditor>>("sourceEditor");
+watch(sourceEditor, (view) => sourceMode.connect(view ?? undefined));
+/** Source mode applies to block documents: the main document or a chapter, not text or asset files. */
+const sourceShown = computed(
+  () => sourceMode.open.value && (shown.kind.value === "main" || shown.kind.value === "blocks") && !shown.whole.value,
+);
+source = sourceMode;
+/**
+ * Source mode as the header sees it: on only while the source editor shows,
+ * and turning it on leaves the whole-document stack or a text file for the
+ * block document it edits.
+ */
+const paneSource: PaneSource = {
+  open: sourceShown,
+  async setOpen(on) {
+    if (on && shown.whole.value) await shown.setWhole(false);
+    else if (on && shown.kind.value !== "main" && shown.kind.value !== "blocks") await shown.show(null);
+    await sourceMode.setOpen(on);
+  },
+};
 
 // ---- Split: the editor's share of the pane -----------------------------------
 
@@ -382,9 +418,18 @@ const numberedOutline = computed(() => {
 const located = shallowRef<LocatedDiagnostic[]>([]);
 const previewErrors = computed(() => located.value.filter((d) => d.diagnostic.severity === "error"));
 
+/** The header's error count was clicked: go to the first error that has a block, or say it. */
+function revealErrors() {
+  const errors = previewErrors.value;
+  const located = errors.find((d) => d.path);
+  if (located?.path) void preview.reveal(located.path);
+  else if (errors[0]) context.notify(errors[0].diagnostic.message);
+}
+
 /** Show the compile's diagnostics on their blocks in the editor. */
 function showDiagnostics(message: RenderedMessage) {
   located.value = locateDiagnostics(message.diagnostics, message.spans, message.shownFile);
+  sourceMode.showDiagnostics(message.diagnostics, message.shownFile, message.pending === 0);
   const ed = editor.value;
   if (!ed) return;
   // While packages or fonts are still arriving, errors may be transient.
@@ -539,6 +584,11 @@ async function onEngineMessage(message: FromWorker) {
       break;
     }
     case "jumped":
+      // In source mode a click in the shown document puts the caret at that character.
+      if (sourceShown.value && message.file === null && message.jump?.type === "file") {
+        sourceEditor.value?.select(sourceMode.textOffset(message.jump.offset));
+        break;
+      }
       // In the whole document a click in a chapter scrolls to it (the main editor follows its own blocks).
       if (shown.whole.value && message.file) {
         chapterEditors.get(message.file)?.focus();
@@ -569,8 +619,10 @@ const unregister = context.register(props.paneKey, {
   autoTitle: editorSession.autoTitle,
   shown,
   revealFiles,
+  revealErrors,
   render,
   startWithTitle: editorSession.startWithTitle,
+  source: paneSource,
 });
 
 onBeforeUnmount(() => {
@@ -716,8 +768,21 @@ const title = computed(() => page.value?.title || "Untitled");
             :resolve="pageFiles.resolve"
             :read="pageFiles.read"
           />
+          <SourceEditor
+            v-else-if="sourceShown"
+            ref="sourceEditor"
+            :key="sourceMode.generation.value"
+            :initial="sourceMode.initial.value"
+            :highlight="(text) => engine.highlight(text, false)"
+            :diagnostics="sourceMode.diagnostics.value"
+            :label="`Typst source of ${shown.path.value ?? 'main.typ'}`"
+            @change="sourceMode.changed"
+            @blur="void sourceMode.flush()"
+          />
+          <!-- Kept while the source editor shows: source edits land in its document. -->
           <EditorPane
-            v-else
+            v-if="!(shown.kind.value === 'text' && shown.text.value && shown.path.value) && !(shown.kind.value === 'asset' && shown.path.value)"
+            v-show="!sourceShown"
             :class="{ 'opacity-0': !revealed }"
             :editor="editor"
             :source="engine.source.value"

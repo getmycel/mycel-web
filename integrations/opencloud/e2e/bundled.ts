@@ -212,6 +212,14 @@ try {
       "a host that lists no documents gets no sidebar toggle",
     );
 
+    // The inline math's source field (CodeMirror) opens and is highlighted inside OpenCloud's CSP.
+    await frame.click('span[data-source-view="mathInline"] .source-display');
+    const highlighted = await frame
+      .waitForSelector('span[data-source-view="mathInline"] .source-field.cm-editor [class*="typ-"]', { timeout: 10_000 })
+      .then(() => true, () => false);
+    check(highlighted, "an inline equation's source opens in a highlighted field");
+    await page.keyboard.press("Escape");
+
     // The `= heading` goes to the host (it names new files after it), and a rename comes back.
     const titles = async () => (await log(page)).filter((m) => m.type === "title").map((m) => m.text);
     check((await titles())[0] === "Notes", `the heading is sent after load (${JSON.stringify(await titles())})`);

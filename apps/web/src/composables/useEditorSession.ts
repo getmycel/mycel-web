@@ -4,11 +4,12 @@
  */
 import {
   BlockDiagnostics,
+  EmptyLineHint,
   DocAttrsSync,
   LinkShortcut,
   TypstPaste,
   TypstCode,
-  SourceHighlight,
+  SourceFieldHost,
   type LinkablePage,
   PageLinks,
   ReferenceMenu,
@@ -44,6 +45,7 @@ import Collaboration from "@tiptap/extension-collaboration";
 import { Editor } from "@tiptap/vue-3";
 import { ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from "vue";
 import { pickFiles } from "../utils/pickFiles";
+import { codeMirrorFields } from "../source/field";
 
 export interface EditorSessionOptions {
   /** DOM id of the pane's block-menu popup (`SlashMenu`'s listbox). */
@@ -183,11 +185,12 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
         DocAttrsSync.configure({ map: target.attrs }),
         RevealHighlight,
         BlockDiagnostics,
+        EmptyLineHint,
         BlockRenders,
         HeadingLookExtension,
         TypstPaste.configure({ parse: options.parseTypst }),
         TypstCode.configure({ parse: options.parseTypst }),
-        SourceHighlight.configure({ highlight: options.highlightTypst }),
+        SourceFieldHost.configure({ create: codeMirrorFields(options.highlightTypst) }),
         LinkShortcut.configure({ onRequest: options.onLinkRequest }),
         References.configure({ onJump: (path) => options.onReferenceJump(path) }),
         Extension.create({

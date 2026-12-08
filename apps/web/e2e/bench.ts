@@ -9,7 +9,7 @@
 import puppeteer from "puppeteer-core";
 
 const blocks = process.argv[2] ?? "5000";
-const url = process.argv[3] ?? "http://localhost:5174/";
+const url = process.argv[3] ?? `http://localhost:${process.env.MYCEL_PORT || 5174}/`;
 const browser = await puppeteer.launch({
   executablePath: process.env.CHROMIUM ?? "/usr/bin/chromium",
   args: ["--no-sandbox"],

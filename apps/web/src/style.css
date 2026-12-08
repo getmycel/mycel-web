@@ -238,6 +238,13 @@
   .editor .tiptap > h1:first-child:has(> br.ProseMirror-trailingBreak:only-child)::before {
     content: "Untitled"; float: inline-start; block-size: 0; color: var(--muted); opacity: 0.6; pointer-events: none;
   }
+  /* The empty line holding the caret (`EmptyLineHint`): how to add blocks
+     and Typst (`/` and `#` open the slash menu at a paragraph's start). */
+  .editor .tiptap.ProseMirror-focused > p.is-empty-line { position: relative; }
+  .editor .tiptap.ProseMirror-focused > p.is-empty-line::before {
+    content: "Type / for blocks, # for Typst functions"; position: absolute; inset-inline-start: 0;
+    color: var(--muted); opacity: 0.6; pointer-events: none; user-select: none; white-space: nowrap;
+  }
   /* Tasks sit where the default template's preview puts them: 0.4em in, 0.5em gap. */
   .editor .tiptap ul[data-type="taskList"] { list-style: none; padding-inline-start: 0.4em; }
   /* Baseline alignment keeps the checkbox on the text's first line, whatever
@@ -265,9 +272,19 @@
     font-size: 0.8rem; color: var(--muted); border-inline-start: 3px solid var(--border);
     border-radius: 0; padding-inline-start: 0.75rem;
   }
-  /* Raw Typst that draws nothing (`rawDisplay`): comments read as a tinted
-     note, imports as a quiet "Uses …" line. Clicking opens the source. */
+  /* Raw Typst that draws nothing (`rawDisplay`): a one-line comment reads as
+     a quiet aside (it prints nothing, so it mustn't outrank the headings it
+     labels), a longer one as a tinted note, imports as a quiet "Uses …" line.
+     Clicking opens the source. */
   .editor div[data-source-view="rawTypst"] > .source-display[data-kind="comment"] {
+    font-family: inherit; font-size: 0.75rem; line-height: 1.4; color: var(--muted);
+    border: 0; padding: 0;
+  }
+  .editor div[data-source-view="rawTypst"] > .source-display[data-kind="comment"]::before {
+    content: "//"; margin-inline-end: 0.5em; font-family: ui-monospace, monospace; opacity: 0.7;
+  }
+  .editor div[data-source-view="rawTypst"]:has(> .source-display[data-kind="comment"]) { margin-block: 0.25rem; }
+  .editor div[data-source-view="rawTypst"] > .source-display[data-kind="note"] {
     font-family: inherit; font-style: italic; font-size: 0.92em; line-height: 1.5; color: var(--text);
     background: color-mix(in srgb, var(--accent) 9%, transparent);
     border-inline-start: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
@@ -285,7 +302,10 @@
      keys keep the key, underlined in the warning colour. */
   .editor span[data-source-view] > .source-display[data-kind^="ref-"] {
     font-family: inherit; font-size: 1em; color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 10%, transparent); padding: 0 0.3em;
+    /* The tint reaches past the text with a shadow, not padding, so no gap
+       opens before the punctuation after it ("(Barney 1991),"). */
+    --ref-tint: color-mix(in srgb, var(--accent) 10%, transparent);
+    background: var(--ref-tint); box-shadow: 0 0 0 0.15em var(--ref-tint); border-radius: 2px; padding: 0;
   }
   .editor span[data-source-view] > .source-display[data-kind="ref-unknown"] {
     color: var(--warn); background: none; text-decoration: underline wavy color-mix(in srgb, var(--warn) 60%, transparent);
@@ -348,53 +368,33 @@
   .editor .ProseMirror-selectednode > .has-render .block-render-crop { outline: 2px solid var(--accent); outline-offset: 2px; }
   .editor .function-call.has-render { display: block; inline-size: 100%; padding: 0.25rem 0; }
   .editor section[data-function-block]:has(> .function-header .has-render) { border-style: solid; border-color: transparent; padding-inline: 0; }
-  /* Auto-growing source editor (field-sizing is a progressive enhancement). */
-  .editor .source-field {
+  /* Source fields (`SourceFieldHost`): a CodeMirror editor here (themed in
+     `source/codemirror.ts`), a growing textarea where no host supplies one
+     (field-sizing is a progressive enhancement). */
+  .editor textarea.source-field {
     field-sizing: content; height: auto; resize: none;
     font: 0.95em/1.4 ui-monospace, monospace; color: inherit; background: var(--surface);
     border: 1px solid var(--accent); border-radius: 4px; padding: 0.2em 0.4em;
   }
-  /* The field is the view's child, or its grandchild inside `.source-editor` when highlighted. */
-  .editor span[data-source-view] > .source-field,
-  .editor span[data-source-view] > .source-editor > .source-field {
-    width: auto; min-inline-size: 6ch; max-inline-size: 100%; vertical-align: baseline;
-  }
-  .editor div[data-source-view] > .source-field,
-  .editor div[data-source-view] > .source-editor > .source-field {
+  .editor span[data-source-view] > .source-field { min-inline-size: 6ch; max-inline-size: 100%; vertical-align: baseline; }
+  .editor span[data-source-view] > textarea.source-field { width: auto; }
+  .editor div[data-source-view] > textarea.source-field {
     display: block; width: 100%; min-block-size: 2lh; max-block-size: 20lh; tab-size: 2;
   }
-  /* Syntax highlighting (`SourceHighlight`): the textarea's text is
-     transparent over a highlighted copy with exactly the same box and text
-     metrics; the textarea scrolls, the copy follows. */
-  .editor .source-editor { position: relative; display: block; }
-  .editor span[data-source-view] > .source-editor { display: inline-block; vertical-align: baseline; max-inline-size: 100%; }
-  /* Both reserve the scrollbar's gutter, so lines wrap at the same width when the field scrolls. */
-  .editor .source-editor > .source-field.is-highlighted {
-    position: relative; z-index: 1; color: transparent; background: transparent; scrollbar-gutter: stable;
-  }
-  /* More specific than `.editor .tiptap pre` (code blocks), whose padding and font would shift the copy. */
-  .editor .source-editor > pre.source-highlight {
-    position: absolute; inset: 0; margin: 0; overflow: hidden; scrollbar-gutter: stable; pointer-events: none;
-    font: 0.95em/1.4 ui-monospace, monospace; tab-size: 2;
-    padding: 0.2em 0.4em; border: 1px solid transparent; border-radius: 4px;
-    background: var(--surface); color: var(--text);
-    white-space: pre-wrap; overflow-wrap: break-word;
-  }
-  .editor .source-editor > pre.source-highlight > code { font: inherit; background: none; padding: 0; border-radius: 0; color: inherit; }
-  .editor .source-highlight .typ-comment { color: var(--syntax-comment); font-style: italic; }
-  .editor .source-highlight :is(.typ-punct, .typ-math-delim, .typ-math-group) { color: var(--syntax-punct); }
-  .editor .source-highlight :is(.typ-escape, .typ-marker, .typ-term, .typ-math-op, .typ-op) { color: var(--syntax-op); }
-  .editor .source-highlight .typ-strong { font-weight: 700; }
-  .editor .source-highlight .typ-emph { font-style: italic; }
-  .editor .source-highlight :is(.typ-link, .typ-label, .typ-ref) { color: var(--syntax-ref); }
-  .editor .source-highlight .typ-raw { color: var(--syntax-str); }
-  .editor .source-highlight .typ-heading { font-weight: 700; color: var(--syntax-func); }
-  .editor .source-highlight .typ-key { color: var(--syntax-key); }
-  .editor .source-highlight .typ-num { color: var(--syntax-num); }
-  .editor .source-highlight .typ-str { color: var(--syntax-str); }
-  .editor .source-highlight .typ-func { color: var(--syntax-func); }
-  .editor .source-highlight .typ-pol { color: var(--syntax-var); }
-  .editor .source-highlight .typ-error { text-decoration: wavy underline var(--danger, red); }
+  .cm-typst .typ-comment { color: var(--syntax-comment); font-style: italic; }
+  .cm-typst :is(.typ-punct, .typ-math-delim, .typ-math-group) { color: var(--syntax-punct); }
+  .cm-typst :is(.typ-escape, .typ-marker, .typ-term, .typ-math-op, .typ-op) { color: var(--syntax-op); }
+  .cm-typst .typ-strong { font-weight: 700; }
+  .cm-typst .typ-emph { font-style: italic; }
+  .cm-typst :is(.typ-link, .typ-label, .typ-ref) { color: var(--syntax-ref); }
+  .cm-typst .typ-raw { color: var(--syntax-str); }
+  .cm-typst .typ-heading { font-weight: 700; color: var(--syntax-func); }
+  .cm-typst .typ-key { color: var(--syntax-key); }
+  .cm-typst .typ-num { color: var(--syntax-num); }
+  .cm-typst .typ-str { color: var(--syntax-str); }
+  .cm-typst .typ-func { color: var(--syntax-func); }
+  .cm-typst .typ-pol { color: var(--syntax-var); }
+  .cm-typst .typ-error { text-decoration: wavy underline var(--danger, red); }
   /* Editing a rendered block: the render stays above as a live preview. */
   .editor div[data-source-view].is-editing > .source-display.has-render { cursor: default; margin-block-end: 0.4rem; opacity: 0.9; }
   /* Images (`MycelImage`): at the start of the line like a bare `#image` in
@@ -479,8 +479,6 @@
    unlayered CSS wins over Tailwind's layers. Keep these overrides unlayered so
    a focused node-view field still shows its caret and selection. */
 .ProseMirror-hideselection :is(input, textarea) { caret-color: auto; }
-/* A highlighted source field's own text is transparent, so `auto` would hide the caret. */
-.editor .source-field.is-highlighted, .ProseMirror-hideselection .source-field.is-highlighted { caret-color: var(--text); }
 .ProseMirror-hideselection :is(input, textarea)::selection {
   background: Highlight; color: HighlightText;
 }

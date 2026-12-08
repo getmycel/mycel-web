@@ -22,7 +22,7 @@ const arg = (name: string) => {
   const i = process.argv.indexOf(`--${name}`);
   return i > 0 ? process.argv[i + 1] : undefined;
 };
-const url = arg("url") ?? "http://localhost:5174/";
+const url = arg("url") ?? `http://localhost:${process.env.MYCEL_PORT || 5174}/`;
 const out = arg("out") ?? join(process.env.HOME ?? ".", "dev/mycel-template-sweep");
 const concurrency = Number(arg("concurrency") ?? 2);
 const results = join(out, "ui.jsonl");

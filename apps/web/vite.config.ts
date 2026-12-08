@@ -156,9 +156,10 @@ export default defineConfig(({ mode }) => {
             },
           },
         },
-    // Fixed: the Tauri shell (`devUrl`) and the e2e scripts expect this port.
+    // 5174 by default: the Tauri shell (`devUrl`) expects it. MYCEL_PORT moves it, so a second
+    // worktree can run its own dev server; the e2e scripts read the same variable.
     server: {
-      port: 5174,
+      port: Number(process.env.MYCEL_PORT) || 5174,
       strictPort: true,
       fs: { allow: ["../.."] },
     },

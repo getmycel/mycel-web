@@ -5,7 +5,7 @@
  */
 import type { TemplateChoice } from "@mycel/engine";
 import type { Editor } from "@tiptap/vue-3";
-import type { InjectionKey, ShallowRef } from "vue";
+import type { ComputedRef, InjectionKey, ShallowRef } from "vue";
 import type { DocumentSession } from "../../composables/useDocumentSession";
 import type { EngineClient } from "../../composables/useEngineClient";
 import type { Library } from "../../composables/useLibrary";
@@ -19,6 +19,13 @@ import type { TemplateState } from "../../composables/useTemplateState";
 import type { WorkspaceState } from "../../composables/useWorkspace";
 
 /** One editor pane, as the app sees it. */
+/** A pane's source mode: its block document as Typst text in a code editor. */
+export interface PaneSource {
+  /** Whether the source editor shows. */
+  open: ComputedRef<boolean>;
+  setOpen(on: boolean): Promise<void>;
+}
+
 export interface PaneHandle {
   /** The page open in the pane. */
   documents: DocumentSession;
@@ -34,10 +41,14 @@ export interface PaneHandle {
   shown: ShownFile;
   /** Show the files rail and focus it (the page menu's "Files…"); a page without files offers to add some. */
   revealFiles(): Promise<void>;
+  /** Show the last compile's first error: its block in the editor, or its message. */
+  revealErrors(): void;
   /** Compile the pane's document again (after the library changed). */
   render(delay?: number): void;
   /** A brand-new page starts with an empty heading holding the caret. */
   startWithTitle(): void;
+  /** The shown document as Typst source instead of blocks. */
+  source: PaneSource;
 }
 
 export interface WorkspaceContext {

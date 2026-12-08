@@ -4,6 +4,7 @@
  */
 import {
   BlockDiagnostics,
+  EmptyLineHint,
   DocAttrsSync,
   LinkShortcut,
   TypstPaste,
@@ -184,6 +185,7 @@ export function useEditorSession(options: EditorSessionOptions): EditorSession {
         DocAttrsSync.configure({ map: target.attrs }),
         RevealHighlight,
         BlockDiagnostics,
+        EmptyLineHint,
         BlockRenders,
         HeadingLookExtension,
         TypstPaste.configure({ parse: options.parseTypst }),

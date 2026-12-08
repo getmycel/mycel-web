@@ -29,7 +29,7 @@ useRovingToolbar(bar);
       v-for="m in modes"
       :key="m.value"
       type="button"
-      class="min-h-target min-w-target rounded-md border border-transparent px-3 py-1 text-inherit hover:border-line aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+      class="min-h-target min-w-target rounded-md border border-transparent px-3 py-1 text-inherit hover:border-line aria-pressed:bg-ink/12 aria-pressed:font-medium aria-pressed:text-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
       :aria-pressed="mode === m.value"
       @click="mode = m.value"
     >

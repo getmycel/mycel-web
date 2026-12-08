@@ -41,6 +41,8 @@ export interface PaneHandle {
   shown: ShownFile;
   /** Show the files rail and focus it (the page menu's "Files…"); a page without files offers to add some. */
   revealFiles(): Promise<void>;
+  /** Show the last compile's first error: its block in the editor, or its message. */
+  revealErrors(): void;
   /** Compile the pane's document again (after the library changed). */
   render(delay?: number): void;
   /** A brand-new page starts with an empty heading holding the caret. */

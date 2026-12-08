@@ -15,6 +15,8 @@ const props = withDefaults(defineProps<{
   currentPage: PageMeta | undefined;
   /** Routine progress; announcements go through the root's live region. */
   status: string;
+  /** The status counts the last compile's errors: shown as a button that reveals the first. */
+  statusFailed?: boolean;
   offline: boolean;
   pageActions: readonly MenuItem[];
   /** Whether two panes are shown (the split button switches between them). */
@@ -25,7 +27,7 @@ const props = withDefaults(defineProps<{
   canRenameFile?: boolean;
   /** Whether the focused pane shows its document as Typst source. */
   source?: boolean;
-}>(), { hasSidebar: true, canRenameFile: false, source: false });
+}>(), { hasSidebar: true, canRenameFile: false, source: false, statusFailed: false });
 const emit = defineEmits<{
   toggleSidebar: [];
   openPage: [id: string];
@@ -36,6 +38,8 @@ const emit = defineEmits<{
   split: [];
   /** Show the document as Typst source, or as blocks again. */
   toggleSource: [];
+  /** Reveal the last compile's first error. */
+  showErrors: [];
   /** Rename the open file to `name` (the extension kept). */
   renameFile: [name: string];
 }>();
@@ -182,7 +186,16 @@ function finishRename(commit: boolean) {
     </nav>
 
     <!-- Not a live region: it changes on every compile. -->
-    <p class="status m-0 text-sm text-muted">{{ props.status }}</p>
+    <button
+      v-if="props.statusFailed"
+      type="button"
+      class="status status-failed rounded-full border border-danger bg-transparent px-2 py-0.5 text-sm text-danger hover:bg-danger/10 focus-visible:outline-2 focus-visible:outline-accent"
+      title="Show the first error"
+      @click="emit('showErrors')"
+    >
+      {{ props.status }}
+    </button>
+    <p v-else class="status m-0 text-sm text-muted">{{ props.status }}</p>
     <!-- Visual only; the root announces going offline and back. -->
     <span
       v-if="props.offline"
@@ -207,7 +220,8 @@ function finishRename(commit: boolean) {
       aria-controls="workspace"
       :aria-pressed="props.split"
       aria-keyshortcuts="Control+Backslash Meta+Backslash"
-      :aria-label="props.split ? 'Focus the other pane' : 'Split the view'"
+      :aria-label="props.split ? 'Focus the other pane' : 'Open to the side'"
+      :title="props.split ? 'Focus the other pane' : 'Open to the side'"
       @click="emit('split')"
     >
       <Icon name="split" />

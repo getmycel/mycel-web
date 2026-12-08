@@ -43,7 +43,8 @@ const paths: Record<IconName, string> = {
   template: "M5 4h14v16H5zM8 8h8M8 12h8M8 16h5",
   open: "M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v1M3 18.5V6.5M3 18.5l3-7.5h16l-3 7.5A1.5 1.5 0 0 1 17.6 20H4.5A1.5 1.5 0 0 1 3 18.5z",
   close: "M6 6l12 12M18 6L6 18",
-  split: "M4 5h16v14H4zM12 5v14",
+  /** Two panes side by side, apart (the sidebar icon is one frame with a divider). */
+  split: "M3 5h7.5v14H3zM13.5 5H21v14h-7.5z",
   code: "M9 7l-5 5 5 5M15 7l5 5-5 5",
   contents: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01",
   /** A cog: a ring with eight teeth around a hole. */

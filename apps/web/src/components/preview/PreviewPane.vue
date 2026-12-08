@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** Generated preview pages, diagnostics, zoom and the mapping between clicks and points. */
 import type { LocatedDiagnostic, PagePoint } from "@mycel/engine";
-import { computed, onBeforeUnmount, shallowRef, useTemplateRef } from "vue";
+import { computed, onBeforeUnmount, shallowRef, useTemplateRef, watch } from "vue";
 import type { PreviewPage } from "../../composables/useEngineClient";
 import { PX_PER_PT, usePreviewZoom } from "../../composables/usePreviewZoom";
 import { useNearViewport } from "../../composables/useNearViewport";
@@ -40,6 +40,15 @@ const shown = computed(() => {
     return { ...page, id: `${page.key}:${n}`, size: pageSize(page.svg) };
   });
 });
+
+// A remembered zoom too wide for this pane fits it, once there's a page to measure.
+watch(
+  () => [shown.value[0]?.size.width, props.visible] as const,
+  ([width, visible]) => {
+    if (width && visible) zoom.fitRemembered(width);
+  },
+  { flush: "post", immediate: true },
+);
 
 /** Pages near the viewport get their SVG; the rest are empty boxes of the same size. */
 const near = useNearViewport(pane, ".page", shown);
@@ -144,21 +153,31 @@ defineExpose({ scrollToPosition, showPoint });
     aria-label="Preview"
     @click="onPreviewClick"
   >
-    <ZoomBar v-if="props.pages.length" :zoom="zoom" label="Preview zoom" />
-    <ul v-if="props.errors.length" class="diagnostics self-stretch text-danger">
-      <li v-for="({ diagnostic: d, path }, i) in props.errors" :key="i">
-        {{ d.message }}
-        <button
-          v-if="path"
-          type="button"
-          class="ms-1 cursor-pointer rounded border border-current bg-transparent px-1.5 text-xs text-inherit focus-visible:outline-2 focus-visible:outline-accent"
-          @click.stop="emit('reveal', path)"
-        >
-          Show in editor
-        </button>
-        <small v-else-if="d.file">({{ d.file }})</small>
-      </li>
-    </ul>
+    <!-- Pinned with the zoom bar, so a failed compile stays in sight while scrolling. -->
+    <div class="pointer-events-none sticky top-0 z-10 flex flex-col gap-2 self-stretch">
+      <ZoomBar v-if="props.pages.length" class="pointer-events-auto" :zoom="zoom" label="Preview zoom" />
+      <div
+        v-if="props.errors.length"
+        class="preview-errors pointer-events-auto max-h-[40vh] overflow-auto rounded-md border border-danger bg-surface px-3 py-2 text-sm text-danger shadow-sm"
+        @click.stop
+      >
+        <p v-if="props.pages.length" class="m-0 font-medium">Showing the last version that compiled</p>
+        <ul class="diagnostics m-0 list-none p-0">
+          <li v-for="({ diagnostic: d, path }, i) in props.errors" :key="i">
+            {{ d.message }}
+            <button
+              v-if="path"
+              type="button"
+              class="ms-1 cursor-pointer rounded border border-current bg-transparent px-1.5 text-xs text-inherit focus-visible:outline-2 focus-visible:outline-accent"
+              @click="emit('reveal', path)"
+            >
+              Show in editor
+            </button>
+            <small v-else-if="d.file">({{ d.file }})</small>
+          </li>
+        </ul>
+      </div>
+    </div>
     <div
       v-for="(page, i) in shown"
       :key="page.id"

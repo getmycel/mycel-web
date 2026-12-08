@@ -12,6 +12,10 @@
 @font-face { font-family: "DejaVu Sans Mono"; font-weight: 700; font-style: normal; font-display: swap; src: url("/fonts/DejaVuSansMono-Bold.ttf") format("truetype"); }
 
 :root {
+  /* Mycel's own light and dark themes, following the system. These are the
+     defaults before any script runs and in /embed; in the app, `useTheme`
+     sets the chosen theme's colours on <html> (the repo's `themes/` files;
+     `themes/mycel/` must keep these values: `test/themes.test.ts`). */
   /* Raw light/dark values, combined below. */
   --bg-light: #f6f5f2;          --bg-dark: #17181b;
   --surface-light: #ffffff;     --surface-dark: #212226;
@@ -62,6 +66,10 @@
     --syntax-num: #ffb070;   --syntax-comment: #9a9aa2; --syntax-punct: #a3a3ab;
     --syntax-op: #ff8cc6;    --syntax-ref: #6cc3a8;    --syntax-var: #f2c86b;
   }
+
+  /* Rendered blocks are ink on transparent: inverted on a dark canvas. */
+  --render-filter: none;
+  @media (prefers-color-scheme: dark) { --render-filter: invert(1) hue-rotate(180deg); }
 
   --target-size: 24px;
   @media (pointer: coarse) { --target-size: 44px; }
@@ -371,9 +379,7 @@
      each outlined like a sheet, instead of full-width page images. */
   .editor .block-render[data-pages] { display: flex; flex-wrap: wrap; gap: 0.75rem; }
   .editor .block-render[data-pages] > .block-render-crop { inline-size: 9rem; box-shadow: 0 0 0 1px var(--border); }
-  @media (prefers-color-scheme: dark) {
-    .editor .block-render-crop:not([data-opaque]) > img { filter: invert(1) hue-rotate(180deg); }
-  }
+  .editor .block-render-crop:not([data-opaque]) > img { filter: var(--render-filter); }
   .editor .source-display.has-render,
   .editor div[data-source-view="mathBlock"] > .source-display.has-render,
   .editor div[data-source-view="rawTypst"] > .source-display.has-render {

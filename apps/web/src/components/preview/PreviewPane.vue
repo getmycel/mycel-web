@@ -197,7 +197,7 @@ defineExpose({ scrollToPosition, showPoint, alignPoint, zoom });
       v-for="(page, i) in shown"
       :key="page.id"
       :data-index="i"
-      class="page relative flex-none bg-white text-black shadow-[0_1px_4px_rgb(0_0_0_/_0.25)] [color-scheme:only_light] [&_svg]:block [&_svg]:h-auto [&_svg]:w-full"
+      class="page relative flex-none bg-white text-black shadow-[0_1px_4px_rgb(0_0_0_/_0.25)] [color-scheme:only_light] [&_svg]:block [&_svg]:h-auto [&_svg]:w-full after:pointer-events-none after:absolute after:inset-0 after:bg-[rgb(0_0_0_/_var(--preview-dim,0))] after:content-['']"
       :class="zoom.zoom.value === null ? 'w-full max-w-[720px]' : ''"
       :style="pageStyle(page.size)"
     >

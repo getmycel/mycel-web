@@ -740,6 +740,44 @@ try {
   await page.waitForFunction(() => !document.querySelector(".shortcuts-dialog[open]"), { timeout: 5_000 });
   console.log("shortcut help works (Ctrl+/ opens, Esc closes)");
 
+  // Settings (Mycel ▾ → Settings…): a theme applies at once, Typst syntax
+  // included, and "Match system" goes back to Mycel's own themes.
+  await page.click(".sidebar-footer .brand");
+  await page.waitForSelector(".action-menu:popover-open [data-action=settings]", { timeout: 5_000 });
+  await page.click(".action-menu:popover-open [data-action=settings]");
+  await page.waitForSelector(".settings-dialog[open] input[value=catppuccin-mocha]", { timeout: 5_000 });
+  await page.click(".settings-dialog[open] input[value=catppuccin-mocha]");
+  await page.waitForFunction(() => document.documentElement.dataset.theme === "catppuccin-mocha", { timeout: 5_000 });
+  const mochaBg = await page.$eval("body", (b) => getComputedStyle(b).backgroundColor);
+  if (mochaBg !== "rgb(30, 30, 46)") throw new Error(`Mocha's canvas is ${mochaBg}`);
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector(".settings-dialog[open]"), { timeout: 5_000 });
+  await page.click(".source-switch [data-value=typst]");
+  await page.waitForSelector(".cm-editor [class*=typ-]", { visible: true, timeout: 10_000 });
+  const syntax = await page.evaluate(() => {
+    const probe = document.createElement("span");
+    document.body.append(probe);
+    const tokens = ["func", "key", "str", "num", "comment", "punct", "op", "ref", "var"].map((t) => {
+      probe.style.color = `var(--syntax-${t})`;
+      return getComputedStyle(probe).color;
+    });
+    probe.remove();
+    const used = [...document.querySelectorAll(".cm-editor [class*=typ-]")].map((e) => getComputedStyle(e).color);
+    return { matched: used.filter((c) => tokens.includes(c)).length, used: used.length };
+  });
+  if (!syntax.matched) throw new Error(`no Typst source colour is a Mocha syntax colour: ${JSON.stringify(syntax)}`);
+  await page.click(".source-switch [data-value=blocks]");
+  await page.waitForFunction(() => !document.querySelector(".cm-editor") && !!document.querySelector(".doc-editor")?.checkVisibility(), { timeout: 10_000 });
+  await page.keyboard.down("Control");
+  await page.keyboard.press(",");
+  await page.keyboard.up("Control");
+  await page.waitForSelector(".settings-dialog[open] input[value=system]", { timeout: 5_000 });
+  await page.click(".settings-dialog[open] input[value=system]");
+  await page.waitForFunction(() => document.documentElement.dataset.theme?.startsWith("mycel-"), { timeout: 5_000 });
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector(".settings-dialog[open]"), { timeout: 5_000 });
+  console.log(`settings work (Mocha applies, ${syntax.matched}/${syntax.used} source spans in its syntax colours, Ctrl+, opens, back to Match system)`);
+
   // Slash menu: `/` in an empty paragraph, filter, arrows + Enter, and an atom that opens its editor.
   await page.click(".doc-editor .tiptap h1");
   await page.keyboard.press("End");

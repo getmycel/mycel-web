@@ -1,0 +1,28 @@
+{
+  "$schema": "../theme.schema.json",
+  "name": "Frappé",
+  "scheme": "dark",
+  "order": 2,
+  "colors": {
+    "bg": "#303446",
+    "surface": "#292c3c",
+    "text": "#c6d0f5",
+    "muted": "#a5adce",
+    "border": "#51576d",
+    "accent": "#ca9ee6",
+    "on-accent": "#303446",
+    "danger": "#e78284",
+    "warn": "#e5c890",
+    "disk": "#8caaee",
+    "code": "#ea999c",
+    "syntax-func": "#8caaee",
+    "syntax-key": "#ca9ee6",
+    "syntax-str": "#a6d189",
+    "syntax-num": "#ef9f76",
+    "syntax-comment": "#949cbb",
+    "syntax-punct": "#949cbb",
+    "syntax-op": "#99d1db",
+    "syntax-ref": "#babbf1",
+    "syntax-var": "#ea999c"
+  }
+}

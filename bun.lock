@@ -13,7 +13,7 @@
     },
     "apps/web": {
       "name": "@mycel/web",
-      "version": "0.2.2",
+      "version": "0.3.0",
       "dependencies": {
         "@codemirror/commands": "^6.11.2",
         "@codemirror/language": "^6.13.1",
@@ -52,7 +52,7 @@
     },
     "packages/editor": {
       "name": "@mycel/editor",
-      "version": "0.2.2",
+      "version": "0.3.0",
       "dependencies": {
         "@tiptap/core": "^3.35.1",
         "@tiptap/extension-bold": "^3.35.1",
@@ -78,7 +78,7 @@
     },
     "packages/engine": {
       "name": "@mycel/engine",
-      "version": "0.2.2",
+      "version": "0.3.0",
       "devDependencies": {
         "@types/bun": "^1.4.5",
         "typescript": "^7.0.2",
@@ -86,7 +86,7 @@
     },
     "packages/store": {
       "name": "@mycel/store",
-      "version": "0.2.2",
+      "version": "0.3.0",
       "dependencies": {
         "y-indexeddb": "^9.0.12",
         "yjs": "^13.6.33",

@@ -16,5 +16,5 @@ $ sum_(i=1)^n i = (n (n + 1)) / 2 $
 - [ ] Mobile build
 
 == A live plugin
-#import "@mycel/github-card:0.1.0": repo-card
+#import "@mycel/github-card:0.2.0": repo-card
 #repo-card("typst/typst")

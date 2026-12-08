@@ -866,6 +866,65 @@ try {
   if (header !== "#rect(width: 50%)") throw new Error(`function header shows ${header}:\n${fnSource}`);
   console.log("function block editing works (slash insert, name + named arg)");
 
+  // Table: `/table` inserts a 3×3 table with a header row, the caret in its
+  // first cell; Tab moves between cells; block markers typed in a cell stay
+  // text; the right-click menu's Table… list adds a column.
+  await page.click(".doc-editor .tiptap h1");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/table");
+  await page.waitForSelector("#slash-menu", { timeout: 5_000 });
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(".doc-editor .tiptap table th", { timeout: 5_000 });
+  for (const [i, text] of ["Name", "Size", "Note", "a", "- b", "---"].entries()) {
+    if (i) await page.keyboard.press("Tab");
+    await page.keyboard.type(text);
+  }
+  const tableSource = String(
+    await (
+      await page.waitForFunction(
+        () => {
+          const src = document.querySelector(".source pre")?.textContent ?? "";
+          return src.includes("table.header(") ? src : false;
+        },
+        { timeout: 10_000 },
+      )
+    ).jsonValue(),
+  );
+  const tableShape = await page.$eval(".doc-editor .tiptap", (el) => ({
+    tables: el.querySelectorAll("table").length,
+    texts: [...el.querySelectorAll("table")].map((t) => t.textContent),
+    blocksInCells: el.querySelectorAll("td :is(ul, ol, hr, h1, h2, h3), th :is(ul, ol, hr, h1, h2, h3)").length,
+  }));
+  if (tableShape.tables !== 1 || tableShape.blocksInCells) {
+    throw new Error(`block markers in a cell changed the table: ${JSON.stringify(tableShape)}\n${tableSource}`);
+  }
+  if (
+    !tableSource.includes("#table(\n  columns: 3,\n  table.header([Name], [Size], [Note]),\n  [a], [\\- b], [\\-\\--],\n  [], [], [],\n)")
+  ) {
+    throw new Error(`table source:\n${tableSource}`);
+  }
+  await page.click(".doc-editor .tiptap td", { button: "right" });
+  const pickMenuItem = async (label: string) => {
+    await page.waitForFunction(
+      (l) => [...document.querySelectorAll(".action-menu:popover-open button")].some((b) => b.textContent?.trim().startsWith(l)),
+      { timeout: 5_000 },
+      label,
+    );
+    await page.evaluate((l) => {
+      const item = [...document.querySelectorAll<HTMLElement>(".action-menu:popover-open button")].find((b) =>
+        b.textContent?.trim().startsWith(l),
+      );
+      item?.click();
+    }, label);
+  };
+  await pickMenuItem("Table…");
+  await pickMenuItem("Insert column right");
+  await page.waitForFunction(() => (document.querySelector(".source pre")?.textContent ?? "").includes("columns: 4,"), {
+    timeout: 10_000,
+  });
+  console.log("tables work (slash insert, Tab between cells, markers stay text, Table… → Insert column right)");
+
   // `#` opens the same menu; a typed call closes it and becomes a block when the caret leaves the line.
   await page.click(".doc-editor .tiptap h1");
   await page.keyboard.press("End");

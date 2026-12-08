@@ -228,6 +228,21 @@
   .editor .tiptap blockquote > * { margin-block: 0.75rem; }
   .editor .tiptap blockquote > :first-child { margin-block-start: 0; }
   .editor .tiptap blockquote > :last-child { margin-block-end: 0; }
+  /* Tables: Typst's default look (a thin stroke on every cell); header cells
+     get a tint so the `table.header(..)` rows show while editing. */
+  .editor .tiptap .tableWrapper { overflow-x: auto; }
+  .editor .tiptap table { border-collapse: collapse; table-layout: fixed; inline-size: 100%; margin: 0; }
+  .editor .tiptap :is(td, th) {
+    border: 1px solid currentColor; padding: 0.3em 0.4em; vertical-align: top; text-align: start;
+    font-weight: inherit; min-inline-size: 2em; position: relative;
+  }
+  .editor .tiptap th { background: rgb(135 131 120 / 0.12); }
+  .editor .tiptap :is(td, th) > p { margin: 0; }
+  .editor .tiptap :is(td, th) > p + p { margin-block-start: 0.5em; }
+  .editor .tiptap .selectedCell::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+  }
   .editor .tiptap code {
     font-family: var(--doc-code-font, "DejaVu Sans Mono"), ui-monospace, monospace; font-size: 0.8em; color: var(--code);
     background: rgb(135 131 120 / 0.15); border-radius: 0.25rem; padding: 0.2rem 0.4rem;

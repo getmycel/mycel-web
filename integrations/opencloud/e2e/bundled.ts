@@ -277,13 +277,22 @@ try {
     check(!/Not used/.test(text), `.mycel: no file reads "Not used" (its package files count as used)`);
     // Beside the frame's narrow editor side the document rail starts folded: its strip opens it at Files.
     // Unfolded, it opens on Contents when the page has headings, and the files are in its other tab.
-    const filesButton =
-      (await bundle.frame.$(".document-rail .rail-open-files")) ??
-      (await bundle.frame.$(".document-rail .rail-tab-files[aria-selected=false]"));
-    if (filesButton) {
-      await filesButton.click();
-      await bundle.frame.waitForSelector(".files-list [data-rail-item]", { timeout: 5_000 }).catch(() => undefined);
-    }
+    // The rail and its fold settle after the compile (the fold follows a ResizeObserver), so keep
+    // opening it until the files show instead of checking once.
+    await bundle.frame
+      .waitForFunction(
+        () => {
+          if (document.querySelector(".files-list [data-rail-item]")) return true;
+          document
+            .querySelector<HTMLElement>(
+              ".document-rail .rail-open-files, .document-rail .rail-tab-files[aria-selected=false]",
+            )
+            ?.click();
+          return false;
+        },
+        { timeout: 10_000, polling: 200 },
+      )
+      .catch(() => undefined);
     const rail = await bundle.frame.$$eval(".files-list [data-rail-item]", (rows) =>
       rows.map((row) => row.textContent?.replace(/\s+/g, " ").trim() ?? ""),
     );

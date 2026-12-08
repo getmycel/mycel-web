@@ -105,12 +105,17 @@ const focusedPath = computed(() => {
 /** The status line shows the focused pane's compile; startup uses the fallback. */
 const appStatus = shallowRef("Loading engine…");
 const status = computed(() => focusedPane.value?.engine.status.value ?? appStatus.value);
+/** Whether the status counts the focused pane's compile errors (and can reveal them). */
+const statusFailed = computed(() => focusedPane.value?.engine.failed.value ?? false);
 
 /** A message worth hearing: shown in the status line and as a toast, and announced. */
 function notify(text: string) {
   appStatus.value = text;
   const pane = focusedPane.value;
-  if (pane) pane.engine.status.value = text;
+  if (pane) {
+    pane.engine.status.value = text;
+    pane.engine.failed.value = false;
+  }
   announcer.announce(text);
   toasts.show(text);
 }
@@ -823,6 +828,7 @@ const workspaceStyle = computed(() =>
           :file="fileBadge"
           :can-rename-file="canRenameFile"
           :status="status"
+          :status-failed="statusFailed"
           :offline="!online"
           :page-actions="pageActions"
           :split="split"
@@ -836,6 +842,7 @@ const workspaceStyle = computed(() =>
           @update:mode="setFocusedMode"
           :source="focusedPane?.source.open.value ?? false"
           @toggle-source="toggleSource"
+          @show-errors="focusedPane?.revealErrors()"
         />
     </template>
     <template #notices>

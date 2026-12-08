@@ -243,7 +243,8 @@ const buttonClass =
     <div :id="bodyId" v-show="!folded" class="flex min-h-0 flex-1 flex-col">
       <nav ref="nav" aria-label="Page files" class="min-h-0 flex-1 overflow-y-auto pb-1" @keydown="onKeydown">
         <section class="files-rail-group" data-group="document" :aria-labelledby="`${id}-document`">
-          <h2 :id="`${id}-document`" class="m-0 px-2 pt-1 text-xs font-semibold tracking-wide text-muted uppercase">Document</h2>
+          <!-- One row under its own heading: the heading is for screen readers. -->
+          <h2 :id="`${id}-document`" class="sr-only">Document</h2>
           <ul class="m-0 list-none p-0">
             <li class="flex items-center">
               <button
@@ -269,12 +270,12 @@ const buttonClass =
           v-for="group in groups"
           :key="group.id"
           class="files-rail-group"
-          :class="group.dimmed ? 'opacity-70' : ''"
           :data-group="group.id"
           :aria-labelledby="`${id}-${group.id}`"
         >
           <h2 :id="`${id}-${group.id}`" class="m-0 px-2 pt-2 text-xs font-semibold tracking-wide text-muted uppercase">{{ group.label }}</h2>
-          <ul class="m-0 list-none p-0">
+          <!-- Rows dim, not the heading: dimmed small text would be too faint to read. -->
+          <ul class="m-0 list-none p-0" :class="group.dimmed ? 'opacity-70' : ''">
             <li v-for="row in group.rows" :key="row.path" class="group/row flex items-center">
               <!-- A bundled package isn't opened: its files are the package's, not the document's. -->
               <div

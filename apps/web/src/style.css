@@ -238,6 +238,13 @@
   .editor .tiptap > h1:first-child:has(> br.ProseMirror-trailingBreak:only-child)::before {
     content: "Untitled"; float: inline-start; block-size: 0; color: var(--muted); opacity: 0.6; pointer-events: none;
   }
+  /* The empty line holding the caret (`EmptyLineHint`): how to add blocks
+     and Typst (`/` and `#` open the slash menu at a paragraph's start). */
+  .editor .tiptap.ProseMirror-focused > p.is-empty-line { position: relative; }
+  .editor .tiptap.ProseMirror-focused > p.is-empty-line::before {
+    content: "Type / for blocks, # for Typst functions"; position: absolute; inset-inline-start: 0;
+    color: var(--muted); opacity: 0.6; pointer-events: none; user-select: none; white-space: nowrap;
+  }
   /* Tasks sit where the default template's preview puts them: 0.4em in, 0.5em gap. */
   .editor .tiptap ul[data-type="taskList"] { list-style: none; padding-inline-start: 0.4em; }
   /* Baseline alignment keeps the checkbox on the text's first line, whatever
@@ -265,9 +272,19 @@
     font-size: 0.8rem; color: var(--muted); border-inline-start: 3px solid var(--border);
     border-radius: 0; padding-inline-start: 0.75rem;
   }
-  /* Raw Typst that draws nothing (`rawDisplay`): comments read as a tinted
-     note, imports as a quiet "Uses …" line. Clicking opens the source. */
+  /* Raw Typst that draws nothing (`rawDisplay`): a one-line comment reads as
+     a quiet aside (it prints nothing, so it mustn't outrank the headings it
+     labels), a longer one as a tinted note, imports as a quiet "Uses …" line.
+     Clicking opens the source. */
   .editor div[data-source-view="rawTypst"] > .source-display[data-kind="comment"] {
+    font-family: inherit; font-size: 0.75rem; line-height: 1.4; color: var(--muted);
+    border: 0; padding: 0;
+  }
+  .editor div[data-source-view="rawTypst"] > .source-display[data-kind="comment"]::before {
+    content: "//"; margin-inline-end: 0.5em; font-family: ui-monospace, monospace; opacity: 0.7;
+  }
+  .editor div[data-source-view="rawTypst"]:has(> .source-display[data-kind="comment"]) { margin-block: 0.25rem; }
+  .editor div[data-source-view="rawTypst"] > .source-display[data-kind="note"] {
     font-family: inherit; font-style: italic; font-size: 0.92em; line-height: 1.5; color: var(--text);
     background: color-mix(in srgb, var(--accent) 9%, transparent);
     border-inline-start: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
@@ -285,7 +302,10 @@
      keys keep the key, underlined in the warning colour. */
   .editor span[data-source-view] > .source-display[data-kind^="ref-"] {
     font-family: inherit; font-size: 1em; color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 10%, transparent); padding: 0 0.3em;
+    /* The tint reaches past the text with a shadow, not padding, so no gap
+       opens before the punctuation after it ("(Barney 1991),"). */
+    --ref-tint: color-mix(in srgb, var(--accent) 10%, transparent);
+    background: var(--ref-tint); box-shadow: 0 0 0 0.15em var(--ref-tint); border-radius: 2px; padding: 0;
   }
   .editor span[data-source-view] > .source-display[data-kind="ref-unknown"] {
     color: var(--warn); background: none; text-decoration: underline wavy color-mix(in srgb, var(--warn) 60%, transparent);

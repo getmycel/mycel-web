@@ -114,6 +114,8 @@ export interface EngineClient {
   markReady(backend: EngineBackend): void;
   close(): void;
   status: Ref<string>;
+  /** The last compile failed: `status` counts its errors, and the preview shows the last version that compiled. */
+  failed: Ref<boolean>;
   pages: Ref<PreviewPage[]>;
   diagnostics: Ref<Diagnostic[]>;
   source: Ref<string>;
@@ -145,6 +147,7 @@ export interface EngineClient {
 /** Create the engine client and start the connection. */
 export function useEngineClient(): EngineClient {
   const status = shallowRef("Loading engine…");
+  const failed = shallowRef(false);
   const pages = shallowRef<PreviewPage[]>([]);
   /**
    * The last successful render's pages by key, from every such message, even
@@ -318,6 +321,8 @@ export function useEngineClient(): EngineClient {
   }
 
   let seq = 0;
+  /** Says "Compiling…" once a compile takes long enough to notice. */
+  let slowTimer: ReturnType<typeof setTimeout> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** The scheduled render's document getter, so `flushRender` can send it early. */
   let scheduled: (() => RenderInput | undefined) | undefined;
@@ -326,7 +331,12 @@ export function useEngineClient(): EngineClient {
     const getInput = scheduled;
     scheduled = undefined;
     const input = getInput?.();
-    if (input) send({ type: "render", seq: ++seq, ...input });
+    if (!input) return;
+    send({ type: "render", seq: ++seq, ...input });
+    clearTimeout(slowTimer);
+    slowTimer = setTimeout(() => {
+      if (!failed.value) status.value = "Compiling…";
+    }, 300);
   }
   function scheduleRender(getInput: () => RenderInput | undefined, delay = 120) {
     clearTimeout(timer);
@@ -394,6 +404,7 @@ export function useEngineClient(): EngineClient {
       pageCache = new Map(next.map((page) => [page.key, page.svg]));
     }
     if (message.seq !== seq) return false;
+    clearTimeout(slowTimer);
     // Keep the last good preview while the document has errors.
     if (next) pages.value = next;
     diagnostics.value = message.diagnostics;
@@ -406,12 +417,20 @@ export function useEngineClient(): EngineClient {
     if (!message.ok) filesRead.value = null;
     else if (message.pending === 0) filesRead.value = new Set(message.filesRead);
     if (message.includes.join("\n") !== includes.value.join("\n")) includes.value = message.includes;
+    const errorCount = message.diagnostics.filter((d) => d.severity === "error").length;
+    failed.value = !message.ok && message.pending === 0;
     status.value =
       message.pending > 0
         ? `Fetching ${message.pending}…`
         : message.unresolved.length
           ? `Couldn't load ${message.unresolved.join(", ")}`
-          : `Compiled in ${message.millis} ms`;
+          : failed.value
+            ? errorCount === 1
+              ? "1 error"
+              : errorCount
+                ? `${errorCount} errors`
+                : "Couldn't compile"
+            : `Compiled in ${message.millis} ms`;
     return true;
   }
 
@@ -458,6 +477,7 @@ export function useEngineClient(): EngineClient {
 
   function clear() {
     forgetBlocks();
+    failed.value = false;
     looksReady.value = false;
     pages.value = [];
     diagnostics.value = [];
@@ -467,6 +487,7 @@ export function useEngineClient(): EngineClient {
 
   function close() {
     clearTimeout(timer);
+    clearTimeout(slowTimer);
     clearTimeout(snippetTimer);
     for (const url of snippetUrls) URL.revokeObjectURL(url);
     for (const { url } of pageImages.values()) URL.revokeObjectURL(url);
@@ -501,6 +522,7 @@ export function useEngineClient(): EngineClient {
     markReady: resolveBackend,
     close,
     status,
+    failed,
     pages,
     diagnostics,
     source,

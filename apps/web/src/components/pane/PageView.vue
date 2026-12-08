@@ -418,6 +418,14 @@ const numberedOutline = computed(() => {
 const located = shallowRef<LocatedDiagnostic[]>([]);
 const previewErrors = computed(() => located.value.filter((d) => d.diagnostic.severity === "error"));
 
+/** The header's error count was clicked: go to the first error that has a block, or say it. */
+function revealErrors() {
+  const errors = previewErrors.value;
+  const located = errors.find((d) => d.path);
+  if (located?.path) void preview.reveal(located.path);
+  else if (errors[0]) context.notify(errors[0].diagnostic.message);
+}
+
 /** Show the compile's diagnostics on their blocks in the editor. */
 function showDiagnostics(message: RenderedMessage) {
   located.value = locateDiagnostics(message.diagnostics, message.spans, message.shownFile);
@@ -611,6 +619,7 @@ const unregister = context.register(props.paneKey, {
   autoTitle: editorSession.autoTitle,
   shown,
   revealFiles,
+  revealErrors,
   render,
   startWithTitle: editorSession.startWithTitle,
   source: paneSource,

@@ -148,9 +148,12 @@ const starred = computed(() =>
     .filter((p) => p.starred)
     .sort((a, b) => a.title.localeCompare(b.title)),
 );
-const recent = computed(() =>
-  props.pages.filter((p) => p.kind === "page").slice(0, 5),
-);
+/** Shown once the tree is too long to scan; below that it only repeats Pages. */
+const RECENT_FROM = 8;
+const recent = computed(() => {
+  const pages = props.pages.filter((p) => p.kind === "page");
+  return pages.length > RECENT_FROM ? pages.slice(0, 5) : [];
+});
 
 // ---- Moving ----------------------------------------------------------------
 
@@ -510,7 +513,7 @@ provide(PageTreeKey, {
   </section>
 
   <section
-    v-if="recent.length > 1"
+    v-if="recent.length"
     class="side-section flex flex-col gap-px"
     aria-labelledby="recent-heading"
   >

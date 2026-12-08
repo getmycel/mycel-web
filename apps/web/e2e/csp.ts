@@ -71,7 +71,7 @@ try {
   await page.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>(".gallery-card img")].some((img) => img.complete && img.naturalWidth > 0), { timeout: 30_000 });
   await page.keyboard.press("Escape");
   // The source editor: CodeMirror injects its styles at runtime; highlighting comes from the engine.
-  await page.click(".source-toggle");
+  await page.click(".source-switch [data-value=typst]");
   await page.waitForFunction(
     () => {
       const editor = document.querySelector(".cm-editor");
@@ -79,7 +79,7 @@ try {
     },
     { timeout: 10_000 },
   );
-  await page.click(".source-toggle");
+  await page.click(".source-switch [data-value=blocks]");
 
   if (violations.length) throw new Error(`CSP violations:\n${violations.join("\n")}`);
   console.log(`csp test passed (${csp.length} chars of policy, no violations)`);

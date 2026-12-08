@@ -1,5 +1,5 @@
 /**
- * A width in pixels that the user can drag (the sidebar, the files rail),
+ * A width in pixels that the user can drag (the sidebar, the document rail),
  * kept within limits and remembered per device in `localStorage` (a
  * convenience: without storage it simply starts at the default).
  */

@@ -25,9 +25,7 @@ const props = withDefaults(defineProps<{
   file?: { path: string; name: string; folder: string; dirty: boolean };
   /** Whether clicking the file's name renames the file (desktop, or a host that can). */
   canRenameFile?: boolean;
-  /** Whether the focused pane shows its document as Typst source. */
-  source?: boolean;
-}>(), { hasSidebar: true, canRenameFile: false, source: false, statusFailed: false });
+}>(), { hasSidebar: true, canRenameFile: false, statusFailed: false });
 const emit = defineEmits<{
   toggleSidebar: [];
   openPage: [id: string];
@@ -36,8 +34,6 @@ const emit = defineEmits<{
   toggleStar: [];
   /** Split the view, or move to the other pane when already split. */
   split: [];
-  /** Show the document as Typst source, or as blocks again. */
-  toggleSource: [];
   /** Reveal the last compile's first error. */
   showErrors: [];
   /** Rename the open file to `name` (the extension kept). */
@@ -203,17 +199,6 @@ function finishRename(commit: boolean) {
       >Offline</span
     >
     <ViewToolbar v-model="mode" />
-    <button
-      type="button"
-      class="icon-button source-toggle"
-      :aria-pressed="props.source"
-      aria-keyshortcuts="Control+Alt+S Meta+Alt+S"
-      aria-label="Typst source"
-      :title="props.source ? 'Edit as blocks' : 'Edit the Typst source'"
-      @click="emit('toggleSource')"
-    >
-      <Icon name="code" />
-    </button>
     <button
       type="button"
       class="icon-button"

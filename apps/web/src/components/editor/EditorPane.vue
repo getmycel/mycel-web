@@ -1,16 +1,14 @@
 <script setup lang="ts">
 /**
- * The Tiptap document, its zoom, the contents column beside it and the generated Typst source disclosure; the `before` slot sits above the document (front matter), `after` below it (pages linking here).
- * The contents column shows while the pane is wide enough (a container query) and the page has two headings or more.
+ * The Tiptap document and the generated Typst source disclosure; the `before` slot sits above the document (front matter), `after` below it (pages linking here).
+ * It owns what needs its scroller: the zoom (its controls are in the pane's editor strip) and which heading
+ * the reader is at (for the document rail's contents), both exposed to the pane.
  */
 import type { OutlineEntry } from "@mycel/editor";
 import { type Editor, EditorContent } from "@tiptap/vue-3";
 import { computed, toRef, useTemplateRef } from "vue";
-import { useContentsPreference } from "../../composables/useContentsPreference";
 import { useEditorZoom } from "../../composables/useEditorZoom";
 import { entryKey, useHeadingSpy } from "../../composables/useHeadingSpy";
-import ZoomBar from "../ui/ZoomBar.vue";
-import ContentsPanel from "./ContentsPanel.vue";
 import EditorContextMenu from "./EditorContextMenu.vue";
 import { useBlockHandle } from "../../composables/useBlockHandle";
 
@@ -31,17 +29,24 @@ const emit = defineEmits<{
 const pane = useTemplateRef<HTMLElement>("pane");
 const contextMenu = useTemplateRef<InstanceType<typeof EditorContextMenu>>("contextMenu");
 const zoom = useEditorZoom(pane);
-const contentsShown = useContentsPreference();
 const spy = useHeadingSpy({
   scroller: pane,
   editor: toRef(() => props.editor),
   entries: toRef(() => props.outline),
 });
 
+/** A contents entry was chosen: it stays the current heading while the editor goes there. */
 function jump(entry: OutlineEntry) {
   spy.pin(entryKey(entry));
   emit("jump", entry.path);
 }
+
+defineExpose({
+  zoom,
+  /** The key of the heading the reader is at. */
+  active: spy.active,
+  jump,
+});
 // CSS `zoom` scales the column's width with its text, so lines break where the preview's do while the pane has room.
 const columnStyle = computed(() => ({ ...props.documentStyle, zoom: String(zoom.zoom.value) }));
 
@@ -55,25 +60,15 @@ function openFromHandle(event: MouseEvent) {
 </script>
 
 <template>
-  <!-- A size container, so the contents column can ask how wide the pane is (the pane already has size containment). -->
   <section
     ref="pane"
     v-show="props.visible"
-    class="editor-pane flex min-h-0 flex-col overflow-auto border-e border-line bg-surface p-4 [contain:strict] [container-type:size] [@media(any-pointer:coarse)]:ps-9"
+    class="editor-pane flex min-h-0 flex-col overflow-auto border-e border-line bg-surface p-4 [contain:strict] [@media(any-pointer:coarse)]:ps-9"
     aria-label="Editor"
   >
-    <ZoomBar :zoom="zoom" label="Editor zoom" />
     <!-- Outside the document column: its zoom and font would scale the menu and move it off the pointer. -->
     <EditorContextMenu ref="contextMenu" :editor="props.editor" />
-    <div class="flex w-full items-start justify-center gap-6">
-      <!-- Outside the document column, so the zoom doesn't scale it. -->
-      <ContentsPanel
-        v-if="props.outline.length >= 2"
-        v-model:shown="contentsShown"
-        :entries="props.outline"
-        :active="spy.active.value"
-        @jump="jump"
-      />
+    <div class="flex w-full items-start justify-center">
       <div ref="column" class="relative w-full min-w-0 max-w-[46rem] document" :style="columnStyle">
         <!-- Touch screens: the block with the cursor gets a handle that opens the editor's menu (a long press is the system's). -->
         <button

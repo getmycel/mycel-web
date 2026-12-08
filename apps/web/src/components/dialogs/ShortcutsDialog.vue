@@ -73,6 +73,7 @@ const groups: { title: string; items: Shortcut[] }[] = [
   {
     title: "App",
     items: [
+      { keys: [mod, "P"], action: "Find a command or page" },
       { keys: [mod, alt, "B"], action: "Show or hide the sidebar" },
       { keys: [mod, "\\"], action: "Split the editor; again focuses the other pane" },
       { keys: [mod, alt, "P"], action: "Show the caret's place in the preview" },

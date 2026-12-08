@@ -19,6 +19,7 @@ import {
 } from "vue";
 import { benchSize } from "./bench";
 import AppDialogs from "./components/dialogs/AppDialogs.vue";
+import CommandPalette, { type PaletteCommand, type PalettePage } from "./components/dialogs/CommandPalette.vue";
 import WorkspaceDialog from "./components/dialogs/WorkspaceDialog.vue";
 import AppHeader from "./components/layout/AppHeader.vue";
 import BlockedHostPrompt from "./components/layout/BlockedHostPrompt.vue";
@@ -53,7 +54,7 @@ import { useSplitLayout } from "./composables/useSplitLayout";
 import { useTemplateCatalog } from "./composables/useTemplateCatalog";
 import { useWorkspace } from "./composables/useWorkspace";
 import { useWorkspaceActions } from "./composables/useWorkspaceActions";
-import { FILE_MENU, PAGE_MENU, WORKSPACE_MENU, menuItems } from "./commands";
+import { type Command, COMMANDS, FILE_MENU, PAGE_MENU, PALETTE, WORKSPACE_MENU, menuItems } from "./commands";
 import { defaultTemplateAttr } from "./default-template";
 import { localStores } from "./storage";
 import type { ViewMode } from "./types";
@@ -528,6 +529,54 @@ async function closeWebFile(id: string) {
 }
 const workspaceActions: MenuItem[] = menuItems(WORKSPACE_MENU, (command) => command.id === "show-menu-bar" && !canHideMenuBar());
 
+// ---- The command palette --------------------------------------------------------
+
+const palette = useTemplateRef<InstanceType<typeof CommandPalette>>("palette");
+/** Exports work on any page; the page's other commands are the ones its menu offers. */
+const ANY_PAGE = new Set(["export-pdf", "export-html", "export-typst", "export-mycel", "star"]);
+
+/** The palette's commands: `PALETTE`, less what doesn't apply here and now. */
+const paletteCommands = computed<PaletteCommand[]>(() => {
+  const inPageMenu = new Set(pageActions.value.map((item) => item.id));
+  const source = focusedPane.value?.source.open.value ?? false;
+  return PALETTE.map((id): Command => COMMANDS[id])
+    .filter((command) => {
+      switch (command.scope) {
+        case "page":
+          return !!focusedPage.value && (inPageMenu.has(command.id) || (ANY_PAGE.has(command.id) && !embedded));
+        case "workspace":
+          return !embedded;
+        case "app":
+          if (command.id === "show-menu-bar") return desktop.active && canHideMenuBar();
+          return !command.desktop || desktop.active;
+        case "view":
+          if (command.id === "toggle-sidebar") return hasSidebar.value;
+          if (command.id === "open-to-side") return !embedded && !!focusedPage.value;
+          return true;
+      }
+    })
+    .map((command) => ({
+      id: command.id,
+      label: command.id === "toggle-source" ? (source ? "Edit as blocks" : "Edit as Typst source") : command.label,
+      keys: command.keys,
+    }));
+});
+
+/** The pages the palette finds, with the folders they are in. */
+const palettePages = computed<PalettePage[]>(() => {
+  if (embedded) return [];
+  const list = workspace.pageList.value;
+  const byId = new Map(list.map((p) => [p.id, p]));
+  const location = (parentId: string | null) => {
+    const names: string[] = [];
+    for (let id = parentId; id && byId.has(id) && names.length < 8; id = byId.get(id)?.parentId ?? null) {
+      names.unshift(byId.get(id)?.title ?? "");
+    }
+    return names.join(" / ") || undefined;
+  };
+  return list.filter((p) => p.kind === "page").map((p) => ({ id: p.id, title: p.title, location: location(p.parentId) }));
+});
+
 // ---- Workspaces ----------------------------------------------------------------
 
 /**
@@ -712,6 +761,12 @@ async function onMenuCommand(id: string) {
     case "shortcuts":
       dialogs.value?.openShortcuts();
       break;
+    case "toggle-source":
+      toggleSource();
+      break;
+    case "command-palette":
+      palette.value?.open();
+      break;
     case "show-menu-bar":
       await menuBar.show();
       break;
@@ -728,8 +783,9 @@ function toggleSource() {
 }
 
 /**
- * Ctrl+/ (⌘/) opens the shortcut list; Ctrl+Alt+S (⌘⌥S) switches the source editor;
- * Ctrl+Alt+P (⌘⌥P) shows the caret in the preview.
+ * Ctrl+/ (⌘/) opens the shortcut list; Ctrl+P (⌘P, also with Shift) the command
+ * palette; Ctrl+Alt+S (⌘⌥S) switches the source editor; Ctrl+Alt+P (⌘⌥P) shows
+ * the caret in the preview.
  */
 function onKeydown(event: KeyboardEvent) {
   const mod = event.ctrlKey || event.metaKey;
@@ -738,6 +794,10 @@ function onKeydown(event: KeyboardEvent) {
   if (mod && !event.altKey && event.key === "/") {
     event.preventDefault();
     dialogs.value?.openShortcuts();
+  } else if (mod && !event.altKey && event.code === "KeyP") {
+    // Instead of the browser's Print: exporting a PDF is in the palette.
+    event.preventDefault();
+    palette.value?.open();
   } else if (mod && !event.altKey && !event.shiftKey && event.code === "KeyS" && !desktop.active) {
     // The desktop app's menu bar has its own Ctrl+S; the browser saves folder files here.
     const page = focusedPageId.value;
@@ -840,8 +900,6 @@ const workspaceStyle = computed(() =>
           @rename-file="renameFile"
           @split="toggleSplit"
           @update:mode="setFocusedMode"
-          :source="focusedPane?.source.open.value ?? false"
-          @toggle-source="toggleSource"
           @show-errors="focusedPane?.revealErrors()"
         />
     </template>
@@ -929,6 +987,13 @@ const workspaceStyle = computed(() =>
   </component>
 
   <WorkspaceDialog ref="workspaceDialog" />
+  <CommandPalette
+    ref="palette"
+    :commands="paletteCommands"
+    :pages="palettePages"
+    @run="(id) => void onMenuCommand(id)"
+    @open-page="openPage"
+  />
   <AppDialogs
     ref="dialogs"
     @export="(format) => void onMenuCommand(format)"

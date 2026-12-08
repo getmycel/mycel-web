@@ -10,7 +10,7 @@
  */
 import type { MenuItem } from "./components/ui/ActionMenu.vue";
 
-export type CommandScope = "page" | "workspace" | "app";
+export type CommandScope = "page" | "workspace" | "app" | "view";
 
 export interface Command {
   id: string;
@@ -27,6 +27,18 @@ const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator
 const mod = mac ? "⌘" : "Ctrl+";
 
 export const COMMANDS = {
+  "new-page": { id: "new-page", label: "New page", scope: "workspace" },
+  "new-folder": { id: "new-folder", label: "New folder", scope: "workspace" },
+  "new-from-template": { id: "new-from-template", label: "New from template…", scope: "workspace" },
+  "view-edit": { id: "view-edit", label: "Editor only", scope: "view" },
+  "view-split": { id: "view-split", label: "Editor and preview", scope: "view" },
+  "view-preview": { id: "view-preview", label: "Preview only", scope: "view" },
+  "toggle-source": { id: "toggle-source", label: "Edit as Typst source or as blocks", scope: "view", keys: `${mod}${mac ? "⌥" : "Alt+"}S` },
+  "show-caret": { id: "show-caret", label: "Show the caret in the preview", scope: "view", keys: `${mod}${mac ? "⌥" : "Alt+"}P` },
+  "toggle-sidebar": { id: "toggle-sidebar", label: "Show or hide the sidebar", scope: "view", keys: `${mod}${mac ? "⌥" : "Alt+"}B` },
+  "toggle-split": { id: "toggle-split", label: "Two pages side by side", scope: "view", keys: `${mod}\\` },
+  "open-to-side": { id: "open-to-side", label: "Open this page to the side", scope: "view" },
+  "command-palette": { id: "command-palette", label: "Find a command or page…", scope: "app", keys: `${mod}P` },
   "template-options": { id: "template-options", label: "Template options…", scope: "page" },
   files: { id: "files", label: "Files…", scope: "page" },
   "export-pdf": { id: "export-pdf", label: "Export PDF", scope: "page" },
@@ -92,6 +104,47 @@ export const FILE_MENU: readonly (readonly CommandId[])[] = [
   ["save", "export"],
   ["show-in-folder", "copy-into-workspace"],
   ["close-file"],
+];
+
+/**
+ * The command palette (Ctrl/⌘+P), in this order. The host leaves out what
+ * doesn't apply (desktop-only commands in a browser, page commands with no
+ * page, workspace commands in the embed).
+ */
+export const PALETTE: readonly CommandId[] = [
+  "view-edit",
+  "view-split",
+  "view-preview",
+  "toggle-source",
+  "show-caret",
+  "toggle-sidebar",
+  "toggle-split",
+  "open-to-side",
+  "new-page",
+  "new-folder",
+  "new-from-template",
+  "template-options",
+  "files",
+  "export-pdf",
+  "export-html",
+  "export-typst",
+  "export-mycel",
+  "export",
+  "export-to-folder",
+  "save",
+  "save-as",
+  "star",
+  "show-in-folder",
+  "copy-into-workspace",
+  "close-file",
+  "library",
+  "fonts",
+  "plugins",
+  "shortcuts",
+  "show-menu-bar",
+  "check-updates",
+  "about",
+  "delete",
 ];
 
 /** The workspace menu (Mycel ▾): the workspace's library, then the app. */

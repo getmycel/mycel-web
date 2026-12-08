@@ -21,7 +21,7 @@ const PNG_RED = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8A
 const PNG_GREEN = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNg+M8AAAICAQB7CYF4AAAAAElFTkSuQmCC";
 const PNG_BLUE = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC";
 
-const url = process.argv[2] ?? "http://localhost:5174/";
+const url = process.argv[2] ?? `http://localhost:${process.env.MYCEL_PORT || 5174}/`;
 const shots = process.argv[3] ?? fileURLToPath(new URL("../../../screenshots", import.meta.url));
 const browser = await puppeteer.launch({
   executablePath: process.env.CHROMIUM ?? "/usr/bin/chromium",

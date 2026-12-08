@@ -527,7 +527,10 @@ async function closeWebFile(id: string) {
   webFiles.forget(id);
   notify(`Closed ${name}`);
 }
-const workspaceActions: MenuItem[] = menuItems(WORKSPACE_MENU, (command) => command.id === "show-menu-bar" && !canHideMenuBar());
+const workspaceActions: MenuItem[] = menuItems(
+  WORKSPACE_MENU,
+  (command) => (command.id === "show-menu-bar" && !canHideMenuBar()) || (command.id === "settings" && embedded),
+);
 
 // ---- The command palette --------------------------------------------------------
 
@@ -548,6 +551,8 @@ const paletteCommands = computed<PaletteCommand[]>(() => {
           return !embedded;
         case "app":
           if (command.id === "show-menu-bar") return desktop.active && canHideMenuBar();
+          // The embed follows the system: its host's page decides its looks.
+          if (command.id === "settings") return !embedded;
           return !command.desktop || desktop.active;
         case "view":
           if (command.id === "toggle-sidebar") return hasSidebar.value;
@@ -761,6 +766,9 @@ async function onMenuCommand(id: string) {
     case "shortcuts":
       dialogs.value?.openShortcuts();
       break;
+    case "settings":
+      if (!embedded) dialogs.value?.openSettings();
+      break;
     case "toggle-source":
       toggleSource();
       break;
@@ -794,6 +802,9 @@ function onKeydown(event: KeyboardEvent) {
   if (mod && !event.altKey && event.key === "/") {
     event.preventDefault();
     dialogs.value?.openShortcuts();
+  } else if (mod && !event.altKey && !event.shiftKey && event.key === "," && !embedded) {
+    event.preventDefault();
+    dialogs.value?.openSettings();
   } else if (mod && !event.altKey && event.code === "KeyP") {
     // Instead of the browser's Print: exporting a PDF is in the palette.
     event.preventDefault();

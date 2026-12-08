@@ -58,6 +58,7 @@ export const COMMANDS = {
   fonts: { id: "fonts", label: "Fonts…", scope: "workspace" },
   plugins: { id: "plugins", label: "Plugins…", scope: "workspace" },
   shortcuts: { id: "shortcuts", label: "Keyboard shortcuts", scope: "app", keys: `${mod}/` },
+  settings: { id: "settings", label: "Settings…", scope: "app", keys: `${mod},` },
   about: { id: "about", label: "About Mycel", scope: "app" },
   // Only in the desktop Help menu: the web app updates with its service worker.
   "check-updates": { id: "check-updates", label: "Check for updates…", scope: "app", desktop: true },
@@ -140,6 +141,7 @@ export const PALETTE: readonly CommandId[] = [
   "library",
   "fonts",
   "plugins",
+  "settings",
   "shortcuts",
   "show-menu-bar",
   "check-updates",
@@ -148,4 +150,4 @@ export const PALETTE: readonly CommandId[] = [
 ];
 
 /** The workspace menu (Mycel ▾): the workspace's library, then the app. */
-export const WORKSPACE_MENU: readonly (readonly CommandId[])[] = [["library"], ["shortcuts", "show-menu-bar", "about"]];
+export const WORKSPACE_MENU: readonly (readonly CommandId[])[] = [["library"], ["settings", "shortcuts", "show-menu-bar", "about"]];

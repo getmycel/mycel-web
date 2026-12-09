@@ -13,6 +13,7 @@
     "deploy:web": "cd apps/web-host && bun run deploy",
     "fonts": "bun run --cwd core fonts && bun scripts/copy-fonts.ts && bun scripts/font-store.ts",
     "fixtures": "bun run --cwd core fixtures",
+    "core:link": "bun scripts/core-link.ts",
     "test": "bun run --cwd core test && bun run --cwd apps/web test",
     "smoke": "bun apps/web/e2e/smoke.ts",
     "offline": "cd apps/web && bun run offline"

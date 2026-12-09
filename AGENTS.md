@@ -69,6 +69,15 @@ This repository is the AGPL app:
 - Clone with `git clone --recurse-submodules`, or run `git submodule update --init` after a
   clone, a pull or a new worktree. A pull that moves the submodule pointer doesn't update
   `core/` by itself.
+- **Locally, `core/` can be a worktree of your own `mycel-core` clone** instead of the
+  submodule's separate clone: `bun run core:link` (`scripts/core-link.ts`; the clone is
+  `../mycel-core` next to the main checkout, or `MYCEL_CORE`). Commits made in `core/` are then
+  in that clone at once and its branches are shared by every app worktree; each worktree still
+  checks out its own core commit. Run it in place of `git submodule update --init` in a new
+  worktree, or on an existing one (it keeps the commit, `target/` and `node_modules/`, and
+  copies the old clone's branches to `<worktree>-core/*` in your clone). The app still
+  records the commit it uses (`git add core`), and CI still needs it pushed. When removing an
+  app worktree, `git -C ../mycel-core worktree prune` afterwards.
 - `core/` is a Cargo workspace of its own (excluded from this one) and its packages are in this
   Bun workspace. `bun run build:wasm`, `fonts`, `fixtures` and `test` here also run core's.
   The WASM engine builds in `core/target/`.

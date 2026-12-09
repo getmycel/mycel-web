@@ -39,13 +39,13 @@ const benchSink = (): Plugin => ({
 });
 
 /**
- * Mycel's plugins (`../../plugins/`) as the app's `plugins/` catalog
+ * Mycel's plugins (`../../core/plugins/`) as the app's `plugins/` catalog
  * (`plugin-catalog.ts`): packed on each request by the dev server, so edits
  * show on the next fetch, and emitted as assets by builds (the service
  * worker precaches them with the rest of the build).
  */
 const pluginCatalogFiles = (): Plugin => {
-  const root = fileURLToPath(new URL("../../plugins/", import.meta.url));
+  const root = fileURLToPath(new URL("../../core/plugins/", import.meta.url));
   let build = false;
   return {
     name: "mycel-plugin-catalog",

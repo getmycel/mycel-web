@@ -10,7 +10,7 @@ import { blockEdit, comparableBlocks, planBlocks, rebaseBlockEdit, textEdit } fr
 import { DEFAULT_ARGS_ATTR } from "../src/default-template";
 
 beforeAll(async () => {
-  await initEngine(readFileSync(join(import.meta.dir, "../../../packages/engine/pkg/mycel_engine_wasm_bg.wasm")));
+  await initEngine(readFileSync(join(import.meta.dir, "../../../core/packages/engine/pkg/mycel_engine_wasm_bg.wasm")));
 });
 
 describe("highlightRanges", () => {

@@ -50,7 +50,7 @@
         "wrangler": "^4",
       },
     },
-    "packages/editor": {
+    "core/packages/editor": {
       "name": "@mycel/editor",
       "version": "0.3.0",
       "dependencies": {
@@ -76,7 +76,7 @@
         "typescript": "^7.0.2",
       },
     },
-    "packages/engine": {
+    "core/packages/engine": {
       "name": "@mycel/engine",
       "version": "0.3.0",
       "devDependencies": {
@@ -84,7 +84,7 @@
         "typescript": "^7.0.2",
       },
     },
-    "packages/store": {
+    "core/packages/store": {
       "name": "@mycel/store",
       "version": "0.3.0",
       "dependencies": {
@@ -270,13 +270,13 @@
 
     "@marijn/find-cluster-break": ["@marijn/find-cluster-break@1.0.4", "", {}, "sha512-Wy0V7+SGUjnF9/TkiM1hKVDPj7jKXduPNboMVtHTA8dySMURWqfg/JZ9E2Sq8JgSJmkl7k7Qe9FLeMSrSraWmQ=="],
 
-    "@mycel/editor": ["@mycel/editor@workspace:packages/editor"],
+    "@mycel/editor": ["@mycel/editor@workspace:core/packages/editor"],
 
-    "@mycel/engine": ["@mycel/engine@workspace:packages/engine"],
+    "@mycel/engine": ["@mycel/engine@workspace:core/packages/engine"],
 
     "@mycel/site": ["@mycel/site@workspace:apps/site"],
 
-    "@mycel/store": ["@mycel/store@workspace:packages/store"],
+    "@mycel/store": ["@mycel/store@workspace:core/packages/store"],
 
     "@mycel/web": ["@mycel/web@workspace:apps/web"],
 

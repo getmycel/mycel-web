@@ -3,17 +3,17 @@
   "private": true,
   "license": "AGPL-3.0-or-later",
   "workspaces": [
-    "packages/*",
+    "core/packages/*",
     "apps/*"
   ],
   "scripts": {
     "dev": "bun run --cwd apps/web dev",
-    "build:wasm": "bun run --cwd packages/engine build:wasm",
+    "build:wasm": "bun run --cwd core build:wasm",
     "deploy:landing": "cd apps/site && bun run deploy",
     "deploy:web": "cd apps/web-host && bun run deploy",
-    "fonts": "bun scripts/copy-fonts.ts && bun scripts/font-store.ts",
-    "fixtures": "cargo run -q -p mycel-doc-model --example to_json -- packages/editor/test/fixtures examples/*.typ crates/doc-model/tests/fixtures/*.typ",
-    "test": "bun run --cwd packages/editor test && bun run --cwd packages/engine test && bun run --cwd packages/store test && bun run --cwd apps/web test",
+    "fonts": "bun run --cwd core fonts && bun scripts/copy-fonts.ts && bun scripts/font-store.ts",
+    "fixtures": "bun run --cwd core fixtures",
+    "test": "bun run --cwd core test && bun run --cwd apps/web test",
     "smoke": "bun apps/web/e2e/smoke.ts",
     "offline": "cd apps/web && bun run offline"
   }

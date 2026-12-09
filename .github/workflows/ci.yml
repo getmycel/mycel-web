@@ -27,6 +27,8 @@ jobs:
       CARGO_PROFILE_TEST_DEBUG: 0
     steps:
       - uses: actions/checkout@v5
+        with:
+          submodules: true
 
       # The runner image ships SDKs this repo never uses (~20 GB).
       - name: Free disk space
@@ -63,12 +65,17 @@ jobs:
       CHROMIUM: /usr/bin/google-chrome
     steps:
       - uses: actions/checkout@v5
+        with:
+          submodules: true
 
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
 
+      # The WASM engine builds in core/target: core is a workspace of its own.
       - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core -> target
 
       - uses: oven-sh/setup-bun@v2
         with:
@@ -134,6 +141,8 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v5
+        with:
+          submodules: true
 
       - uses: oven-sh/setup-bun@v2
         with:

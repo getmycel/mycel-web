@@ -54,9 +54,10 @@ Mycel runs in the browser (Typst compiled to WebAssembly, in a Web Worker), as a
 ## Building
 
 You need Rust (stable), [Bun](https://bun.sh), the `wasm32-unknown-unknown` target and
-`wasm-bindgen-cli` matching the version in `Cargo.lock`.
+`wasm-bindgen-cli` matching the version in `core/Cargo.lock`.
 
 ```sh
+git submodule update --init           # the libraries, in core/
 bun install
 cargo fetch
 bun run build:wasm && bun run fonts   # WASM engine, runtime fonts and the font store
@@ -97,14 +98,19 @@ bun run dev & bun run smoke           # headless end-to-end test
 
 ## Layout
 
+The libraries are in their own repository,
+[mycel-core](https://github.com/getmycel/mycel-core), included here as the `core/` submodule.
+Clone with `git clone --recurse-submodules` (or run `git submodule update --init`).
+
 | Path | What |
 |---|---|
-| `crates/doc-model` | The block document model and the conversion between blocks and `.typ` |
-| `crates/typst-world` | The Typst `World`, package store, fonts and the compile engine |
-| `sdk`, `plugins` | The `@mycel/sdk` Typst package plugins build on, and plugins (Typst packages with `[tool.mycel]`) |
-| `crates/engine-wasm`, `packages/engine` | WebAssembly bindings and the typed TypeScript engine API |
-| `packages/editor` | The Tiptap editor schema and node views |
-| `packages/store` | Pages as Yjs documents |
+| `core/crates/doc-model` | The block document model and the conversion between blocks and `.typ` |
+| `core/crates/typst-world` | The Typst `World`, package store, fonts and the compile engine |
+| `core/crates/convert` | `.docx` and Markdown import |
+| `core/sdk`, `core/plugins` | The `@mycel/sdk` Typst package plugins build on, and plugins (Typst packages with `[tool.mycel]`) |
+| `core/crates/engine-wasm`, `core/packages/engine` | WebAssembly bindings and the typed TypeScript engine API |
+| `core/packages/editor` | The Tiptap editor schema and node views |
+| `core/packages/store` | Pages as Yjs documents |
 | `apps/web` | The Vue 3 app |
 | `apps/desktop-mobile` | The Tauri 2 shell for desktop and Android |
 | `apps/site`, `apps/web-host` | getmycel.dev (landing page) and app.getmycel.dev (the web app) on Cloudflare Workers |
@@ -117,8 +123,8 @@ Design notes are in [`docs/PLAN.md`](docs/PLAN.md) and the current state in
 - **The app** (`apps/web`, `apps/desktop-mobile`, and the server to come):
   [AGPL-3.0-or-later](LICENSE). You can self-host and change it; if you run a modified
   version as a service for others, you share your changes.
-- **The libraries** (`crates/doc-model`, `crates/typst-world`, `crates/engine-wasm`,
-  `packages/editor`, `packages/engine`, `packages/store`), the `@mycel/sdk` Typst package, the
+- **The libraries** ([mycel-core](https://github.com/getmycel/mycel-core): the crates and
+  packages under `core/`), the `@mycel/sdk` Typst package, the
   built-in plugins, and the Typst files compiled with your documents (`default-template.typ`,
   `preview-checkboxes.typ`): [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
 

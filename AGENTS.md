@@ -38,22 +38,47 @@ Keep design and tricky code on the main model.
 
 ## Project shape
 
-- `crates/doc-model` (`mycel-doc-model`): the block document model (Tiptap/ProseMirror JSON) and
+The MIT/Apache libraries live in their own repository, `getmycel/mycel-core`, checked out here
+as the **`core/` submodule**. Its paths are the same as before the split, under `core/`:
+
+- `core/crates/doc-model` (`mycel-doc-model`): the block document model (Tiptap/ProseMirror JSON) and
   the conversion between blocks and `.typ`, in both directions.
-- `crates/typst-world` (`mycel-world`): the Typst `World`: in-memory project, package store,
+- `core/crates/typst-world` (`mycel-world`): the Typst `World`: in-memory project, package store,
   fonts, and the virtual `@mycel/sdk` package (`request()`, `current-page()`…). Also
   `Engine` (compile → SVG pages, diagnostics, requests; PDF export).
-- `sdk/`: Typst source of `@mycel/sdk:0.1.0` (MIT OR Apache-2.0), built into the engine.
-- `plugins/`: Mycel plugins (Typst packages with `[tool.mycel]`), MIT OR Apache-2.0.
-- `packages/editor` (`@mycel/editor`): the Tiptap 3 schema mirroring the Rust model.
-- `crates/engine-wasm` + `packages/engine` (`@mycel/engine`): the WASM bindings and the typed TS API with the host
+- `core/crates/convert` (`mycel-convert`) + `core/crates/convert-wasm`: `.docx` and Markdown import.
+- `core/sdk/`: Typst source of `@mycel/sdk:0.1.0`, built into the engine.
+- `core/plugins/`: Mycel plugins (Typst packages with `[tool.mycel]`).
+- `core/packages/editor` (`@mycel/editor`): the Tiptap 3 schema mirroring the Rust model.
+- `core/crates/engine-wasm` + `core/packages/engine` (`@mycel/engine`): the WASM bindings and the typed TS API with the host
   loop (`compileSettled`).
+- `core/packages/store` (`@mycel/store`): pages as Yjs documents.
+- `core/examples/`: sample `.typ` documents and import fixtures.
+
+This repository is the AGPL app:
+
+- `apps/desktop-mobile`: the Tauri 2 shell (desktop and Android) with the native engine.
 - `apps/web`: the Vue 3 demo (editor + live preview, engine in a Web Worker). `/embed`
   (`src/embed.ts`) is the same app for hosts that frame it: one file, in memory.
 - `integrations/opencloud`: an OpenCloud web app that opens `.typ` files in Mycel's `/embed`, which it
   ships (`apps/web` `bun run build:embed`, copied to `dist/editor/`). It has its
   own `bun install` and is outside the Bun workspace.
-- `examples/`: sample `.typ` documents.
+
+### Working with the `core/` submodule
+
+- Clone with `git clone --recurse-submodules`, or run `git submodule update --init` after a
+  clone, a pull or a new worktree. A pull that moves the submodule pointer doesn't update
+  `core/` by itself.
+- `core/` is a Cargo workspace of its own (excluded from this one) and its packages are in this
+  Bun workspace. `bun run build:wasm`, `fonts`, `fixtures` and `test` here also run core's.
+  The WASM engine builds in `core/target/`.
+- **A change to core** (a new engine message, a schema change) is two commits: commit and push
+  it in `core/` on a branch of `mycel-core`, then commit the new `core` pointer here. CI can only
+  check out a core commit that is pushed. Merge core's branch before the app's, and point the
+  app at core's `main`.
+- Core has its own `AGENTS.md`; its rules (Rust, Typst) are the same as below.
+- **trail and graft don't index the submodule.** For library code, run them from `core/`
+  (`cd core && trail build`, then `trail ask …` there); from the app root they only see the app.
 
 The full architecture and milestones are in the planning doc. Key decisions:
 - Server: Rust/axum + Postgres, with optional Valkey/Redis.
@@ -99,14 +124,15 @@ The full architecture and milestones are in the planning doc. Key decisions:
 ## Commands
 
 ```sh
-cargo clippy --workspace --all-targets -j 6 -- -D warnings   # lint (must be clean)
-cargo test --workspace -j 6                                  # tests
-cargo run -p mycel-world --release --example compile -- examples/repo-card.typ out.pdf
-cargo run -p mycel-doc-model --release --example templates -- charged-ieee ilm   # template gate
-bun run fixtures                                             # regenerate editor fixtures
-(cd packages/editor && bun test && bunx tsc -p .)            # editor schema tests
+cargo clippy --workspace --all-targets -j 6 -- -D warnings   # lint the Tauri app (must be clean)
+cargo test --workspace -j 6                                  # Tauri app tests
+(cd core && cargo clippy --workspace --all-targets -j 6 -- -D warnings && cargo test --workspace -j 6)   # the libraries
+(cd core && cargo run -p mycel-world --release --example compile -- examples/repo-card.typ out.pdf)
+(cd core && cargo run -p mycel-doc-model --release --example templates -- charged-ieee ilm)   # template gate
+bun run fixtures                                             # regenerate editor fixtures (in core)
+(cd core/packages/editor && bun test && bunx tsc -p .)       # editor schema tests
 bun run build:wasm && bun run fonts                          # WASM engine + runtime fonts + font store
-bun run test                                                 # editor + engine (WASM) tests
+bun run test                                                 # editor + engine (WASM) + store + web tests
 bun run dev   # then, in another terminal: bun run smoke     # web demo + headless smoke test (MYCEL_PORT moves both)
 bun run offline                                              # production build + service worker offline test (vite preview :4174)
 (cd apps/web && bun run build && bun e2e/csp.ts)             # the desktop CSP (from tauri.conf.json) against the built app in Chromium
@@ -118,8 +144,9 @@ bun run offline                                              # production build 
 
 ## CI
 
-`.github/workflows/ci.yml` runs on pull requests and pushes to `main`: a Rust job (clippy, tests)
-and a web job (WASM build, `bun run test`, the web build with vue-tsc, the embed and CSP e2e, and
+`.github/workflows/ci.yml` runs on pull requests and pushes to `main`, with the `core/`
+submodule checked out: a Rust job (clippy, tests of the Tauri app; the libraries' own clippy and
+tests run in `mycel-core`'s CI) and a web job (WASM build, `bun run test`, the web build with vue-tsc, the embed and CSP e2e, and
 the OpenCloud app's types, build and e2e). On pushes to `main`, once both pass, `deploy-app` deploys
 that web build to app.getmycel.dev (`apps/web-host`, Wrangler, repo secrets `CLOUDFLARE_API_TOKEN`
 and `CLOUDFLARE_ACCOUNT_ID`). Cloudflare's own Git builds can't make the app: they have no Rust.
@@ -134,7 +161,8 @@ accepted yet, see `CONTRIBUTING.md`).
 
 ## Git
 
-- Remote: `git@github.com:getmycel/mycel.git` (GitHub org `getmycel`).
+- Remote: `git@github.com:getmycel/mycel.git` (GitHub org `getmycel`). The `core/` submodule
+  is `getmycel/mycel-core`; `.gitmodules` uses its https URL so CI can fetch it without a key.
 - Commit only when asked. Use atomic, logically separated commits.
 
 ### Parallel work in worktrees
@@ -143,8 +171,12 @@ Several sessions work at once, each in its own worktree under `.claude/worktrees
 
 - **One worktree, one branch, one session.** Name the worktree after its branch. Never
   `git checkout` or `git switch` inside a worktree: make another worktree for the other branch.
-  Start new work from a fresh `origin/main`. When the branch is merged, `cargo clean` there,
-  then `git worktree remove` it and delete the branch.
+  Start new work from a fresh `origin/main`, then `git submodule update --init` (a new
+  worktree's `core/` is empty). When the branch is merged, `cargo clean` there and in `core/`,
+  then `git worktree remove --force` it (git refuses a worktree with a submodule without
+  `--force`, so check `git status` first) and delete the branch.
+- **After merging a `main` that moved `core`:** `git submodule update --init`, `bun install`
+  and `bun run build:wasm`.
 - **Only the branch's owner rewrites its history.** While working, merge `origin/main` into the
   branch instead of rebasing. Rebase once, just before merging, and push with
   `--force-with-lease`. A branch someone else rebased is reset onto the remote, not merged.

@@ -1,12 +1,6 @@
 version: 2
 updates:
-  - package-ecosystem: bun
-    directories:
-      - "/packages/editor"
-      - "/packages/engine"
-      - "/packages/store"
-    schedule:
-      interval: weekly
+  # The libraries' dependencies (core/packages/*) are updated in getmycel/mycel-core.
 
   # vue-tsc/Volar need the TypeScript 6 JS API; TS 7 is blocked until
   # vue-tsc supports the native compiler's programmatic API.

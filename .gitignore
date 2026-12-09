@@ -18,3 +18,6 @@ apps/web/selftest-results.json
 screenshots/
 .cloudflare/
 .wrangler/
+
+# trail keeps its learnings and caches in ~/.trail, not in the repo
+.trail/

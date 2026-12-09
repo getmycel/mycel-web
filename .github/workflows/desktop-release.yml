@@ -61,6 +61,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          submodules: true
 
       - name: Linux packages
         if: runner.os == 'Linux'
@@ -76,12 +78,16 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
+          # The app's Tauri build, and the WASM engine in core's own workspace.
+          workspaces: |
+            . -> target
+            core -> target
 
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
 
-      # Must match the `wasm-bindgen` crate version in Cargo.lock.
+      # Must match the `wasm-bindgen` crate version in core/Cargo.lock.
       - uses: taiki-e/install-action@v2
         with:
           tool: wasm-bindgen@0.2.130
@@ -161,6 +167,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+        with:
+          submodules: true
 
       - uses: oven-sh/setup-bun@v2
         with:
@@ -200,6 +208,8 @@ jobs:
       NDK_VERSION: 28.2.13676358
     steps:
       - uses: actions/checkout@v5
+        with:
+          submodules: true
 
       # The runner image is short on disk for the NDK plus a release build.
       - name: Free disk space
@@ -224,12 +234,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: aarch64-linux-android
+          workspaces: |
+            . -> target
+            core -> target
 
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
 
-      # wasm-bindgen must match the crate version in Cargo.lock. The Gradle
+      # wasm-bindgen must match the crate version in core/Cargo.lock. The Gradle
       # project (gen/android, made with `cargo tauri android init`) builds the
       # Rust library by running `cargo tauri android android-studio-script`
       # (buildSrc/.../BuildTask.kt), so the CLI must exist as a cargo

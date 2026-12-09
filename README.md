@@ -72,6 +72,13 @@ cargo tauri build                     # AppImage, deb and rpm in target/release/
 
 macOS and Windows bundles are built by `.github/workflows/desktop-release.yml`.
 
+**Linux AppImage on NVIDIA:** the AppImage bundles its own WebKitGTK (from Ubuntu 24.04).
+On the NVIDIA driver, that WebKit's DMA-BUF renderer used gigabytes of memory and VRAM
+while a window or split was resized. So the AppImage turns that renderer off on NVIDIA
+(`WEBKIT_DISABLE_DMABUF_RENDERER=1`), which also turns off WebKit's GPU compositing there.
+To keep DMA-BUF on, start it with `WEBKIT_DISABLE_DMABUF_RENDERER=0`. The deb and rpm
+packages use the system's WebKitGTK and aren't affected.
+
 Website (Cloudflare Workers with static assets, deployed with Wrangler):
 
 ```sh

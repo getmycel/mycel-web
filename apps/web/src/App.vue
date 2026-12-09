@@ -727,6 +727,9 @@ async function onMenuCommand(id: string) {
     case "show-caret":
       pane?.preview.showCaret();
       break;
+    case "add-source":
+      addSource();
+      break;
     case "toggle-split":
       toggleSplit();
       break;
@@ -790,10 +793,16 @@ function toggleSource() {
   if (pane) void pane.source.setOpen(!pane.source.open.value);
 }
 
+/** "Add a source" at the caret: in the blocks editor only (the Typst source has no `@` menu). */
+function addSource() {
+  const pane = focusedPane.value;
+  if (pane && !pane.source.open.value) pane.addSource();
+}
+
 /**
  * Ctrl+/ (⌘/) opens the shortcut list; Ctrl+P (⌘P, also with Shift) the command
  * palette; Ctrl+Alt+S (⌘⌥S) switches the source editor; Ctrl+Alt+P (⌘⌥P) shows
- * the caret in the preview.
+ * the caret in the preview; Ctrl+Alt+R (⌘⌥R) adds a source and cites it.
  */
 function onKeydown(event: KeyboardEvent) {
   const mod = event.ctrlKey || event.metaKey;
@@ -826,6 +835,9 @@ function onKeydown(event: KeyboardEvent) {
   } else if (mod && event.altKey && !event.shiftKey && event.code === "KeyP") {
     event.preventDefault();
     focusedPane.value?.preview.showCaret();
+  } else if (mod && event.altKey && !event.shiftKey && event.code === "KeyR" && !event.repeat) {
+    event.preventDefault();
+    addSource();
   } else if (mod && ((!event.altKey && !event.shiftKey && event.code === "Backslash") || event.key === "\\")) {
     event.preventDefault();
     toggleSplit();

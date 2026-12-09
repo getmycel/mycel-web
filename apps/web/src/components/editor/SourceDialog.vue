@@ -1,13 +1,15 @@
 <script setup lang="ts">
 /**
  * "Add a source": a bibliography entry for the page, filled in as a form or
- * pasted (BibTeX, or a DOI looked up at doi.org). `open` resolves with the
- * entries as BibTeX text and their keys, or `null` when cancelled; the host
- * writes them to the page's `.bib` file.
+ * pasted (BibTeX, or a DOI looked up at doi.org), or picked from a Zotero
+ * library. `open` resolves with the new entries as BibTeX text and the keys
+ * to cite (Zotero works the page already has are cited, not added again), or
+ * `null` when cancelled; the host writes the text to the page's `.bib` file.
  */
 import { citationKey, findDoi, formatBibtex, pastedEntries, parseBibtex } from "@mycel/editor";
 import { computed, nextTick, reactive, ref, shallowRef, useId } from "vue";
 import { fetchDoiBibtex } from "../../utils/doi";
+import ZoteroPicker from "./ZoteroPicker.vue";
 
 export interface AddedSources {
   /** The new entries as BibTeX, separated by blank lines. */
@@ -15,7 +17,13 @@ export interface AddedSources {
   keys: string[];
 }
 
-type Mode = "form" | "paste";
+type Mode = "form" | "paste" | "zotero";
+
+const MODES: { value: Mode; label: string }[] = [
+  { value: "form", label: "Fill in" },
+  { value: "paste", label: "BibTeX or DOI" },
+  { value: "zotero", label: "Zotero" },
+];
 
 /** Entry types offered by the form, with the field naming where each appeared. */
 const TYPES = [
@@ -38,6 +46,10 @@ const mode = ref<Mode>("form");
 const taken = shallowRef<ReadonlySet<string>>(new Set());
 const form = reactive({ type: "article", authors: "", title: "", year: "", container: "", volume: "", pages: "", url: "", doi: "", key: "" });
 const pasted = ref("");
+/** The works ticked in the Zotero tab. */
+const zoteroPicked = shallowRef<AddedSources | null>(null);
+/** Bumped on every open, so the Zotero tab starts afresh. */
+const opened = ref(0);
 const lookup = reactive({ busy: false, error: "" });
 let lookupAbort: AbortController | undefined;
 let answer: ((added: AddedSources | null) => void) | undefined;
@@ -56,12 +68,13 @@ const doi = computed(() => (entries.value.length ? undefined : findDoi(pasted.va
 /** The pasted entries as the `@` menu shows them. */
 const shown = computed(() => entries.value.flatMap((e) => parseBibtex(e.text)));
 
-const canAdd = computed(() =>
-  mode.value === "form" ? !!form.title.trim() && !keyError.value : entries.value.length > 0 || !!doi.value,
-);
+const canAdd = computed(() => {
+  if (mode.value === "zotero") return !!zoteroPicked.value?.keys.length;
+  return mode.value === "form" ? !!form.title.trim() && !keyError.value : entries.value.length > 0 || !!doi.value;
+});
 const addLabel = computed(() => {
   if (mode.value === "paste" && !entries.value.length && doi.value) return "Look up DOI";
-  const n = mode.value === "paste" ? entries.value.length : 1;
+  const n = { form: 1, paste: entries.value.length, zotero: zoteroPicked.value?.keys.length ?? 0 }[mode.value];
   return n > 1 ? `Add ${n} sources` : "Add source";
 });
 
@@ -71,6 +84,8 @@ async function open(keys: Iterable<string>): Promise<AddedSources | null> {
   taken.value = new Set(keys);
   Object.assign(form, { authors: "", title: "", year: "", container: "", volume: "", pages: "", url: "", doi: "", key: "" });
   pasted.value = "";
+  zoteroPicked.value = null;
+  opened.value++;
   Object.assign(lookup, { busy: false, error: "" });
   await nextTick();
   dialog.value?.showModal();
@@ -100,6 +115,7 @@ async function lookUp(found: string) {
 
 function onSubmit() {
   if (!canAdd.value || lookup.busy) return;
+  if (mode.value === "zotero") return void finish(zoteroPicked.value);
   if (mode.value === "paste") {
     if (!entries.value.length && doi.value) return void lookUp(doi.value);
     finish({ text: entries.value.map((e) => e.text).join("\n\n"), keys: entries.value.map((e) => e.key) });
@@ -143,7 +159,7 @@ defineExpose({ open });
       <fieldset class="m-0 flex gap-1 rounded-lg border border-line p-1">
         <legend class="sr-only">How</legend>
         <label
-          v-for="choice in [{ value: 'form', label: 'Fill in' }, { value: 'paste', label: 'Paste BibTeX or DOI' }]"
+          v-for="choice in MODES"
           :key="choice.value"
           class="flex-1 cursor-pointer rounded-md px-3 py-1.5 text-center has-[:checked]:bg-accent has-[:checked]:text-on-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent"
         >
@@ -205,6 +221,8 @@ defineExpose({ open });
           </small>
         </div>
       </div>
+
+      <ZoteroPicker v-else-if="mode === 'zotero'" :key="opened" v-model:picked="zoteroPicked" :taken="taken" />
 
       <div v-else class="flex flex-col gap-2">
         <label :for="`${id}-paste`">BibTeX entries, or a DOI or doi.org link</label>

@@ -49,6 +49,8 @@ export interface PaneHandle {
   startWithTitle(): void;
   /** The shown document as Typst source instead of blocks. */
   source: PaneSource;
+  /** "Add a source" (Ctrl/⌘+Alt+R): pick a source and cite it at the selection. */
+  addSource(): void;
 }
 
 export interface WorkspaceContext {

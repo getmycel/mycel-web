@@ -1598,7 +1598,7 @@ try {
   await page.keyboard.press("End");
   await page.keyboard.type(" See @knu");
   await page.waitForFunction(
-    () => document.querySelector("#slash-menu[aria-label='Insert reference'] [role=option]")?.textContent?.includes("Knuth, 1984"),
+    () => document.querySelector("#slash-menu[aria-label='Insert reference'] [aria-selected=true]")?.textContent?.includes("Knuth, 1984"),
     { timeout: 5_000 },
   );
   await page.keyboard.press("Enter");
@@ -1701,6 +1701,95 @@ try {
     { timeout: 10_000 },
   );
   console.log("adding a source works (@ menu → Add a source…, cancel restores @query, pasted BibTeX cited and in refs.bib)");
+  // Zotero: connect with a key, search, tick a work; it's added and cited. Picked again, it's
+  // only cited. api.zotero.org is answered in the page, so no key or network is needed.
+  await page.evaluate(() => {
+    const real = window.fetch.bind(window);
+    const json = (body: unknown, headers: Record<string, string> = {}) =>
+      new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json", ...headers } });
+    window.fetch = async (input, init) => {
+      const url = new URL(String(input instanceof Request ? input.url : input), location.href);
+      if (url.host !== "api.zotero.org") return real(input, init);
+      if (new Headers(init?.headers).get("Zotero-API-Key") !== "smoke-key") return new Response("Forbidden", { status: 403 });
+      if (url.pathname === "/keys/current") return json({ userID: 1, username: "smoke", access: { user: { library: true } } });
+      const all = [
+        { key: "ITEM1", meta: { creatorSummary: "Hopper", parsedDate: "1952" }, data: { itemType: "book", title: "Compiling Routines", citationKey: "hopper1952" },
+          bibtex: "\n@book{hopper_compiling_1952,\n\ttitle = {Compiling {Routines}},\n\tabstract = {Not printed.},\n\tauthor = {Hopper, Grace},\n\tyear = {1952},\n}\n" },
+        { key: "NOTE1", meta: {}, data: { itemType: "note" }, bibtex: "" },
+      ];
+      const q = (url.searchParams.get("q") ?? "").toLowerCase();
+      const found = all.filter((i) => !q || (i.data.title ?? "").toLowerCase().includes(q));
+      return json(found, { "Total-Results": String(found.length) });
+    };
+  });
+  for (const pass of ["added", "cited"]) {
+    await (await page.$(".doc-editor .tiptap > p:last-of-type"))!.click({ offset: { x: 2, y: 6 } });
+    await page.keyboard.press("End");
+    // A query nothing on the page matches, so "Add a source…" is the only item.
+    await page.keyboard.type(" and @zz");
+    await page.waitForFunction(
+      () => document.querySelector("#slash-menu[aria-label='Insert reference'] [aria-selected=true]")?.textContent?.includes("Add a source"),
+      { timeout: 5_000 },
+    );
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(".source-dialog[open]", { timeout: 5_000 });
+    await page.click(".source-dialog label:has(input[value=zotero])");
+    if (pass === "added") {
+      await page.type(".zotero-picker input[type=password]", "smoke-key");
+      await page.click(".zotero-picker button");
+    }
+    await page.waitForSelector(".zotero-picker input[type=search]", { timeout: 5_000 });
+    await page.type(".zotero-picker input[type=search]", "compiling");
+    await page.waitForFunction(
+      (pass) => {
+        const rows = [...document.querySelectorAll(".zotero-results li")].map((li) => li.textContent ?? "");
+        return rows.length === 1 && rows[0].includes("@hopper1952") && rows[0].includes("already on this page") === (pass === "cited");
+      },
+      { timeout: 5_000 },
+      pass,
+    );
+    await page.click(".zotero-results input[type=checkbox]");
+    if (pass === "cited") await (await page.$(".source-dialog"))!.screenshot({ path: `${shots}/web-zotero.png` });
+    await page.click(".source-dialog button[type=submit]");
+    await page.waitForFunction(
+      (n) => ((document.querySelector(".source pre")?.textContent ?? "").match(/@hopper1952\b/g) ?? []).length === n,
+      { timeout: 10_000 },
+      pass === "added" ? 1 : 2,
+    );
+  }
+  await page.waitForFunction(
+    () => document.querySelector('.doc-editor .backlinks[data-backlinks="bibliography"] summary')?.textContent === "3 of 3 sources cited",
+    { timeout: 10_000 },
+  );
+  console.log("Zotero works (connect with a key, search, tick a work: added once and cited, then only cited)");
+  // "Add a source…" heads the @ menu, but the first match stays highlighted, so Enter cites it.
+  await (await page.$(".doc-editor .tiptap > p:last-of-type"))!.click({ offset: { x: 2, y: 6 } });
+  await page.keyboard.press("End");
+  await page.keyboard.type(" @hopp");
+  await page.waitForFunction(
+    () => {
+      const options = [...document.querySelectorAll("#slash-menu[aria-label='Insert reference'] [role=option]")];
+      return options[0]?.textContent?.includes("Add a source") && options[1]?.getAttribute("aria-selected") === "true" && options[1].textContent?.includes("Hopper");
+    },
+    { timeout: 5_000 },
+  );
+  await page.keyboard.press("Escape");
+  for (let i = 0; i < " @hopp".length; i++) await page.keyboard.press("Backspace");
+  // Ctrl+Alt+R opens Add a source at the caret; cancelling leaves the text as it was.
+  const before = await page.$eval(".doc-editor .tiptap > p:last-of-type", (p) => p.textContent);
+  await page.keyboard.down("Control");
+  await page.keyboard.down("Alt");
+  await page.keyboard.press("KeyR");
+  await page.keyboard.up("Alt");
+  await page.keyboard.up("Control");
+  await page.waitForSelector(".source-dialog[open]", { timeout: 5_000 });
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(
+    (before) => !document.querySelector(".source-dialog[open]") && document.querySelector(".doc-editor .tiptap > p:last-of-type")?.textContent === before,
+    { timeout: 5_000 },
+    before,
+  );
+  console.log("Add a source heads the @ menu (the match stays highlighted) and opens with Ctrl+Alt+R");
   // Page links: `[[` searches the workspace's pages and links one; Ctrl-click opens it,
   // and the linked page lists this one under "Linked from".
   await page.keyboard.press("Escape");

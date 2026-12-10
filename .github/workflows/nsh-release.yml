@@ -158,8 +158,9 @@ jobs:
         working-directory: apps/nsh-spike/.nsh/out
         run: |
           test -f Mycel/nsh/assets/@mycel-native/fonts/store/index.json
+          # Not `grep -q`: it stops reading, tar dies of SIGPIPE and pipefail fails the step.
           for archive in Mycel-*-linux-*.tar.gz; do
-            tar -tzf "$archive" | grep -q '/@mycel-native/fonts/store/index\.json$' \
+            tar -tzf "$archive" | grep '/@mycel-native/fonts/store/index\.json$' >/dev/null \
               || { echo "::error::$archive has no fonts/store/index.json"; exit 1; }
           done
 

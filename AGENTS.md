@@ -68,17 +68,24 @@ This repository is the AGPL app:
 ### Working with the `core/` submodule
 
 - Clone with `git clone --recurse-submodules`, or run `git submodule update --init` after a
-  clone, a pull or a new worktree. A pull that moves the submodule pointer doesn't update
+  clone or a pull, in the main checkout. A pull that moves the submodule pointer doesn't update
   `core/` by itself.
-- **Locally, `core/` can be a worktree of your own `mycel-core` clone** instead of the
-  submodule's separate clone: `bun run core:link` (`scripts/core-link.ts`; the clone is
-  `../mycel-core` next to the main checkout, or `MYCEL_CORE`). Commits made in `core/` are then
-  in that clone at once and its branches are shared by every app worktree; each worktree still
-  checks out its own core commit. Run it in place of `git submodule update --init` in a new
-  worktree, or on an existing one (it keeps the commit, `target/` and `node_modules/`, and
-  copies the old clone's branches to `<worktree>-core/*` in your clone). The app still
-  records the commit it uses (`git add core`), and CI still needs it pushed. When removing an
-  app worktree, `git -C ../mycel-core worktree prune` afterwards.
+- **In a new worktree, `core/` is a symlink to your one `mycel-core` clone:** `bun run core:link`
+  (`scripts/core-link.ts`; the clone is `../mycel-core` next to the main checkout, or
+  `MYCEL_CORE`). Run it in place of `git submodule update --init`, and again after any merge
+  or reset that moves the `core` pointer (git puts an empty folder back). It marks `core`
+  skip-worktree, so `git status` stays clean and `git add -A` never touches the pointer. Don't
+  run `git submodule` commands in a linked worktree.
+  - **Every linked worktree sees the same core checkout**, at whatever the clone has checked out,
+    not at its own pointer. `bun run core:status` shows the clone's commit, the pointer and the
+    claim.
+  - **One session works on core at a time.** Before changing anything in `core/` (editing,
+    switching its branch, committing, `cargo clean`), run `bun run core:claim`; it refuses
+    while another worktree holds core. Run `bun run core:release` when core's change is pushed
+    and merged. A claim whose worktree is gone counts as free. Without the claim, treat `core/`
+    as read-only.
+  - To record core's commit in the app, `bun run core:pin` (stages the clone's HEAD as the
+    pointer); CI still needs that commit pushed.
 - `core/` is a Cargo workspace of its own (excluded from this one) and its packages are in this
   Bun workspace. `bun run build:wasm`, `fonts`, `fixtures` and `test` here also run core's.
   The WASM engine builds in `core/target/`.
@@ -179,12 +186,14 @@ Several sessions work at once, each in its own worktree under `.claude/worktrees
 
 - **One worktree, one branch, one session.** Name the worktree after its branch. Never
   `git checkout` or `git switch` inside a worktree: make another worktree for the other branch.
-  Start new work from a fresh `origin/main`, then `git submodule update --init` (a new
-  worktree's `core/` is empty). When the branch is merged, `cargo clean` there and in `core/`,
-  then `git worktree remove --force` it (git refuses a worktree with a submodule without
-  `--force`, so check `git status` first) and delete the branch.
-- **After merging a `main` that moved `core`:** `git submodule update --init`, `bun install`
-  and `bun run build:wasm`.
+  Start new work from a fresh `origin/main`, then `bun run core:link` (a new worktree's
+  `core/` is empty). When the branch is merged, `cargo clean` there (never in the shared
+  `core/`), release core if you hold it, then `git worktree remove --force` it (git refuses a
+  worktree with a submodule without `--force`, so check `git status` first; it removes the
+  symlink, not the clone) and delete the branch.
+- **After merging a `main` that moved `core`:** `bun run core:link` again, then `bun install`.
+  Bring the clone to the new pointer only while holding the claim; `bun run build:wasm`
+  after that.
 - **Only the branch's owner rewrites its history.** While working, merge `origin/main` into the
   branch instead of rebasing. Rebase once, just before merging, and push with
   `--force-with-lease`. A branch someone else rebased is reset onto the remote, not merged.

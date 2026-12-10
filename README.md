@@ -79,13 +79,6 @@ The desktop app is in `apps/desktop`. It needs nsh 0.9 and the nsh-vue compiler;
 (`.github/workflows/release.yml`). The Tauri shell in `apps/desktop-mobile` is kept for Android,
 which isn't released for now.
 
-**Linux AppImage on NVIDIA:** the AppImage bundles its own WebKitGTK (from Ubuntu 24.04).
-On the NVIDIA driver, that WebKit's DMA-BUF renderer used gigabytes of memory and VRAM
-while a window or split was resized. So the AppImage turns that renderer off on NVIDIA
-(`WEBKIT_DISABLE_DMABUF_RENDERER=1`), which also turns off WebKit's GPU compositing there.
-To keep DMA-BUF on, start it with `WEBKIT_DISABLE_DMABUF_RENDERER=0`. The deb and rpm
-packages use the system's WebKitGTK and aren't affected.
-
 Website (Cloudflare Workers with static assets, deployed with Wrangler):
 
 ```sh

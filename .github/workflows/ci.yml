@@ -127,7 +127,7 @@ jobs:
           path: apps/web/dist
           retention-days: 1
 
-  # The Native Shell port (apps/desktop-nsh): `nsh-vue check` compiles the .vue
+  # The Native Shell port (apps/desktop): `nsh-vue check` compiles the .vue
   # files, builds the app's Rust crate and type-checks; `nsh-vue test` runs the
   # headless tests. Not a required check and not a deploy input.
   nsh:
@@ -157,7 +157,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: apps/desktop-nsh/ext/mycel-native -> target
+          workspaces: apps/desktop/ext/mycel-native -> target
 
       # The font store the app ships (`ext/mycel-native/build.rs` lists it) and its
       # tests read. `bun run fonts` copies Typst's fonts from the cargo registry
@@ -173,7 +173,7 @@ jobs:
 
       - name: Fonts
         run: |
-          cargo fetch --manifest-path apps/desktop-nsh/ext/mycel-native/Cargo.toml
+          cargo fetch --manifest-path apps/desktop/ext/mycel-native/Cargo.toml
           bun run fonts
 
       # The release archive, checked against its published SHA-256 (no install script).
@@ -203,11 +203,11 @@ jobs:
           nsh-vue --version
 
       - name: Check
-        working-directory: apps/desktop-nsh
+        working-directory: apps/desktop
         run: nsh-vue check
 
       - name: Tests
-        working-directory: apps/desktop-nsh
+        working-directory: apps/desktop
         run: nsh-vue test
 
   # app.getmycel.dev (apps/web-host): once both checks pass on main. Cloudflare's

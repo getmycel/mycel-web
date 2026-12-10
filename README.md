@@ -64,7 +64,7 @@ bun run build:wasm && bun run fonts   # WASM engine, runtime fonts and the font 
 bun run dev                           # web app on http://localhost:5174
 ```
 
-Desktop: the native app in `apps/desktop-nsh` (Native Shell + nsh-vue); see its README to run, test and package it.
+Desktop: the native app in `apps/desktop` (Native Shell + nsh-vue); see its README to run, test and package it.
 Releases (Linux for now) are built by `.github/workflows/release.yml`. The Tauri shell in `apps/desktop-mobile`
 is kept for Android, which isn't released for now.
 
@@ -107,7 +107,7 @@ Clone with `git clone --recurse-submodules` (or run `git submodule update --init
 | `core/packages/editor` | The Tiptap editor schema and node views |
 | `core/packages/store` | Pages as Yjs documents |
 | `apps/web` | The Vue 3 app |
-| `apps/desktop-nsh` | The desktop app: Native Shell + nsh-vue, with the native Typst engine |
+| `apps/desktop` | The desktop app: Native Shell + nsh-vue, with the native Typst engine |
 | `apps/desktop-mobile` | The Tauri 2 shell, kept for Android (not released for now) |
 | `apps/site`, `apps/web-host` | getmycel.dev (landing page) and app.getmycel.dev (the web app) on Cloudflare Workers |
 

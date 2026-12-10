@@ -1,11 +1,11 @@
-# Releases of the desktop app (apps/desktop-nsh, Native Shell): Linux AppImage,
+# Releases of the desktop app (apps/desktop, Native Shell): Linux AppImage,
 # deb, rpm and the self-update archive. macOS and Windows are TODO below;
 # Android is not built for now (apps/desktop-mobile, Tauri, has no release).
 #
 # - Push a tag `v<version>`: the bundles and the signed update feed are
 #   attached to a DRAFT GitHub release. Nothing is published by this workflow:
 #   publish the draft (as the latest release) to ship it. The tag must match
-#   `version` in apps/desktop-nsh/nsh.json.
+#   `version` in apps/desktop/nsh.json.
 # - Run by hand (Actions -> Release -> Run workflow): with `tag`, the bundles
 #   are built from that ref and added to that existing release; without it
 #   they stay workflow artifacts.
@@ -55,7 +55,7 @@ jobs:
 
       - name: Version matches the tag
         run: |
-          version=$(jq -r .version apps/desktop-nsh/nsh.json)
+          version=$(jq -r .version apps/desktop/nsh.json)
           tag="${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}"
           if [ -n "$tag" ] && [ "$tag" != "v$version" ]; then
             echo "::error::tag $tag does not match nsh.json's version $version"
@@ -77,7 +77,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: apps/desktop-nsh/ext/mycel-native -> target
+          workspaces: apps/desktop/ext/mycel-native -> target
 
       # The font store the app ships (`ext/mycel-native/build.rs` lists it; Package
       # fails without it). `bun run fonts` copies Typst's fonts from the cargo
@@ -93,7 +93,7 @@ jobs:
 
       - name: Fonts
         run: |
-          cargo fetch --manifest-path apps/desktop-nsh/ext/mycel-native/Cargo.toml
+          cargo fetch --manifest-path apps/desktop/ext/mycel-native/Cargo.toml
           bun run fonts
 
       - name: Install nsh
@@ -128,7 +128,7 @@ jobs:
       # built once; the later formats reuse it. Each writes the directory and
       # the .tar.gz too; the update archive is `Mycel-<version>-linux-<arch>.tar.gz`.
       - name: Package
-        working-directory: apps/desktop-nsh
+        working-directory: apps/desktop
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
           # The build fails rather than ship no font store.
@@ -141,7 +141,7 @@ jobs:
       # The font store reached the package and the update archive (the app falls
       # back to its own few fonts without it, and nothing else would notice).
       - name: Font store shipped
-        working-directory: apps/desktop-nsh/.nsh/out
+        working-directory: apps/desktop/.nsh/out
         run: |
           test -f Mycel/nsh/assets/@mycel-native/fonts/store/index.json
           # Not `grep -q`: it stops reading, tar dies of SIGPIPE and pipefail fails the step.
@@ -153,7 +153,7 @@ jobs:
       - name: Collect bundles
         run: |
           mkdir -p out
-          cd apps/desktop-nsh/.nsh/out
+          cd apps/desktop/.nsh/out
           cp -v *.AppImage *.deb *.rpm Mycel-*-linux-*.tar.gz "$GITHUB_WORKSPACE/out/"
           ls -l "$GITHUB_WORKSPACE/out"
 
@@ -202,7 +202,7 @@ jobs:
           echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
       - run: cargo install --locked --git https://github.com/Snoozyman/nsh-vue --tag "$NSH_VUE_TAG" nsh-vue
       - name: Package
-        working-directory: apps/desktop-nsh
+        working-directory: apps/desktop
         run: nsh-vue package --target macos
       # TODO: collect `.nsh/out/Mycel.app` and the `Mycel-<version>-macos-aarch64.tar.gz`
       # update archive, upload them as the artifact `mycel-nsh-macos`.
@@ -227,7 +227,7 @@ jobs:
           # TODO: the archive's layout on Windows; put its bin on PATH.
       - run: cargo install --locked --git https://github.com/Snoozyman/nsh-vue --tag "$NSH_VUE_TAG" nsh-vue
       - name: Package
-        working-directory: apps/desktop-nsh
+        working-directory: apps/desktop
         run: nsh-vue package --target windows
       # TODO: collect the setup .exe and the .zip, upload as `mycel-nsh-windows`.
 
@@ -273,7 +273,7 @@ jobs:
           (umask 077; printf '%s' "$NSH_UPDATE_KEY" > "$key")
           mkdir -p feed
           nsh update-manifest bundles/*.tar.gz bundles/*.zip \
-            --entry apps/desktop-nsh --key "$key" \
+            --entry apps/desktop --key "$key" \
             --base-url "https://github.com/${{ github.repository }}/releases/download/$tag" \
             -o feed
           rm -f "$key"

@@ -57,7 +57,8 @@ as the **`core/` submodule**. Its paths are the same as before the split, under 
 
 This repository is the AGPL app:
 
-- `apps/desktop-mobile`: the Tauri 2 shell (desktop and Android) with the native engine.
+- `apps/desktop`: the desktop app, Native Shell + nsh-vue (Vue single-file components compiled to native views), with the native engine in `ext/mycel-native`. Linux releases for now.
+- `apps/desktop-mobile`: the Tauri 2 shell, kept for Android (not released for now).
 - `apps/web`: the Vue 3 demo (editor + live preview, engine in a Web Worker). `/embed`
   (`src/embed.ts`) is the same app for hosts that frame it: one file, in memory.
 - `integrations/opencloud`: an OpenCloud web app that opens `.typ` files in Mycel's `/embed`, which it

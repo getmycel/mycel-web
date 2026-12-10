@@ -1,49 +1,36 @@
-# Release bundles of the Native Shell app (apps/desktop-nsh): Linux AppImage, deb,
-# rpm and the self-update archive; macOS and Windows are TODO below.
+# Releases of the desktop app (apps/desktop-nsh, Native Shell): Linux AppImage,
+# deb, rpm and the self-update archive. macOS and Windows are TODO below;
+# Android is not built for now (apps/desktop-mobile, Tauri, has no release).
 #
-# - Push a tag `nsh-v<version>`: the bundles are attached to a DRAFT GitHub
-#   release, marked as a prerelease (see below). Nothing is published by this
-#   workflow. The tag must match `version` in apps/desktop-nsh/nsh.json.
-# - Run by hand (Actions -> NSH release -> Run workflow): with `tag`, the
-#   bundles are built from that ref and added to that existing release; without
-#   it they stay workflow artifacts. With `promote`, only the channel job runs.
+# - Push a tag `v<version>`: the bundles and the signed update feed are
+#   attached to a DRAFT GitHub release. Nothing is published by this workflow:
+#   publish the draft (as the latest release) to ship it. The tag must match
+#   `version` in apps/desktop-nsh/nsh.json.
+# - Run by hand (Actions -> Release -> Run workflow): with `tag`, the bundles
+#   are built from that ref and added to that existing release; without it
+#   they stay workflow artifacts.
 #
-# The app updates itself from its OWN feed, not from the Tauri app's
-# `releases/latest/download/latest.json` (desktop-release.yml):
+# The app updates itself from the latest published release's feed:
 #
-#   https://github.com/getmycel/mycel/releases/download/nsh-channel/latest.json
+#   https://github.com/getmycel/mycel/releases/latest/download/latest.json
 #
-# `nsh/updater` looks for `latest.json` and `latest.json.sig` next to the URL in
-# nsh.json, so the feed can't be a renamed asset of a version release. It is a
-# release of its own, tag `nsh-channel`, whose two files `promote` replaces
-# after a maintainer has published a version release.
-#
-# Why a prerelease: GitHub's "latest release" is the newest published one that
-# is not a draft or a prerelease, and the Tauri app reads
-# `releases/latest/download/latest.json`. An NSH release published as "latest"
-# would make that URL 404 for every installed Tauri app. Keep NSH releases (and
-# the channel) prereleases, or untick "Set as the latest release" when
-# publishing.
+# (`nsh/updater` reads `latest.json.sig` beside it), and getmycel.dev's
+# /download/<platform> links read the same file (apps/site/src/worker.ts).
 #
 # Signing: the secret NSH_UPDATE_KEY is the content of ~/.nsh/mycel-nsh.secret
 # (made with `nsh keygen`; its public half is `updater.publicKey` in nsh.json).
-# Desktop bundles are not code-signed yet: macOS Gatekeeper and Windows
-# SmartScreen will warn.
-name: NSH release
+# Desktop bundles are not code-signed yet.
+name: Release
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Add the bundles to this existing release (e.g. nsh-v0.1.0); empty keeps them as artifacts only"
-        required: false
-        default: ""
-      promote:
-        description: "Only publish this published release's update feed (e.g. nsh-v0.1.0) to the nsh-channel release"
+        description: "Add the bundles to this existing release (e.g. v0.1.0); empty keeps them as artifacts only"
         required: false
         default: ""
   push:
-    tags: ["nsh-v*"]
+    tags: ["v*"]
 
 permissions:
   contents: write
@@ -59,7 +46,6 @@ env:
 
 jobs:
   linux:
-    if: github.event_name == 'push' || inputs.promote == ''
     name: linux
     runs-on: ubuntu-24.04
     steps:
@@ -71,7 +57,7 @@ jobs:
         run: |
           version=$(jq -r .version apps/desktop-nsh/nsh.json)
           tag="${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}"
-          if [ -n "$tag" ] && [ "$tag" != "nsh-v$version" ]; then
+          if [ -n "$tag" ] && [ "$tag" != "v$version" ]; then
             echo "::error::tag $tag does not match nsh.json's version $version"
             exit 1
           fi
@@ -178,11 +164,11 @@ jobs:
           if-no-files-found: error
 
       - name: Attach to draft release
-        if: startsWith(github.ref, 'refs/tags/nsh-v')
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
           draft: true
-          prerelease: true
+          prerelease: false
           files: out/*
 
       - name: Add to release ${{ inputs.tag }}
@@ -246,12 +232,12 @@ jobs:
       # TODO: collect the setup .exe and the .zip, upload as `mycel-nsh-windows`.
 
   # The update manifest of the release, signed, from every desktop job's update
-  # archive. Draft only: the feed is not live until a maintainer publishes the
-  # release and runs `promote`.
+  # archive. Draft only: the feed is live once a maintainer publishes the
+  # release as the latest one.
   manifest:
     needs: [linux, macos, windows]
     # macos and windows are skipped (TODO above); the manifest needs linux only.
-    if: ${{ !cancelled() && needs.linux.result == 'success' && (startsWith(github.ref, 'refs/tags/nsh-v') || inputs.tag != '') }}
+    if: ${{ !cancelled() && needs.linux.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || inputs.tag != '') }}
     name: update manifest
     runs-on: ubuntu-24.04
     steps:
@@ -294,11 +280,11 @@ jobs:
           cat feed/latest.json
 
       - name: Attach to draft release
-        if: startsWith(github.ref, 'refs/tags/nsh-v')
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
           draft: true
-          prerelease: true
+          prerelease: false
           files: feed/*
 
       - name: Add to release ${{ inputs.tag }}
@@ -306,23 +292,3 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "${{ inputs.tag }}" feed/* --clobber --repo "${{ github.repository }}"
-
-  # Run by hand after publishing a release (as a prerelease): copies its
-  # latest.json and latest.json.sig to the `nsh-channel` release, which the
-  # installed apps read. Creates that release, as a prerelease, the first time.
-  promote:
-    if: inputs.promote != ''
-    name: promote ${{ inputs.promote }}
-    runs-on: ubuntu-24.04
-    env:
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - name: Copy the feed to nsh-channel
-        run: |
-          repo="${{ github.repository }}"
-          mkdir feed
-          gh release download "${{ inputs.promote }}" --repo "$repo" -p latest.json -p latest.json.sig -D feed
-          gh release view nsh-channel --repo "$repo" > /dev/null 2>&1 \
-            || gh release create nsh-channel --repo "$repo" --prerelease --title "NSH update feed" \
-                 --notes "The update feed of the Native Shell app (latest.json and its signature). Replaced by the NSH release workflow; do not delete."
-          gh release upload nsh-channel feed/latest.json feed/latest.json.sig --clobber --repo "$repo"

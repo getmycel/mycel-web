@@ -5,11 +5,20 @@ editor, Typst typesets them as you type, and every page is a plain `.typ` file u
 compiles with the regular `typst` CLI and works with Typst Universe templates and packages.
 
 Mycel runs in the browser (Typst compiled to WebAssembly, in a Web Worker), and as a native
-Linux desktop app (Native Shell, with the native Typst engine). macOS, Windows and Android come later.
+Linux desktop app built with [Native Shell](https://github.com/longbridge/nsh) (NSH): native GTK
+views instead of a WebView, its screens written in Vue through
+[nsh-vue](https://github.com/Snoozyman/nsh-vue), and the native Typst engine. macOS, Windows and
+Android come later.
 
 > **Status: early.** The local single-user editor works offline in the browser and on the Linux desktop.
-> The server (sync, collaboration, accounts) is the next milestone. Nothing is
-> released yet.
+> The server (sync, collaboration, accounts) is the next milestone.
+
+## Get it
+
+- **In the browser:** [app.getmycel.dev](https://app.getmycel.dev).
+- **On Linux:** an AppImage, `.deb` or `.rpm` from the
+  [latest release](https://github.com/getmycel/mycel/releases/latest). The app updates itself
+  from the releases.
 
 ![Editing a page with the Typst preview beside it](docs/images/split.png)
 
@@ -64,9 +73,11 @@ bun run build:wasm && bun run fonts   # WASM engine, runtime fonts and the font 
 bun run dev                           # web app on http://localhost:5174
 ```
 
-Desktop: the native app in `apps/desktop` (Native Shell + nsh-vue); see its README to run, test and package it.
-Releases (Linux for now) are built by `.github/workflows/release.yml`. The Tauri shell in `apps/desktop-mobile`
-is kept for Android, which isn't released for now.
+The desktop app is in `apps/desktop`. It needs nsh 0.9 and the nsh-vue compiler; its
+[README](apps/desktop/README.md) has the setup and the commands to run, test and package it
+(`nsh-vue dev`, `nsh-vue test`, `nsh-vue package`). A `v*` tag builds the Linux release
+(`.github/workflows/release.yml`). The Tauri shell in `apps/desktop-mobile` is kept for Android,
+which isn't released for now.
 
 **Linux AppImage on NVIDIA:** the AppImage bundles its own WebKitGTK (from Ubuntu 24.04).
 On the NVIDIA driver, that WebKit's DMA-BUF renderer used gigabytes of memory and VRAM
@@ -116,7 +127,7 @@ Design notes are in [`docs/PLAN.md`](docs/PLAN.md) and the current state in
 
 ## License
 
-- **The app** (`apps/web`, `apps/desktop-mobile`, and the server to come):
+- **The app** (`apps/web`, `apps/desktop`, `apps/desktop-mobile`, and the server to come):
   [AGPL-3.0-or-later](LICENSE). You can self-host and change it; if you run a modified
   version as a service for others, you share your changes.
 - **The libraries** ([mycel-core](https://github.com/getmycel/mycel-core): the crates and

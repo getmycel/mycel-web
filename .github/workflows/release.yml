@@ -272,7 +272,11 @@ jobs:
           key="$RUNNER_TEMP/update.secret"
           (umask 077; printf '%s' "$NSH_UPDATE_KEY" > "$key")
           mkdir -p feed
-          nsh update-manifest bundles/*.tar.gz bundles/*.zip \
+          # Only the platforms that were built: an unmatched glob (no Windows
+          # .zip while that job is off) must expand to nothing, not to itself.
+          shopt -s nullglob
+          archives=(bundles/*.tar.gz bundles/*.zip)
+          nsh update-manifest "${archives[@]}" \
             --entry apps/desktop --key "$key" \
             --base-url "https://github.com/${{ github.repository }}/releases/download/$tag" \
             -o feed

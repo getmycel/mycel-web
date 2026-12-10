@@ -159,6 +159,23 @@ jobs:
         with:
           workspaces: apps/nsh-spike/ext/mycel-native -> target
 
+      # The font store the app ships (`ext/mycel-native/build.rs` lists it) and its
+      # tests read. `bun run fonts` copies Typst's fonts from the cargo registry
+      # (hence the fetch) and the store's files from CTAN mirrors (kept between runs).
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - uses: actions/cache@v6
+        with:
+          path: apps/web/public/fonts/store
+          key: font-store-${{ hashFiles('scripts/font-store.ts') }}
+
+      - name: Fonts
+        run: |
+          cargo fetch --manifest-path apps/nsh-spike/ext/mycel-native/Cargo.toml
+          bun run fonts
+
       # The release archive, checked against its published SHA-256 (no install script).
       - name: Install nsh
         run: |

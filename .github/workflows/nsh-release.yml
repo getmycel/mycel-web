@@ -93,6 +93,23 @@ jobs:
         with:
           workspaces: apps/nsh-spike/ext/mycel-native -> target
 
+      # The font store the app ships (`ext/mycel-native/build.rs` lists it; Package
+      # fails without it). `bun run fonts` copies Typst's fonts from the cargo
+      # registry (hence the fetch) and the store's files from CTAN mirrors.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - uses: actions/cache@v6
+        with:
+          path: apps/web/public/fonts/store
+          key: font-store-${{ hashFiles('scripts/font-store.ts') }}
+
+      - name: Fonts
+        run: |
+          cargo fetch --manifest-path apps/nsh-spike/ext/mycel-native/Cargo.toml
+          bun run fonts
+
       - name: Install nsh
         run: |
           base="https://github.com/longbridge/nsh/releases/download/${NSH_VERSION}"
@@ -128,6 +145,8 @@ jobs:
         working-directory: apps/nsh-spike
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
+          # The build fails rather than ship no font store.
+          MYCEL_REQUIRE_FONT_STORE: "1"
         run: |
           nsh-vue package --target linux --format appimage
           nsh-vue package --target linux --format deb

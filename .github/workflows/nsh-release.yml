@@ -152,6 +152,17 @@ jobs:
           nsh-vue package --target linux --format deb
           nsh-vue package --target linux --format rpm
 
+      # The font store reached the package and the update archive (the app falls
+      # back to its own few fonts without it, and nothing else would notice).
+      - name: Font store shipped
+        working-directory: apps/nsh-spike/.nsh/out
+        run: |
+          test -f Mycel/nsh/assets/@mycel-native/fonts/store/index.json
+          for archive in Mycel-*-linux-*.tar.gz; do
+            tar -tzf "$archive" | grep -q '/@mycel-native/fonts/store/index\.json$' \
+              || { echo "::error::$archive has no fonts/store/index.json"; exit 1; }
+          done
+
       - name: Collect bundles
         run: |
           mkdir -p out

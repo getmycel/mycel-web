@@ -4,11 +4,11 @@ A self-hosted, **Typst-native** workspace for notes and documents. You write pag
 editor, Typst typesets them as you type, and every page is a plain `.typ` file underneath: it
 compiles with the regular `typst` CLI and works with Typst Universe templates and packages.
 
-Mycel runs in the browser (Typst compiled to WebAssembly, in a Web Worker), as a desktop app
-(Tauri 2, with the native Typst engine) and on Android.
+Mycel runs in the browser (Typst compiled to WebAssembly, in a Web Worker), and as a native
+Linux desktop app (Native Shell, with the native Typst engine). macOS, Windows and Android come later.
 
-> **Status: early.** The local single-user editor works offline in the browser, on the desktop
-> and on Android. The server (sync, collaboration, accounts) is the next milestone. Nothing is
+> **Status: early.** The local single-user editor works offline in the browser and on the Linux desktop.
+> The server (sync, collaboration, accounts) is the next milestone. Nothing is
 > released yet.
 
 ![Editing a page with the Typst preview beside it](docs/images/split.png)
@@ -64,14 +64,9 @@ bun run build:wasm && bun run fonts   # WASM engine, runtime fonts and the font 
 bun run dev                           # web app on http://localhost:5174
 ```
 
-Desktop (from the repo root):
-
-```sh
-cargo tauri dev                       # development
-cargo tauri build                     # AppImage, deb and rpm in target/release/bundle/
-```
-
-macOS and Windows bundles are built by `.github/workflows/desktop-release.yml`.
+Desktop: the native app in `apps/desktop` (Native Shell + nsh-vue); see its README to run, test and package it.
+Releases (Linux for now) are built by `.github/workflows/release.yml`. The Tauri shell in `apps/desktop-mobile`
+is kept for Android, which isn't released for now.
 
 **Linux AppImage on NVIDIA:** the AppImage bundles its own WebKitGTK (from Ubuntu 24.04).
 On the NVIDIA driver, that WebKit's DMA-BUF renderer used gigabytes of memory and VRAM
@@ -112,7 +107,8 @@ Clone with `git clone --recurse-submodules` (or run `git submodule update --init
 | `core/packages/editor` | The Tiptap editor schema and node views |
 | `core/packages/store` | Pages as Yjs documents |
 | `apps/web` | The Vue 3 app |
-| `apps/desktop-mobile` | The Tauri 2 shell for desktop and Android |
+| `apps/desktop` | The desktop app: Native Shell + nsh-vue, with the native Typst engine |
+| `apps/desktop-mobile` | The Tauri 2 shell, kept for Android (not released for now) |
 | `apps/site`, `apps/web-host` | getmycel.dev (landing page) and app.getmycel.dev (the web app) on Cloudflare Workers |
 
 Design notes are in [`docs/PLAN.md`](docs/PLAN.md) and the current state in

@@ -1,0 +1,294 @@
+# Releases of the desktop app (apps/desktop, Native Shell): Linux AppImage,
+# deb, rpm and the self-update archive. macOS and Windows are TODO below;
+# Android is not built for now (apps/desktop-mobile, Tauri, has no release).
+#
+# - Push a tag `v<version>`: the bundles and the signed update feed are
+#   attached to a DRAFT GitHub release. Nothing is published by this workflow:
+#   publish the draft (as the latest release) to ship it. The tag must match
+#   `version` in apps/desktop/nsh.json.
+# - Run by hand (Actions -> Release -> Run workflow): with `tag`, the bundles
+#   are built from that ref and added to that existing release; without it
+#   they stay workflow artifacts.
+#
+# The app updates itself from the latest published release's feed:
+#
+#   https://github.com/getmycel/mycel/releases/latest/download/latest.json
+#
+# (`nsh/updater` reads `latest.json.sig` beside it), and getmycel.dev's
+# /download/<platform> links read the same file (apps/site/src/worker.ts).
+#
+# Signing: the secret NSH_UPDATE_KEY is the content of ~/.nsh/mycel-nsh.secret
+# (made with `nsh keygen`; its public half is `updater.publicKey` in nsh.json).
+# Desktop bundles are not code-signed yet.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Add the bundles to this existing release (e.g. v0.1.0); empty keeps them as artifacts only"
+        required: false
+        default: ""
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # Pinned: the versions the port was built and tested with.
+  NSH_VERSION: v0.9.0
+  NSH_VUE_TAG: v0.1.4 # commit 46f0330 of Snoozyman/nsh-vue
+
+jobs:
+  linux:
+    name: linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+
+      - name: Version matches the tag
+        run: |
+          version=$(jq -r .version apps/desktop/nsh.json)
+          tag="${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}"
+          if [ -n "$tag" ] && [ "$tag" != "v$version" ]; then
+            echo "::error::tag $tag does not match nsh.json's version $version"
+            exit 1
+          fi
+
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+
+      # The AppImage bundles NSH, not GTK: it runs on Ubuntu 24.04+, Debian 13+,
+      # Fedora 40+ with GTK 4.14 installed. appimagetool: see below.
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-dev libpango1.0-dev libwebkitgtk-6.0-dev libfontconfig1-dev libssl-dev pkg-config \
+            libfuse2t64 desktop-file-utils
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/ext/mycel-native -> target
+
+      # The font store the app ships (`ext/mycel-native/build.rs` lists it; Package
+      # fails without it). `bun run fonts` copies Typst's fonts from the cargo
+      # registry (hence the fetch) and the store's files from CTAN mirrors.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - uses: actions/cache@v6
+        with:
+          path: apps/web/public/fonts/store
+          key: font-store-${{ hashFiles('scripts/font-store.ts') }}
+
+      - name: Fonts
+        run: |
+          cargo fetch --manifest-path apps/desktop/ext/mycel-native/Cargo.toml
+          bun run fonts
+
+      - name: Install nsh
+        run: |
+          base="https://github.com/longbridge/nsh/releases/download/${NSH_VERSION}"
+          curl -fsSL -o nsh.tar.gz "$base/nsh-linux-x86_64.tar.gz"
+          curl -fsSL "$base/nsh-linux-x86_64.tar.gz.sha256" | sed 's#nsh-linux-x86_64.tar.gz#nsh.tar.gz#' | sha256sum -c -
+          mkdir -p "$HOME/.nsh"
+          tar -xzf nsh.tar.gz -C "$HOME/.nsh" --strip-components=1
+          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
+
+      - name: Cache nsh-vue
+        id: nsh-vue
+        uses: actions/cache@v6
+        with:
+          path: ~/.cargo/bin/nsh-vue
+          key: nsh-vue-${{ env.NSH_VUE_TAG }}
+
+      - name: Install nsh-vue
+        if: steps.nsh-vue.outputs.cache-hit != 'true'
+        run: cargo install --locked --git https://github.com/Snoozyman/nsh-vue --tag "$NSH_VUE_TAG" nsh-vue
+
+      # appimagetool is not a package of the runner; `--format appimage` needs it
+      # on PATH (or in NSH_APPIMAGETOOL). TODO: pin a release and check its SHA-256.
+      - name: Install appimagetool
+        run: |
+          curl -fsSL -o appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+          chmod +x appimagetool
+          sudo mv appimagetool /usr/local/bin/appimagetool
+
+      # nsh-vue compiles the .vue files, then runs `nsh package`. The runner is
+      # built once; the later formats reuse it. Each writes the directory and
+      # the .tar.gz too; the update archive is `Mycel-<version>-linux-<arch>.tar.gz`.
+      - name: Package
+        working-directory: apps/desktop
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          # The build fails rather than ship no font store.
+          MYCEL_REQUIRE_FONT_STORE: "1"
+        run: |
+          nsh-vue package --target linux --format appimage
+          nsh-vue package --target linux --format deb
+          nsh-vue package --target linux --format rpm
+
+      # The font store reached the package and the update archive (the app falls
+      # back to its own few fonts without it, and nothing else would notice).
+      - name: Font store shipped
+        working-directory: apps/desktop/.nsh/out
+        run: |
+          test -f Mycel/nsh/assets/@mycel-native/fonts/store/index.json
+          # Not `grep -q`: it stops reading, tar dies of SIGPIPE and pipefail fails the step.
+          for archive in Mycel-*-linux-*.tar.gz; do
+            tar -tzf "$archive" | grep '/@mycel-native/fonts/store/index\.json$' >/dev/null \
+              || { echo "::error::$archive has no fonts/store/index.json"; exit 1; }
+          done
+
+      - name: Collect bundles
+        run: |
+          mkdir -p out
+          cd apps/desktop/.nsh/out
+          cp -v *.AppImage *.deb *.rpm Mycel-*-linux-*.tar.gz "$GITHUB_WORKSPACE/out/"
+          ls -l "$GITHUB_WORKSPACE/out"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mycel-nsh-linux
+          path: out/*
+          if-no-files-found: error
+
+      - name: Attach to draft release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v3
+        with:
+          draft: true
+          prerelease: false
+          files: out/*
+
+      - name: Add to release ${{ inputs.tag }}
+        if: inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ inputs.tag }}" out/* --clobber --repo "${{ github.repository }}"
+
+  # TODO: macOS. `nsh package --target macos` packages only on macOS (a .app,
+  # ad hoc signed). Needs: the nsh-macos-arm64 / nsh-macos-x86_64 archive from
+  # the nsh release, `nsh-vue`, Rust, a tar of the .app named
+  # `Mycel-<version>-macos-<arch>.tar.gz` for the update feed, and, for a
+  # distributable app, a Developer ID certificate and notarization
+  # (nsh package --sign "Developer ID Application: ..."). Untested: the port's
+  # machine is Linux. Set `if: true` once tried by hand on a Mac.
+  macos:
+    if: false
+    name: macos
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install nsh
+        run: |
+          base="https://github.com/longbridge/nsh/releases/download/${NSH_VERSION}"
+          curl -fsSL -o nsh.tar.gz "$base/nsh-macos-arm64.tar.gz"
+          mkdir -p "$HOME/.nsh"
+          tar -xzf nsh.tar.gz -C "$HOME/.nsh" --strip-components=1
+          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
+      - run: cargo install --locked --git https://github.com/Snoozyman/nsh-vue --tag "$NSH_VUE_TAG" nsh-vue
+      - name: Package
+        working-directory: apps/desktop
+        run: nsh-vue package --target macos
+      # TODO: collect `.nsh/out/Mycel.app` and the `Mycel-<version>-macos-aarch64.tar.gz`
+      # update archive, upload them as the artifact `mycel-nsh-macos`.
+
+  # TODO: Windows. `nsh package --target windows` packages only on Windows (a
+  # directory, a .zip and `Mycel-setup.exe`, with Inno Setup). Same untested
+  # status as macOS; the update archive is `Mycel-<version>-windows-x86_64.zip`.
+  windows:
+    if: false
+    name: windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install nsh
+        run: |
+          base="https://github.com/longbridge/nsh/releases/download/${NSH_VERSION}"
+          curl -fsSL -o nsh.zip "$base/nsh-windows-x86_64.zip"
+          7z x nsh.zip -o"$HOME/.nsh-extract"
+          # TODO: the archive's layout on Windows; put its bin on PATH.
+      - run: cargo install --locked --git https://github.com/Snoozyman/nsh-vue --tag "$NSH_VUE_TAG" nsh-vue
+      - name: Package
+        working-directory: apps/desktop
+        run: nsh-vue package --target windows
+      # TODO: collect the setup .exe and the .zip, upload as `mycel-nsh-windows`.
+
+  # The update manifest of the release, signed, from every desktop job's update
+  # archive. Draft only: the feed is live once a maintainer publishes the
+  # release as the latest one.
+  manifest:
+    needs: [linux, macos, windows]
+    # macos and windows are skipped (TODO above); the manifest needs linux only.
+    if: ${{ !cancelled() && needs.linux.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || inputs.tag != '') }}
+    name: update manifest
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install nsh
+        run: |
+          base="https://github.com/longbridge/nsh/releases/download/${NSH_VERSION}"
+          curl -fsSL -o nsh.tar.gz "$base/nsh-linux-x86_64.tar.gz"
+          curl -fsSL "$base/nsh-linux-x86_64.tar.gz.sha256" | sed 's#nsh-linux-x86_64.tar.gz#nsh.tar.gz#' | sha256sum -c -
+          mkdir -p "$HOME/.nsh"
+          tar -xzf nsh.tar.gz -C "$HOME/.nsh" --strip-components=1
+          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: mycel-nsh-*
+          path: bundles
+          merge-multiple: true
+
+      # The archives' URLs name the release's own download folder, so a newer
+      # release cannot move them (nsh warns without --base-url).
+      - name: Write latest.json
+        env:
+          NSH_UPDATE_KEY: ${{ secrets.NSH_UPDATE_KEY }}
+        run: |
+          if [ -z "$NSH_UPDATE_KEY" ]; then
+            echo "::error::NSH_UPDATE_KEY (the content of ~/.nsh/mycel-nsh.secret) is needed to sign the update manifest"
+            exit 1
+          fi
+          tag="${{ inputs.tag || github.ref_name }}"
+          key="$RUNNER_TEMP/update.secret"
+          (umask 077; printf '%s' "$NSH_UPDATE_KEY" > "$key")
+          mkdir -p feed
+          nsh update-manifest bundles/*.tar.gz bundles/*.zip \
+            --entry apps/desktop --key "$key" \
+            --base-url "https://github.com/${{ github.repository }}/releases/download/$tag" \
+            -o feed
+          rm -f "$key"
+          cat feed/latest.json
+
+      - name: Attach to draft release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v3
+        with:
+          draft: true
+          prerelease: false
+          files: feed/*
+
+      - name: Add to release ${{ inputs.tag }}
+        if: inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ inputs.tag }}" feed/* --clobber --repo "${{ github.repository }}"

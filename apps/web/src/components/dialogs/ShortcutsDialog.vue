@@ -47,6 +47,7 @@ const groups: { title: string; items: Shortcut[] }[] = [
     items: [
       { keys: ["#"], action: "Insert a block (in an empty line; / works too)" },
       { keys: ["@"], action: "Insert a reference or citation" },
+      { keys: [mod, alt, "R"], action: "Add a source (BibTeX, DOI or Zotero) and cite it" },
       { keys: ["[["], action: "Link to another page" },
       { keys: ["Enter"], action: "In an open menu, choose (Tab too); on selected math or Typst code, edit it" },
       { keys: [mod, "Enter"], action: "Finish editing math or Typst code (Enter for inline)" },

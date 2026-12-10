@@ -189,14 +189,20 @@ const sourceDialog = useTemplateRef<InstanceType<typeof SourceDialog>>("sourceDi
 
 /**
  * The `@` menu's "Add a source…": ask for the source, add it to the page's
- * bibliography file and cite it where `@query` was typed (with several
- * pasted entries, none is cited). Cancelling puts `@query` back.
+ * bibliography file and cite it where `@query` was typed (several sources are
+ * cited one after another). Cancelling puts `@query` back. Without a
+ * query (Ctrl/⌘+Alt+R) the source is cited at the selection, and cancelling
+ * leaves the text alone.
  */
-async function addSource(query: string) {
+async function addSource(query?: string) {
   const ed = editor.value;
-  if (!ed || !sourceDialog.value) return;
+  if (!ed || !ed.isEditable || !sourceDialog.value) return;
   const added = await sourceDialog.value.open(referenceTargets(ed).map((t) => t.key));
   if (editor.value !== ed || ed.isDestroyed) return;
+  if (!added && query === undefined) {
+    ed.commands.focus();
+    return;
+  }
   if (!added) {
     // Back as typed, without opening the menu again.
     ed.chain().focus().command(({ tr }) => {
@@ -209,9 +215,12 @@ async function addSource(query: string) {
   const named = shown.isMain.value ? bibliographyFiles(ed.state.doc) : undefined;
   const isBib = (path: string) => path.toLowerCase().endsWith(".bib");
   const file = named?.find(isBib) ?? pageFiles.entries.value.map((f) => f.path).find(isBib) ?? "refs.bib";
-  await pageFiles.appendText(file, added.text);
+  // Empty when every picked work was already on the page: it's only cited.
+  if (added.text) await pageFiles.appendText(file, added.text);
   if (editor.value !== ed || ed.isDestroyed) return;
-  if (added.keys.length === 1) insertReference(ed, added.keys[0]);
+  // Every source is cited where the dialog was opened from.
+  for (const key of added.keys) insertReference(ed, key);
+  if (!added.text) return;
   // Nothing prints a bibliography yet: one at the end of the document.
   if (shown.isMain.value && !named) {
     ed.commands.insertContentAt(ed.state.doc.content.size, {
@@ -697,6 +706,7 @@ const unregister = context.register(props.paneKey, {
   render,
   startWithTitle: editorSession.startWithTitle,
   source: paneSource,
+  addSource: () => void addSource(),
 });
 
 onBeforeUnmount(() => {

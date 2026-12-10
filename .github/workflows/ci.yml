@@ -133,6 +133,9 @@ jobs:
   nsh:
     name: NSH app (check + tests)
     runs-on: ubuntu-24.04
+    # A cold cache compiles the native crate (all of Typst) twice: about 27
+    # minutes. Past 45 something hangs, and it shouldn't take GitHub's 6 hours.
+    timeout-minutes: 45
     env:
       # Pinned: `nsh --version` and `nsh-vue --version` of the port's machine.
       NSH_VERSION: v0.9.0

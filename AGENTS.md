@@ -1,17 +1,16 @@
 # AGENTS.md
 
 Guidance for AI coding agents (and humans) working on **Mycel**: a self-hosted,
-Typst-native workspace (Notion alternative) for desktop, web and mobile.
+Typst-native workspace (Notion alternative). This repository is the **web app**; the desktop
+app is `getmycel/mycel` and the libraries are `getmycel/mycel-core`.
 
 ## Start here
 
-1. Read `docs/PROGRESS.md`, the handoff log with the current status, next steps and gotchas.
-   `docs/DEVLOG.md` has dated session notes and measurements (append there, not to `PLAN.md`).
-2. Read `docs/PLAN.md` for the full design and milestones, if needed, and `docs/options/` for
-   technology options already evaluated (don't re-research them).
-3. At the end of a session (or when tokens/context run low), **update `docs/PROGRESS.md`** and add a dated `docs/DEVLOG.md` entry
-   so the next session can resume without re-deriving anything.
-4. **Keep the architecture overview current.** `docs/architecture/mycel-architecture.html` explains how
+1. Read `docs/PROGRESS.md`, this repository's handoff log (status, next steps, gotchas), and add a
+   dated `docs/DEVLOG.md` entry at the end of a session. The design (`docs/PLAN.md`), the options
+   already evaluated (`docs/options/`) and the history before the split live in `getmycel/mycel`'s
+   `docs/` (a checkout sits next to this one, at `../mycel`).
+2. **Keep the architecture overview current.** `getmycel/mycel`'s `docs/architecture/mycel-architecture.html` explains how
    the layers fit together, with diagrams and recipes for extending Mycel. It is published as a private
    page at https://claude.ai/artifact/Wox8mVEA6CVz32M65p3UNH. Whenever a change alters what it
    describes, update the file in the same session and republish it to that URL. For example: a new
@@ -55,15 +54,15 @@ as the **`core/` submodule**. Its paths are the same as before the split, under 
 - `core/packages/store` (`@mycel/store`): pages as Yjs documents.
 - `core/examples/`: sample `.typ` documents and import fixtures.
 
-This repository is the AGPL app:
+This repository is AGPL:
 
-- `apps/desktop`: the desktop app, Native Shell + nsh-vue (Vue single-file components compiled to native views), with the native engine in `ext/mycel-native`. Linux releases for now.
-- `apps/desktop-mobile`: the Tauri 2 shell, kept for Android (not released for now).
-- `apps/web`: the Vue 3 demo (editor + live preview, engine in a Web Worker). `/embed`
+- `apps/web`: the Vue 3 app (editor + live preview, engine in a Web Worker). `/embed`
   (`src/embed.ts`) is the same app for hosts that frame it: one file, in memory.
 - `integrations/opencloud`: an OpenCloud web app that opens `.typ` files in Mycel's `/embed`, which it
   ships (`apps/web` `bun run build:embed`, copied to `dist/editor/`). It has its
   own `bun install` and is outside the Bun workspace.
+- `apps/web-host`: serves the web build at app.getmycel.dev (a Cloudflare Worker with static assets).
+- `themes/`: the colour themes (`themes/README.md`); the desktop app has the same files.
 
 ### Working with the `core/` submodule
 
@@ -99,7 +98,7 @@ The full architecture and milestones are in the planning doc. Key decisions:
 - Server: Rust/axum + Postgres, with optional Valkey/Redis.
 - Sync: Yjs/yrs.
 - Frontend: Vue 3 + Tiptap.
-- Shell: Tauri 2 on every platform.
+- Desktop: Native Shell (NSH) with nsh-vue, in `getmycel/mycel`.
 - Auth: OIDC.
 - Self-hosted first, with all data scoped by `workspace_id`.
 
@@ -114,8 +113,7 @@ The full architecture and milestones are in the planning doc. Key decisions:
   - Library errors use `thiserror` enums. `anyhow` is only for binaries and examples.
   - Name tests by behaviour (`thing_should_do_x_when_y`).
   - Public items get `///` docs, with `# Errors` / `# Panics` sections where relevant.
-- Workspace lints live in the root `Cargo.toml` (`[workspace.lints]`). Every crate opts in
-  with `[lints] workspace = true`. `clippy.toml` allows unwrap/expect in tests.
+- This repository has no Rust of its own: the Rust is core's (`core/Cargo.toml` holds its lints).
 - **Use the Rust LSP (rust-analyzer)** through the LSP tool for navigation, hover/types,
   references and symbol search before grepping the registry. Its index can lag right after
   an edit, so confirm with `cargo check`/`clippy` when it disagrees.
@@ -139,8 +137,6 @@ The full architecture and milestones are in the planning doc. Key decisions:
 ## Commands
 
 ```sh
-cargo clippy --workspace --all-targets -j 6 -- -D warnings   # lint the Tauri app (must be clean)
-cargo test --workspace -j 6                                  # Tauri app tests
 (cd core && cargo clippy --workspace --all-targets -j 6 -- -D warnings && cargo test --workspace -j 6)   # the libraries
 (cd core && cargo run -p mycel-world --release --example compile -- examples/repo-card.typ out.pdf)
 (cd core && cargo run -p mycel-doc-model --release --example templates -- charged-ieee ilm)   # template gate
@@ -150,33 +146,28 @@ bun run build:wasm && bun run fonts                          # WASM engine + run
 bun run test                                                 # editor + engine (WASM) + store + web tests
 bun run dev   # then, in another terminal: bun run smoke     # web demo + headless smoke test (MYCEL_PORT moves both)
 bun run offline                                              # production build + service worker offline test (vite preview :4174)
-(cd apps/web && bun run build && bun e2e/csp.ts)             # the desktop CSP (from tauri.conf.json) against the built app in Chromium
 (cd apps/web && bun run build && bun e2e/embed.ts)           # /embed: framed from another origin, message protocol, _headers CSPs
 (cd integrations/opencloud && bun install && bun run check:types && bun run build && bun run test)   # OpenCloud app with Mycel bundled → dist/, tested under OpenCloud's CSP
-# desktop app with the native engine: self-test (report in apps/web/selftest-results.json)
-(cd apps/desktop-mobile && cargo tauri dev --release --config '{"build":{"devUrl":"http://localhost:5174/?selftest","beforeDevCommand":""}}')
 ```
 
 ## CI
 
 `.github/workflows/ci.yml` runs on pull requests and pushes to `main`, with the `core/`
-submodule checked out: a Rust job (clippy, tests of the Tauri app; the libraries' own clippy and
-tests run in `mycel-core`'s CI) and a web job (WASM build, `bun run test`, the web build with vue-tsc, the embed and CSP e2e, and
-the OpenCloud app's types, build and e2e). On pushes to `main`, once both pass, `deploy-app` deploys
+submodule checked out: a web job (WASM build, `bun run test`, the web build with vue-tsc, the embed e2e, and
+the OpenCloud app's types, build and e2e). On pushes to `main`, once it passes, `deploy-app` deploys
 that web build to app.getmycel.dev (`apps/web-host`, Wrangler, repo secrets `CLOUDFLARE_API_TOKEN`
 and `CLOUDFLARE_ACCOUNT_ID`). Cloudflare's own Git builds can't make the app: they have no Rust.
 `smoke` and `offline` need a dev or preview server and
 are not in CI; run them locally. A change to the commands above may need the same change there.
 
-Other workflows: `release.yml` (a `v*` tag: draft release of the NSH desktop app, Linux for now,
-with its signed `latest.json`), `triage.yml` and `claude.yml` (Claude on new issues and on
+Other workflows: `triage.yml` and `claude.yml` (Claude on new issues and on
 `@claude`, on the maintainer's quota; new labels go in `.github/triage/label.sh` and on GitHub),
 and `outside-prs.yml` (closes pull requests from non-collaborators: code contributions aren't
 accepted yet, see `CONTRIBUTING.md`).
 
 ## Git
 
-- Remote: `git@github.com:getmycel/mycel.git` (GitHub org `getmycel`). The `core/` submodule
+- Remote: `git@github.com:getmycel/mycel-web.git` (GitHub org `getmycel`). The `core/` submodule
   is `getmycel/mycel-core`; `.gitmodules` uses its https URL so CI can fetch it without a key.
 - Commit only when asked. Use atomic, logically separated commits.
 
@@ -200,12 +191,13 @@ Several sessions work at once, each in its own worktree under `.claude/worktrees
 - **Shared docs:** in `docs/PROGRESS.md` a branch edits only its own section under "Current
   status". `docs/DEVLOG.md` gets new dated entries at the end and nothing else. Republish the
   architecture page from `main`, after the merge.
-- **One heavy build at a time.** The dev machine has 14 GB of memory: two `cargo` or WASM builds
-  at once run it out. Each worktree keeps its own `target/` (a shared one makes builds wait on
+- **One heavy build at a time**, across this repository and `getmycel/mycel`. The dev machine has
+  14 GB of memory: two `cargo` or WASM builds at once run it out. Run them through
+  `scripts/build-lock.sh` (one machine-wide lock). Each worktree keeps its own `target/` (a shared one makes builds wait on
   each other and rebuild on every switch); sccache shares compiled dependencies between them.
-- **Ports:** `bun run dev` uses 5174, which the Tauri shell expects. In a second worktree, set
+- **Ports:** `bun run dev` uses 5174. In a second worktree, set
   `MYCEL_PORT` (e.g. `MYCEL_PORT=5184 bun run dev`, then `MYCEL_PORT=5184 bun run smoke`). The
-  self-serving e2e scripts have fixed ports (`offline` 4174, `csp` 4175, `embed` 4176), so run
+  self-serving e2e scripts have fixed ports (`offline` 4174, `embed` 4176), so run
   each in one worktree at a time.
 - **Merge in small pieces.** Merge a branch once CI passes and it has been tried by hand.
 

@@ -1,24 +1,23 @@
-# Mycel
+# Mycel for the web
 
 A self-hosted, **Typst-native** workspace for notes and documents. You write pages in a block
 editor, Typst typesets them as you type, and every page is a plain `.typ` file underneath: it
 compiles with the regular `typst` CLI and works with Typst Universe templates and packages.
 
-Mycel runs in the browser (Typst compiled to WebAssembly, in a Web Worker), and as a native
-Linux desktop app built with [Native Shell](https://github.com/longbridge/nsh) (NSH): native GTK
-views instead of a WebView, its screens written in Vue through
-[nsh-vue](https://github.com/Snoozyman/nsh-vue), and the native Typst engine. macOS, Windows and
-Android come later.
+This repository is Mycel's **web app**: Vue 3 and Tiptap in the browser, with Typst compiled to
+WebAssembly and running in a Web Worker. It is also embeddable (`/embed`), and it ships inside
+an OpenCloud app. The Linux desktop app, a native Native Shell (NSH) app, is
+[getmycel/mycel](https://github.com/getmycel/mycel); the libraries both use are
+[getmycel/mycel-core](https://github.com/getmycel/mycel-core).
 
-> **Status: early.** The local single-user editor works offline in the browser and on the Linux desktop.
+> **Status: early.** The local single-user editor works offline in the browser.
 > The server (sync, collaboration, accounts) is the next milestone.
 
 ## Get it
 
 - **In the browser:** [app.getmycel.dev](https://app.getmycel.dev).
-- **On Linux:** an AppImage, `.deb` or `.rpm` from the
-  [latest release](https://github.com/getmycel/mycel/releases/latest). The app updates itself
-  from the releases.
+- **In OpenCloud:** the app in `integrations/opencloud` opens `.typ` files in Mycel.
+- **On Linux:** the desktop app, from [getmycel/mycel](https://github.com/getmycel/mycel/releases/latest).
 
 ![Editing a page with the Typst preview beside it](docs/images/split.png)
 
@@ -38,13 +37,11 @@ Android come later.
   network access only to the hosts they declare.
 - **Export** to PDF, HTML, portable `.typ` (or a `.zip` with its files), or a `.mycel` bundle
   that carries the page, its files and every package it uses, so it compiles offline.
-- **Desktop:** open and save `.typ` and `.mycel` files, which reload when they change on disk;
-  system fonts; native menus.
 - **Themes.** Mycel Light and Dark plus the four Catppuccin flavours, chosen in Settings
   (Ctrl/⌘+,) or following the system. A theme is one JSON file in [`themes/`](themes/README.md),
   and every colour drawn as text is checked for 4.5:1 contrast.
-- **Works offline.** Pages live in IndexedDB (browser) or SQLite (desktop) as Yjs documents, so
-  sync can attach to the same data later.
+- **Works offline.** Pages live in IndexedDB as Yjs documents, so sync can attach to the same
+  data later.
 
 <table>
   <tr>
@@ -68,31 +65,23 @@ You need Rust (stable), [Bun](https://bun.sh), the `wasm32-unknown-unknown` targ
 ```sh
 git submodule update --init           # the libraries, in core/
 bun install
-cargo fetch
 bun run build:wasm && bun run fonts   # WASM engine, runtime fonts and the font store
 bun run dev                           # web app on http://localhost:5174
 ```
 
-The desktop app is in `apps/desktop`. It needs nsh 0.9 and the nsh-vue compiler; its
-[README](apps/desktop/README.md) has the setup and the commands to run, test and package it
-(`nsh-vue dev`, `nsh-vue test`, `nsh-vue package`). A `v*` tag builds the Linux release
-(`.github/workflows/release.yml`). The Tauri shell in `apps/desktop-mobile` is kept for Android,
-which isn't released for now.
-
-Website (Cloudflare Workers with static assets, deployed with Wrangler):
+Deploying app.getmycel.dev (a Cloudflare Worker with static assets; CI does it on every push to
+`main`):
 
 ```sh
-(cd apps/site && bun run deploy)       # getmycel.dev, the landing page
-(cd apps/web-host && bun run deploy)   # app.getmycel.dev, the web app
+(cd apps/web-host && bun run deploy)
 ```
 
 Tests:
 
 ```sh
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
 bun run test
 bun run dev & bun run smoke           # headless end-to-end test
+(cd apps/web && bun run build && bun e2e/embed.ts)
 ```
 
 ## Layout
@@ -103,24 +92,17 @@ Clone with `git clone --recurse-submodules` (or run `git submodule update --init
 
 | Path | What |
 |---|---|
-| `core/crates/doc-model` | The block document model and the conversion between blocks and `.typ` |
-| `core/crates/typst-world` | The Typst `World`, package store, fonts and the compile engine |
-| `core/crates/convert` | `.docx` and Markdown import |
-| `core/sdk`, `core/plugins` | The `@mycel/sdk` Typst package plugins build on, and plugins (Typst packages with `[tool.mycel]`) |
-| `core/crates/engine-wasm`, `core/packages/engine` | WebAssembly bindings and the typed TypeScript engine API |
+| `apps/web` | The Vue 3 app, and `/embed` (`src/embed.ts`) for hosts that frame it |
+| `apps/web-host` | app.getmycel.dev on Cloudflare Workers |
+| `integrations/opencloud` | An OpenCloud app that opens `.typ` files in Mycel's `/embed` |
+| `themes` | The colour themes |
 | `core/packages/editor` | The Tiptap editor schema and node views |
+| `core/packages/engine`, `core/crates/engine-wasm` | The typed TypeScript engine API and its WebAssembly bindings |
 | `core/packages/store` | Pages as Yjs documents |
-| `apps/web` | The Vue 3 app |
-| `apps/desktop` | The desktop app: Native Shell + nsh-vue, with the native Typst engine |
-| `apps/desktop-mobile` | The Tauri 2 shell, kept for Android (not released for now) |
-| `apps/site`, `apps/web-host` | getmycel.dev (landing page) and app.getmycel.dev (the web app) on Cloudflare Workers |
-
-Design notes are in [`docs/PLAN.md`](docs/PLAN.md) and the current state in
-[`docs/PROGRESS.md`](docs/PROGRESS.md).
 
 ## License
 
-- **The app** (`apps/web`, `apps/desktop`, `apps/desktop-mobile`, and the server to come):
+- **The app** (`apps/web`, `apps/web-host`, `integrations/opencloud`):
   [AGPL-3.0-or-later](LICENSE). You can self-host and change it; if you run a modified
   version as a service for others, you share your changes.
 - **The libraries** ([mycel-core](https://github.com/getmycel/mycel-core): the crates and

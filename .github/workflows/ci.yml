@@ -1,8 +1,7 @@
 name: CI
 
 # Lint and tests on every pull request and on main; on main, once they pass, it
-# also deploys the web app (deploy-app). The release build lives in
-# desktop-release.yml.
+# also deploys the web app to app.getmycel.dev (deploy-app).
 
 on:
   pull_request:
@@ -17,46 +16,6 @@ permissions:
   contents: read
 
 jobs:
-  rust:
-    name: Rust (clippy + tests)
-    runs-on: ubuntu-24.04
-    env:
-      # Debug info filled the runner's disk (the Typst + Tauri test binaries);
-      # CI only needs the tests to run, not a debugger.
-      CARGO_PROFILE_DEV_DEBUG: 0
-      CARGO_PROFILE_TEST_DEBUG: 0
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          submodules: true
-
-      # The runner image ships SDKs this repo never uses (~20 GB).
-      - name: Free disk space
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
-
-      # The workspace includes the Tauri app, which links WebKitGTK.
-      - name: Install system packages
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libfontconfig1-dev
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-
-      - uses: Swatinem/rust-cache@v2
-
-      # Tauri's build checks that frontendDist exists; the real web build is the
-      # web job's business, so a placeholder is enough to compile.
-      - name: Placeholder web build
-        run: mkdir -p apps/web/dist && touch apps/web/dist/index.html
-
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets -j 4 -- -D warnings
-
-      - name: Tests
-        run: cargo test --workspace -j 4
-
   web:
     name: Web (types, tests, e2e)
     runs-on: ubuntu-24.04
@@ -103,12 +62,11 @@ jobs:
         run: bun run test
 
       # `build` runs vue-tsc first.
-      - name: Web build, embed and desktop CSP e2e
+      - name: Web build and embed e2e
         working-directory: apps/web
         run: |
           bun run build
           bun e2e/embed.ts
-          bun e2e/csp.ts
 
       - name: OpenCloud app
         working-directory: integrations/opencloud
@@ -127,98 +85,9 @@ jobs:
           path: apps/web/dist
           retention-days: 1
 
-  # The Native Shell port (apps/desktop): `nsh-vue check` compiles the .vue
-  # files, builds the app's Rust crate and type-checks; `nsh-vue test` runs the
-  # headless tests. Not a required check and not a deploy input.
-  nsh:
-    name: NSH app (check + tests)
-    runs-on: ubuntu-24.04
-    # A cold cache compiles the native crate (all of Typst) twice: about 27
-    # minutes. Past 45 something hangs, and it shouldn't take GitHub's 6 hours.
-    timeout-minutes: 45
-    env:
-      # Pinned: `nsh --version` and `nsh-vue --version` of the port's machine.
-      NSH_VERSION: v0.9.0
-      NSH_VUE_TAG: v0.1.4 # commit 46f0330 of Snoozyman/nsh-vue
-      CARGO_PROFILE_DEV_DEBUG: 0
-      CARGO_PROFILE_TEST_DEBUG: 0
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          submodules: true
-
-      - name: Free disk space
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
-
-      # GTK 4.14+ is what NSH's Linux runtime builds against (Ubuntu 24.04 has 4.14).
-      - name: Install system packages
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libgtk-4-dev libpango1.0-dev libwebkitgtk-6.0-dev libfontconfig1-dev libssl-dev pkg-config
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: apps/desktop/ext/mycel-native -> target
-
-      # The font store the app ships (`ext/mycel-native/build.rs` lists it) and its
-      # tests read. `bun run fonts` copies Typst's fonts from the cargo registry
-      # (hence the fetch) and the store's files from CTAN mirrors (kept between runs).
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.5
-
-      - uses: actions/cache@v6
-        with:
-          path: apps/web/public/fonts/store
-          key: font-store-${{ hashFiles('scripts/font-store.ts') }}
-
-      - name: Fonts
-        run: |
-          cargo fetch --manifest-path apps/desktop/ext/mycel-native/Cargo.toml
-          bun run fonts
-
-      # The release archive, checked against its published SHA-256 (no install script).
-      - name: Install nsh
-        run: |
-          base="https://github.com/longbridge/nsh/releases/download/${NSH_VERSION}"
-          curl -fsSL -o nsh.tar.gz "$base/nsh-linux-x86_64.tar.gz"
-          curl -fsSL "$base/nsh-linux-x86_64.tar.gz.sha256" | sed 's#nsh-linux-x86_64.tar.gz#nsh.tar.gz#' | sha256sum -c -
-          mkdir -p "$HOME/.nsh"
-          tar -xzf nsh.tar.gz -C "$HOME/.nsh" --strip-components=1
-          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
-
-      - name: Cache nsh-vue
-        id: nsh-vue
-        uses: actions/cache@v6
-        with:
-          path: ~/.cargo/bin/nsh-vue
-          key: nsh-vue-${{ env.NSH_VUE_TAG }}
-
-      - name: Install nsh-vue
-        if: steps.nsh-vue.outputs.cache-hit != 'true'
-        run: cargo install --locked --git https://github.com/Snoozyman/nsh-vue --tag "$NSH_VUE_TAG" nsh-vue
-
-      - name: Versions
-        run: |
-          nsh --version
-          nsh-vue --version
-
-      - name: Check
-        working-directory: apps/desktop
-        run: nsh-vue check
-
-      - name: Tests
-        working-directory: apps/desktop
-        run: nsh-vue test
-
-  # app.getmycel.dev (apps/web-host): once both checks pass on main. Cloudflare's
-  # own Git builds can't make the web app (it needs Rust for the WASM engine), so
-  # the Worker is deployed from here with the build the web job tested.
   deploy-app:
     name: Deploy app.getmycel.dev
-    needs: [rust, web]
+    needs: [web]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     # One deploy at a time, never cancelled halfway; a newer push waits.

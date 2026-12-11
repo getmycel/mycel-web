@@ -1,13 +1,13 @@
 version: 2
 updates:
-  # The libraries' dependencies (core/packages/*) are updated in getmycel/mycel-core.
-
-  # vue-tsc/Volar need the TypeScript 6 JS API; TS 7 is blocked until
-  # vue-tsc supports the native compiler's programmatic API.
+  # Version updates are off (security updates still come). Dependabot bumps
+  # apps/web/package.json but not the root bun.lock (the workspace holds core's
+  # packages from the core/ submodule), so its pull requests fail
+  # `bun install --frozen-lockfile`. Batch the bumps by hand instead, and bump
+  # @tiptap/* in getmycel/mycel-core first: every tiptap package pins
+  # @tiptap/core to its own exact version, and core's editor package holds most.
   - package-ecosystem: bun
     directory: "/apps/web"
     schedule:
       interval: weekly
-    ignore:
-      - dependency-name: "typescript"
-        update-types: ["version-update:semver-major"]
+    open-pull-requests-limit: 0

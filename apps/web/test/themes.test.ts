@@ -1,11 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { THEME_FILES } from "mycel-themes";
 import { MAX_PREVIEW_DIM, parseChoice, parseThemeFile, parseThemeFiles, themeStyle, type Theme, type ThemeColor } from "../src/theme-files";
 
-/** The repo's `themes/` folder, read the way `themes.ts` has Vite read it. */
-const root = new URL("../../../themes/", import.meta.url).pathname;
-const files: Record<string, unknown> = {};
-for await (const rel of new Bun.Glob("**/*.json").scan(root)) files[`themes/${rel}`] = await Bun.file(root + rel).json();
-const { themes, errors } = parseThemeFiles(files);
+/** The mycel-themes package's files, as `themes.ts` reads them (contrast is also checked there). */
+const { themes, errors } = parseThemeFiles(THEME_FILES);
 const byId = (id: string) => themes.find((t) => t.id === id) as Theme;
 
 const luminance = (hex: string) => {

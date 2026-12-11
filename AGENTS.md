@@ -47,7 +47,6 @@ as the **`core/` submodule**. Its paths are the same as before the split, under 
   `Engine` (compile → SVG pages, diagnostics, requests; PDF export).
 - `core/crates/convert` (`mycel-convert`) + `core/crates/convert-wasm`: `.docx` and Markdown import.
 - `core/sdk/`: Typst source of `@mycel/sdk:0.1.0`, built into the engine.
-- `core/plugins/`: Mycel plugins (Typst packages with `[tool.mycel]`).
 - `core/packages/editor` (`@mycel/editor`): the Tiptap 3 schema mirroring the Rust model.
 - `core/crates/engine-wasm` + `core/packages/engine` (`@mycel/engine`): the WASM bindings and the typed TS API with the host
   loop (`compileSettled`).
@@ -62,7 +61,18 @@ This repository is AGPL:
   ships (`apps/web` `bun run build:embed`, copied to `dist/editor/`). It has its
   own `bun install` and is outside the Bun workspace.
 - `apps/web-host`: serves the web build at app.getmycel.dev (a Cloudflare Worker with static assets).
-- `themes/`: the colour themes (`themes/README.md`); the desktop app has the same files.
+- `apps/site`: getmycel.dev, the landing page (a Cloudflare Worker with static assets,
+  `bun run deploy:landing`). Its `/download/<platform>` links go to `getmycel/mycel`'s releases.
+
+The plugins and the colour themes are Bun dependencies of `apps/web`, pinned to a tag:
+
+- `mycel-plugins` (getmycel/mycel-plugins): Mycel's plugins, Typst packages with `[tool.mycel]`;
+  `vite.config.ts` packs its `plugins/` into the app's plugin catalog.
+- `mycel-themes` (getmycel/mycel-themes): the colour themes, `THEME_FILES` (read by
+  `src/themes.ts`).
+
+A change to either goes to its repository first, gets a tag, and then the pin here moves
+(`bun install` updates `bun.lock`). The desktop app uses the same two repositories.
 
 ### Working with the `core/` submodule
 

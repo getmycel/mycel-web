@@ -38,7 +38,8 @@ an OpenCloud app. The Linux desktop app, a native Native Shell (NSH) app, is
 - **Export** to PDF, HTML, portable `.typ` (or a `.zip` with its files), or a `.mycel` bundle
   that carries the page, its files and every package it uses, so it compiles offline.
 - **Themes.** Mycel Light and Dark plus the four Catppuccin flavours, chosen in Settings
-  (Ctrl/⌘+,) or following the system. A theme is one JSON file in [`themes/`](themes/README.md),
+  (Ctrl/⌘+,) or following the system. A theme is one JSON file in
+  [mycel-themes](https://github.com/getmycel/mycel-themes),
   and every colour drawn as text is checked for 4.5:1 contrast.
 - **Works offline.** Pages live in IndexedDB as Yjs documents, so sync can attach to the same
   data later.
@@ -95,20 +96,25 @@ Clone with `git clone --recurse-submodules` (or run `git submodule update --init
 | `apps/web` | The Vue 3 app, and `/embed` (`src/embed.ts`) for hosts that frame it |
 | `apps/web-host` | app.getmycel.dev on Cloudflare Workers |
 | `integrations/opencloud` | An OpenCloud app that opens `.typ` files in Mycel's `/embed` |
-| `themes` | The colour themes |
+| `apps/site` | getmycel.dev, the landing page (a Cloudflare Worker with static assets; `bun run deploy:landing`) |
 | `core/packages/editor` | The Tiptap editor schema and node views |
 | `core/packages/engine`, `core/crates/engine-wasm` | The typed TypeScript engine API and its WebAssembly bindings |
 | `core/packages/store` | Pages as Yjs documents |
 
+The plugins ([mycel-plugins](https://github.com/getmycel/mycel-plugins)) and the colour themes
+([mycel-themes](https://github.com/getmycel/mycel-themes)) are Bun dependencies of `apps/web`, pinned
+to a tag; a new plugin or theme comes with a new tag there and the pin moved.
+
 ## License
 
-- **The app** (`apps/web`, `apps/web-host`, `integrations/opencloud`):
+- **The app** (`apps/web`, `apps/web-host`, `apps/site`, `integrations/opencloud`):
   [AGPL-3.0-or-later](LICENSE). You can self-host and change it; if you run a modified
   version as a service for others, you share your changes.
 - **The libraries** ([mycel-core](https://github.com/getmycel/mycel-core): the crates and
-  packages under `core/`), the `@mycel/sdk` Typst package, the
-  built-in plugins, and the Typst files compiled with your documents (`default-template.typ`,
+  packages under `core/`), the `@mycel/sdk` Typst package, the plugins
+  ([mycel-plugins](https://github.com/getmycel/mycel-plugins)), and the Typst files compiled with your documents (`default-template.typ`,
   `preview-checkboxes.typ`): [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
+  The themes ([mycel-themes](https://github.com/getmycel/mycel-themes)) are MIT.
 
 Your documents and everything you export are yours. Fonts in the font store and templates or
 packages from Typst Universe keep their own licenses.

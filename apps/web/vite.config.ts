@@ -1,7 +1,8 @@
 import { appendFileSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import vue from "@vitejs/plugin-vue";
 import { type Plugin, defineConfig } from "vite";
@@ -39,13 +40,13 @@ const benchSink = (): Plugin => ({
 });
 
 /**
- * Mycel's plugins (`../../core/plugins/`) as the app's `plugins/` catalog
+ * Mycel's plugins (the mycel-plugins dependency's `plugins/`) as the app's `plugins/` catalog
  * (`plugin-catalog.ts`): packed on each request by the dev server, so edits
  * show on the next fetch, and emitted as assets by builds (the service
  * worker precaches them with the rest of the build).
  */
 const pluginCatalogFiles = (): Plugin => {
-  const root = fileURLToPath(new URL("../../core/plugins/", import.meta.url));
+  const root = fileURLToPath(new URL("plugins/", pathToFileURL(createRequire(import.meta.url).resolve("mycel-plugins/package.json"))));
   let build = false;
   return {
     name: "mycel-plugin-catalog",
@@ -120,26 +121,6 @@ const serviceWorker = (): Plugin => {
 };
 
 /**
- * The repo's `themes/` (`src/themes.ts` bundles them with `import.meta.glob`)
- * is outside the app, so the dev server doesn't watch it on its own. Watched,
- * an added or removed file re-runs the glob, and any change reloads the page.
- */
-const watchThemes = (): Plugin => ({
-  name: "mycel-watch-themes",
-  apply: "serve",
-  configureServer(server) {
-    const root = fileURLToPath(new URL("../../themes/", import.meta.url));
-    server.watcher.add(root);
-    server.watcher.on("all", (_event, path) => {
-      if (!path.startsWith(root) || !path.endsWith(".json")) return;
-      const themes = server.moduleGraph.getModulesByFile(fileURLToPath(new URL("./src/themes.ts", import.meta.url)));
-      for (const module of themes ?? []) server.moduleGraph.invalidateModule(module);
-      server.ws.send({ type: "full-reload" });
-    });
-  },
-});
-
-/**
  * `--mode embed`: only `embed.html`, relocatable (relative base, `src/app-url.ts`)
  * and without the service worker, into `dist-embed/`. The OpenCloud app ships
  * it in its own folder (`integrations/opencloud`), so no Mycel host is needed.
@@ -157,7 +138,7 @@ export default defineConfig(({ mode }) => {
       vue({ template: { compilerOptions: { isCustomElement: (tag) => tag === "search" } } }),
       tailwindcss(),
       pluginCatalogFiles(),
-      ...(embed ? [] : [benchSink(), serviceWorker(), watchThemes()]),
+      ...(embed ? [] : [benchSink(), serviceWorker()]),
     ],
     worker: { format: "es" },
     // `embed.html`: the same app for hosts that frame it (`src/embed.ts`); served

@@ -23,6 +23,8 @@
     "@mycel/editor": "workspace:*",
     "@mycel/engine": "workspace:*",
     "@mycel/store": "workspace:*",
+    "mycel-plugins": "github:getmycel/mycel-plugins#v0.1.0",
+    "mycel-themes": "github:getmycel/mycel-themes#v0.1.0",
     "@tauri-apps/api": "^2.13.0",
     "@tiptap/core": "^3.35.1",
     "@tiptap/extension-collaboration": "^3.35.1",

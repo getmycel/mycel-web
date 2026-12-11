@@ -8,6 +8,11 @@ architecture page are in `getmycel/mycel`'s `docs/`.
 - **2026-12-11: split out of `getmycel/mycel`** with the history of its paths (`git filter-repo`):
   `apps/web`, `apps/web-host`, `integrations/opencloud`, `themes/`, the font scripts and the
   `core/` submodule. The desktop app (NSH) stayed in `getmycel/mycel`.
+- **2026-12-11: themes, plugins and the landing page.** The themes are the `mycel-themes`
+  package and the plugins the `mycel-plugins` package (both Bun dependencies of `apps/web`, tag
+  v0.1.0), shared with the desktop app; `themes/` is gone and the plugin catalog no longer
+  reads `core/plugins/` (which moves to mycel-plugins too). `apps/site`, the getmycel.dev
+  landing page, moved here from `getmycel/mycel` (`bun run deploy:landing`).
 - **Dead Tauri code:** `apps/web` still has the Tauri desktop and Android paths
   (`desktop.ts`, `native-host.ts`, `native-store.ts`, `selftest.ts`, `useDesktop`, `useAppUpdate`,
   `useMenuBar`, `@tauri-apps/api`). The Tauri shell is gone, so they never run; remove them.
@@ -17,4 +22,5 @@ architecture page are in `getmycel/mycel`'s `docs/`.
 ## Next
 
 - Remove the dead Tauri code above.
-- `themes/` may move to a repository of its own, shared with the desktop app.
+- Move the font store list to a place both apps read (the desktop app keeps its own copy in
+  `fonts/`), so the two lists can't drift.

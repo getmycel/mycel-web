@@ -1,0 +1,99 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f6f5f1;
+  --surface: #ffffff;
+  --text: #1c2421;
+  --muted: #5b6662;
+  --border: #dcdfd9;
+  --accent: #2f6f5e;
+  --accent-text: #ffffff;
+  --accent-soft: #e3f1ea;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  line-height: 1.55;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161b19;
+    --surface: #1f2522;
+    --text: #e8ece9;
+    --muted: #a3aea9;
+    --border: #2f3834;
+    --accent: #6cc3a8;
+    --accent-text: #0f1f1a;
+    --accent-soft: #1f3a31;
+  }
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); }
+img { max-width: 100%; height: auto; display: block; }
+a { color: var(--accent); }
+code {
+  font-family: ui-monospace, "SF Mono", "JetBrains Mono", monospace;
+  font-size: 0.9em;
+  background: var(--accent-soft);
+  padding: 0.05em 0.3em;
+  border-radius: 4px;
+}
+
+.top, main, footer { max-width: 72rem; margin: 0 auto; padding-inline: 1rem; }
+.top { display: flex; align-items: center; justify-content: space-between; padding-block: 1rem; }
+.top-links { display: flex; align-items: center; gap: 1.2rem; }
+.top-links > a:not(.button) { color: var(--text); text-decoration: none; font-weight: 600; }
+.top-links > a:not(.button):hover { color: var(--accent); }
+.brand { display: flex; align-items: center; gap: 0.6rem; font-weight: 700; font-size: 1.25rem; color: var(--text); text-decoration: none; }
+
+.button {
+  display: inline-block;
+  background: var(--accent);
+  color: var(--accent-text);
+  text-decoration: none;
+  font-weight: 600;
+  padding: 0.8rem 1.3rem;
+  border-radius: 10px;
+}
+.button:hover { filter: brightness(1.08); }
+.button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.button.small { padding: 0.5rem 0.9rem; font-size: 0.95rem; }
+
+.hero { padding-block: 3rem 2rem; text-align: center; }
+.eyebrow { color: var(--accent); font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.85rem; margin: 0; }
+h1 { font-size: clamp(2.2rem, 6vw, 4rem); line-height: 1.08; letter-spacing: -0.02em; margin: 0.6rem 0 1rem; }
+.lead { font-size: clamp(1.05rem, 2vw, 1.25rem); color: var(--muted); max-width: 44rem; margin: 0 auto 1.8rem; }
+.actions { display: flex; flex-direction: column; align-items: center; gap: 0.8rem; }
+.note { color: var(--muted); font-size: 0.95rem; max-width: 34rem; }
+
+.shot img, .gallery img {
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  box-shadow: 0 20px 50px -20px rgb(0 0 0 / 0.35);
+}
+.hero-shot { display: block; margin-top: 2.5rem; }
+
+h2 { font-size: clamp(1.5rem, 3vw, 2rem); letter-spacing: -0.01em; margin: 0 0 1.5rem; }
+.features { padding-block: 3rem; }
+.grid { list-style: none; padding: 0; margin: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
+.grid li { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.2rem 1.3rem; }
+.grid h3 { margin: 0 0 0.4rem; font-size: 1.1rem; }
+.grid p { margin: 0; color: var(--muted); }
+
+.gallery { display: grid; gap: 1.5rem; grid-template-columns: 1fr; padding-block: 1rem 3rem; }
+@media (min-width: 56rem) {
+  .gallery { grid-template-columns: 1fr 1fr 0.42fr; align-items: start; }
+}
+figure { margin: 0; }
+figcaption { color: var(--muted); font-size: 0.95rem; margin-top: 0.6rem; }
+.phone { max-width: 18rem; margin-inline: auto; }
+
+.download { padding-block: 2rem 3rem; scroll-margin-top: 1rem; }
+.download > .note { margin: 0 0 1.5rem; max-width: 46rem; }
+.download > .note:last-child { margin: 1.5rem 0 0; }
+.platforms { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.platforms li { display: flex; flex-direction: column; align-items: flex-start; gap: 0.7rem; }
+.platforms h3 { margin: 0; }
+.platforms p { font-size: 0.95rem; }
+
+.status { padding-block: 2rem 3rem; max-width: 46rem; }
+.status p { color: var(--muted); font-size: 1.05rem; }
+
+footer { border-top: 1px solid var(--border); padding-block: 1.5rem 2.5rem; color: var(--muted); font-size: 0.95rem; }

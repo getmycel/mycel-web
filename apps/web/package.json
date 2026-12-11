@@ -27,7 +27,7 @@
     "@tiptap/core": "^3.35.1",
     "@tiptap/extension-collaboration": "^3.35.1",
     "@tiptap/pm": "^3.35.1",
-    "@tiptap/vue-3": "^3.35.1",
+    "@tiptap/vue-3": "^3.35.2",
     "fflate": "^0.8.3",
     "vue": "^3.5.46",
     "yjs": "^13.6.33"

@@ -2,6 +2,9 @@
 // redirects to the latest release's files (src/worker.ts). Deploy: `bun run deploy`.
 {
   "name": "mycel-site",
+  // The account that owns getmycel.dev (an id, not a secret), so a local deploy
+  // doesn't stop to ask when the Wrangler login sees more than one account.
+  "account_id": "cd736c9e498868f17870cac3bdcfcafe",
   "compatibility_date": "2026-11-01",
   "main": "src/worker.ts",
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/download/*"] },

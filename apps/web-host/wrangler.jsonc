@@ -2,6 +2,9 @@
 // Deploy: `bun run deploy` (builds apps/web and adds _headers to ../web/dist first).
 {
   "name": "mycel-app",
+  // The account that owns getmycel.dev (an id, not a secret), so a local deploy
+  // doesn't stop to ask when the Wrangler login sees more than one account.
+  "account_id": "cd736c9e498868f17870cac3bdcfcafe",
   "compatibility_date": "2026-11-01",
   "assets": { "directory": "../web/dist" },
   "workers_dev": false,

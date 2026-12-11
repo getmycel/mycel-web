@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#357d69"/>
+      <stop offset="1" stop-color="#1d4a3e"/>
+    </linearGradient>
+    <clipPath id="sheet">
+      <path d="M300 250 a40 40 0 0 1 40 -40 H610 L724 324 V774 a40 40 0 0 1 -40 40 H340 a40 40 0 0 1 -40 -40 Z"/>
+    </clipPath>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <!-- One thread runs off the sheet onto the background. -->
+  <path d="M330 790 C270 820 220 825 180 812" fill="none" stroke="#6cc3a8" stroke-width="40" stroke-linecap="round"/>
+  <circle cx="180" cy="812" r="40" fill="#6cc3a8"/>
+  <!-- The page, with a folded corner. -->
+  <path d="M300 250 a40 40 0 0 1 40 -40 H610 L724 324 V774 a40 40 0 0 1 -40 40 H340 a40 40 0 0 1 -40 -40 Z" fill="#f5faf7"/>
+  <path d="M610 210 V294 a30 30 0 0 0 30 30 H724 Z" fill="#c9e6da"/>
+  <!-- Two lines of text. -->
+  <g stroke="#b7d3c8" stroke-width="32" stroke-linecap="round">
+    <path d="M376 300 H530"/>
+    <path d="M376 376 H612"/>
+  </g>
+  <!-- Mycelium from the bottom-left corner: a trunk and three branches. -->
+  <g clip-path="url(#sheet)">
+    <g fill="none" stroke="#2f6f5e" stroke-width="44" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M290 830 C380 760 440 700 480 620"/>
+      <path d="M480 620 C500 570 560 530 630 520"/>
+      <path d="M440 690 C520 700 580 690 630 660"/>
+      <path d="M480 620 C470 570 440 520 410 485"/>
+    </g>
+    <g fill="#2f6f5e">
+      <circle cx="410" cy="485" r="38"/>
+      <circle cx="630" cy="520" r="44"/>
+      <circle cx="630" cy="660" r="40"/>
+    </g>
+  </g>
+</svg>

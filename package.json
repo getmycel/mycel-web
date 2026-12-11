@@ -10,6 +10,7 @@
     "dev": "bun run --cwd apps/web dev",
     "build:wasm": "bun run --cwd core build:wasm",
     "deploy:web": "cd apps/web-host && bun run deploy",
+    "deploy:landing": "cd apps/site && bun run deploy",
     "fonts": "bun run --cwd core fonts && bun scripts/copy-fonts.ts && bun scripts/font-store.ts",
     "fixtures": "bun run --cwd core fixtures",
     "core:link": "bun scripts/core-link.ts link",

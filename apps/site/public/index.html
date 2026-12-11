@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mycel — a Typst-native workspace</title>
+    <meta name="description" content="Mycel is a self-hosted, Typst-native workspace for notes and documents: write in blocks, see them typeset by Typst as you type, export PDF, HTML or portable .typ files." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/style.css" />
+    <meta name="theme-color" content="#2f6f5e" />
+    <link rel="canonical" href="https://getmycel.dev/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://getmycel.dev/" />
+    <meta property="og:title" content="Mycel — a Typst-native workspace" />
+    <meta property="og:description" content="Write in blocks, typeset with Typst as you type. Self-hosted, offline-first, and every page is a plain .typ file." />
+    <meta property="og:image" content="https://getmycel.dev/images/og.png" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta property="og:image:alt" content="The Mycel icon next to the words: Mycel, a self-hosted, Typst-native workspace for notes and documents" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Mycel — a Typst-native workspace" />
+    <meta name="twitter:description" content="Write in blocks, typeset with Typst as you type. Self-hosted, offline-first, and every page is a plain .typ file." />
+    <meta name="twitter:image" content="https://getmycel.dev/images/og.png" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="/"><img src="/favicon.svg" alt="" width="32" height="32" /> Mycel</a>
+      <nav class="top-links">
+        <a href="https://github.com/getmycel/mycel">GitHub</a>
+        <a class="button small" href="https://app.getmycel.dev/">Open the app</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <p class="eyebrow">Early preview</p>
+        <h1>Write in blocks.<br />Typeset with Typst.</h1>
+        <p class="lead">
+          Mycel is a self-hosted workspace for notes and documents. You edit pages as blocks,
+          Typst typesets them as you type, and every page is a plain <code>.typ</code> file underneath
+          that compiles with the regular <code>typst</code> CLI.
+        </p>
+        <div class="actions">
+          <a class="button" href="https://app.getmycel.dev/">Open Mycel in your browser</a>
+          <span class="note">Runs entirely in your browser, offline too. Or <a href="#download">download the desktop app</a> for Linux.</span>
+        </div>
+        <picture class="shot hero-shot">
+          <source srcset="/images/split-dark.webp" media="(prefers-color-scheme: dark)" />
+          <img src="/images/split.webp" alt="Mycel: a page edited as blocks on the left, its Typst preview on the right" width="1600" height="1000" />
+        </picture>
+      </section>
+
+      <section class="features" aria-labelledby="features-title">
+        <h2 id="features-title">What it does</h2>
+        <ul class="grid">
+          <li>
+            <h3>Blocks that round-trip to Typst</h3>
+            <p>Headings, lists, tasks, tables, math, code and images are blocks. Any Typst call becomes a block you can edit as source, rendered in place with your template.</p>
+          </li>
+          <li>
+            <h3>A live preview</h3>
+            <p>Edit, split or preview-only. Click anything in the preview to jump to its block. Typst recompiles in milliseconds, in a worker or natively on desktop.</p>
+          </li>
+          <li>
+            <h3>Every Typst Universe template</h3>
+            <p>Start a page from any of the ~900 templates on Typst Universe, or upload your own. A template's options become fields at the top of the page.</p>
+          </li>
+          <li>
+            <h3>References and backlinks</h3>
+            <p>Type <code>@</code> for citations from your <code>.bib</code> files and for labels. Pages link to each other and show what links to them.</p>
+          </li>
+          <li>
+            <h3>Plugins are Typst packages</h3>
+            <p>A <code>[tool.mycel]</code> section adds commands to the <code>#</code> menu, with network access only to the hosts the plugin declares.</p>
+          </li>
+          <li>
+            <h3>Portable exports</h3>
+            <p>PDF, HTML, plain <code>.typ</code>, or a <code>.mycel</code> bundle that carries the page, its files and every package it uses, so it compiles offline.</p>
+          </li>
+          <li>
+            <h3>Inside OpenCloud</h3>
+            <p>An <a href="https://opencloud.eu">OpenCloud</a> app opens <code>.typ</code> and <code>.mycel</code> files in Mycel and saves them back. It ships the editor and its Typst engine, so you don't need a Mycel server.</p>
+          </li>
+        </ul>
+      </section>
+
+      <section class="gallery" aria-label="Screenshots">
+        <figure>
+          <img src="/images/editor.webp" alt="The editor with a contents column beside the page" width="1600" height="1000" loading="lazy" />
+          <figcaption>Pages look like their output: math and calls render in place.</figcaption>
+        </figure>
+        <figure>
+          <img src="/images/gallery.webp" alt="The template gallery listing Typst Universe templates" width="1600" height="1000" loading="lazy" />
+          <figcaption>Start from any Typst Universe template.</figcaption>
+        </figure>
+        <figure class="phone">
+          <img src="/images/mobile.webp" alt="Mycel's phone layout showing a typeset page" width="600" height="1299" loading="lazy" />
+          <figcaption>On phones too.</figcaption>
+        </figure>
+      </section>
+
+      <!-- The download button opens the latest GitHub release, so a new release needs no change here. -->
+      <section class="download" id="download" aria-labelledby="download-title">
+        <h2 id="download-title">Download</h2>
+        <p class="note">
+          The latest version, an early preview. The desktop app is native, with no browser inside, and updates
+          itself when a new version is out.
+        </p>
+        <ul class="grid platforms">
+          <li>
+            <h3>Linux</h3>
+            <a class="button" href="https://github.com/getmycel/mycel/releases/latest">Download from GitHub</a>
+            <p>The latest release has an AppImage, a .deb (Debian, Ubuntu) and an .rpm (Fedora, openSUSE). x86-64.</p>
+          </li>
+          <li>
+            <h3>macOS, Windows and Android</h3>
+            <p>Coming later. Until then, <a href="https://app.getmycel.dev/">Mycel in the browser</a> works on them, offline too.</p>
+          </li>
+        </ul>
+        <p class="note">All files and release notes: <a href="https://github.com/getmycel/mycel/releases">GitHub releases</a>.</p>
+      </section>
+
+      <section class="status">
+        <h2>Where it's at</h2>
+        <p>
+          The local, single-user editor works in the browser and as a native Linux app, and keeps
+          your pages on your device. It also edits files stored in OpenCloud. Next comes the server: sync, real-time collaboration and accounts,
+          self-hosted, with all data scoped per workspace.
+        </p>
+      </section>
+    </main>
+
+    <footer>
+      <p>
+        Mycel is free software: the app is AGPL-3.0-or-later, its libraries MIT or Apache-2.0.
+        Built on <a href="https://typst.app">Typst</a>.
+      </p>
+    </footer>
+  </body>
+</html>

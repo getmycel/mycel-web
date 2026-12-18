@@ -62,7 +62,7 @@ This repository is AGPL:
   own `bun install` and is outside the Bun workspace.
 - `apps/web-host`: serves the web build at app.getmycel.dev (a Cloudflare Worker with static assets).
 - `apps/site`: getmycel.dev, the landing page (a Cloudflare Worker with static assets,
-  `bun run deploy:landing`). Its `/download/<platform>` links go to `getmycel/mycel`'s releases.
+  `bun run deploy:landing`). Its `/download/<platform>` links go to its desktop app section (no release yet).
 
 The plugins and the colour themes are Bun dependencies of `apps/web`, pinned to a tag:
 

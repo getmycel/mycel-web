@@ -88,10 +88,6 @@ figcaption { color: var(--muted); font-size: 0.95rem; margin-top: 0.6rem; }
 .download { padding-block: 2rem 3rem; scroll-margin-top: 1rem; }
 .download > .note { margin: 0 0 1.5rem; max-width: 46rem; }
 .download > .note:last-child { margin: 1.5rem 0 0; }
-.platforms { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
-.platforms li { display: flex; flex-direction: column; align-items: flex-start; gap: 0.7rem; }
-.platforms h3 { margin: 0; }
-.platforms p { font-size: 0.95rem; }
 
 .status { padding-block: 2rem 3rem; max-width: 46rem; }
 .status p { color: var(--muted); font-size: 1.05rem; }

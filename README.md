@@ -17,7 +17,7 @@ an OpenCloud app. The Linux desktop app, a native Native Shell (NSH) app, is
 
 - **In the browser:** [app.getmycel.dev](https://app.getmycel.dev).
 - **In OpenCloud:** the app in `integrations/opencloud` opens `.typ` files in Mycel.
-- **On Linux:** the desktop app, from [getmycel/mycel](https://github.com/getmycel/mycel/releases/latest).
+- **On Linux:** the desktop app, coming soon.
 
 ![Editing a page with the Typst preview beside it](docs/images/split.png)
 

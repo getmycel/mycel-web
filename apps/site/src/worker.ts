@@ -1,16 +1,15 @@
 /**
  * getmycel.dev's Worker: static assets, plus `/download/<anything>`, which
- * redirects to the latest GitHub release's page (older links named a file per
- * platform; the page lists every file).
+ * points at the landing page's desktop app section while the desktop app has
+ * no release (older links named a file per platform).
  */
-
-const releases = "https://github.com/getmycel/mycel/releases/latest";
 
 export default {
   async fetch(request: Request, env: { ASSETS: Fetcher }): Promise<Response> {
-    const { pathname } = new URL(request.url);
-    if (pathname === "/download" || pathname.startsWith("/download/")) {
-      return new Response(null, { status: 302, headers: { location: releases, "cache-control": "public, max-age=300" } });
+    const url = new URL(request.url);
+    if (url.pathname === "/download" || url.pathname.startsWith("/download/")) {
+      const location = new URL("/#download", url).toString();
+      return new Response(null, { status: 302, headers: { location, "cache-control": "public, max-age=300" } });
     }
     return env.ASSETS.fetch(request);
   },
